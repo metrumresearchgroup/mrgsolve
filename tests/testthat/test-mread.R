@@ -71,6 +71,41 @@ test_that("mread does not expand partial alias matches", {
   )
 })
 
+test_that("capture error identifies compartments #1211", {
+  code <- "$PARAM CL = 1\n$CMT RESP\n$ODE dxdt_RESP = -CL*RESP;"
+
+  # A compartment is not a user-defined variable
+  expect_message(
+    expect_error(
+      mcode("test-mread-capture-cmt", code, capture = "RESP", compile = FALSE),
+      "all requested `capture` variables must exist in the model",
+      fixed = TRUE
+    ),
+    "item `RESP` is a compartment, not a user-defined variable",
+    fixed = TRUE
+  )
+
+  # Names that are not in the model keep the original message
+  expect_message(
+    expect_error(
+      mcode("test-mread-capture-missing", code, capture = "FOO", compile = FALSE),
+      "all requested `capture` variables must exist in the model",
+      fixed = TRUE
+    ),
+    "item `FOO` does not exist in model",
+    fixed = TRUE
+  )
+
+  # Only the compartment is flagged when valid variables are also requested
+  msg <- testthat::capture_messages(
+    expect_error(
+      mcode("test-mread-capture-mixed", code, capture = "CL,RESP", compile = FALSE)
+    )
+  )
+  expect_length(msg, 1)
+  expect_match(msg, "item `RESP` is a compartment", fixed = TRUE)
+})
+
 test_that("mcode writes with newlines", {
   code <- '[CMT] A\n[ODE]\ndxdt_A = -0.1*A;'
   
