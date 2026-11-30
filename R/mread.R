@@ -397,8 +397,16 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     capture_vars <- .ren.sanitize(capture_vars)
     if(!all(capture_vars[["old"]] %in% valid_capture)) {
       bad <- setdiff(capture_vars[["old"]], valid_capture)
+      cmts <- Cmt(x)
       for(b in bad) {
-        msg <- glue(" - item `{b}` does not exist in model `{build$model}`")
+        if(b %in% cmts) {
+          msg <- glue(
+            " - item `{b}` is a compartment, not a user-defined variable, ",
+            "in model `{build$model}`"
+          )
+        } else {
+          msg <- glue(" - item `{b}` does not exist in model `{build$model}`")
+        }
         message(msg)
       }
       stop(
