@@ -81,6 +81,7 @@ odeproblem::odeproblem(Rcpp::List param,
   d.ETA.assign(50,0.0);
   d.SIGMA.assign(5,0.0);
   d.CFONSTOP = false;
+  d.SYSTEMOFF = 0;
   d.cmt = 0;
   d.amt = 0;
   
@@ -1007,9 +1008,18 @@ Rcpp::List TOUCH_FUNS(const Rcpp::List& funs,
   prob.sigma(mod);
   prob.set_eta();
   prob.set_eps();
+  prob.copy_sigma_diagonals();
   prob.pass_envir(&envir);
   prob.newind(0);
-  
+
+  // Look like a single subject with a single output row
+  prob.nid(1);
+  prob.idn(0);
+  prob.nrow(1);
+  prob.rown(0);
+  prob.irown(0);
+  prob.inrow(1);
+
   prob.config_call();
   prob.init_call(0.0);
   
