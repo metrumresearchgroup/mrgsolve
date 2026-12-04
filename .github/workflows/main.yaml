@@ -22,6 +22,8 @@ jobs:
             # distributional 0.8.0 requires R 4.3 through its use of
             # chooseOpsMethod.
             distributional_pkg: 'url::https://mpn.metworx.com/snapshots/stable/2026-05-27/src/contrib/distributional_0.7.0.tar.gz'
+            # S7 1.0.0 requires R >= 4.2.0.
+            s7_pkg: 'url::https://mpn.metworx.com/snapshots/stable/2026-11-18/src/contrib/S7_0.2.2.tar.gz'
             pinned: true
           - os: ubuntu-22.04
             r: 4.2.3
@@ -46,6 +48,7 @@ jobs:
           extra-packages: |
             any::rcmdcheck
             ${{ matrix.config.distributional_pkg }}
+            ${{ matrix.config.s7_pkg }}
           upgrade: ${{ matrix.config.pinned && 'FALSE' || 'TRUE' }}
       - name: Install pdflatex
         shell: bash
