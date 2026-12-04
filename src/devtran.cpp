@@ -427,6 +427,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
     for(int k=0; k < neta; ++k) prob.eta(k,eta(i,k));
     for(int k=0; k < neps; ++k) prob.eps(k,eps(crow,k));
     
+    prob.tlast(maxtime);
     prob.y_init(init);
     
     if(has_idata) {
