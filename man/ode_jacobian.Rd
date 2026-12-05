@@ -39,9 +39,9 @@ changes, and can be used to explore stiffness (see examples).
 Parameters come from the model object (updated with \code{param});
 time-varying values from a data set are not applied unless passed in
 through \code{param}. \verb{$MAIN} is called at \code{time} with the state \code{y} before
-the Jacobian is evaluated. Active infusion rates are not included; for
-models where infusion input is additive (the usual case) this does not
-change the Jacobian.
+the Jacobian is evaluated. Infusion rates are added to the derivatives
+after \verb{$ODE} and don't depend on the state, so they don't affect the
+Jacobian.
 }
 \examples{
 mod <- house()

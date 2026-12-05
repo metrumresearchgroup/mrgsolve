@@ -433,9 +433,15 @@ which answers "did LSODA ever think this was stiff?" without timing.
    Base-vs-base noise on this machine: ~1-5% on the median, <2% on the min;
    compare mins.
 3. LSODA getters + `solverstats` + `self.solver()`; the one-line `DEVTRAN`
-   change. Verify with the harness (exact) and timing.
-4. Batch Jacobian entry point (system + per-compartment summaries, `growth`).
-5. `stiffness()` in R, `summary()` / `plot()`, tests.
+   change. **Done** (c0c0ac3f). Bit-identical against the reference; timing
+   mins within 1-2 ms on all four workloads.
+4. Batch Jacobian entry point `ODE_STIFFNESS` (system + per-compartment
+   summaries, `growth`, ranks computed in C++). **Done.** ~3 us/row; on a
+   67k-row run `stiffness()` adds ~0.2 s to a 0.5 s simulation.
+5. `stiffness()` in R (class `mrgstiff`), `summary()` / `plot()` /
+   `as.data.frame()`, tests. **Done.** Solver stats are picked up from
+   `solver_*` captures (see `?stiffness`); `work` = steps since the previous
+   record.
 
 ## Verification
 

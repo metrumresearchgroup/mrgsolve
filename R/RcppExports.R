@@ -71,6 +71,10 @@ ODE_JACOBIAN <- function(funs, mod, y, time, eta, pert) {
     .Call(`_mrgsolve_ODE_JACOBIAN`, funs, mod, y, time, eta, pert)
 }
 
+ODE_STIFFNESS <- function(funs, mod, id, time, y, param, eta, pert, zero_tol, by_cmt) {
+    .Call(`_mrgsolve_ODE_STIFFNESS`, funs, mod, id, time, y, param, eta, pert, zero_tol, by_cmt)
+}
+
 MVGAUSS <- function(OMEGA_, n) {
     .Call(`_mrgsolve_MVGAUSS`, OMEGA_, n)
 }

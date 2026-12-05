@@ -119,5 +119,6 @@ Collate:
     'print.R'
     'realize_addl.R'
     'relabel.R'
+    'stiffness.R'
     'update.R'
     'workflows.R'
