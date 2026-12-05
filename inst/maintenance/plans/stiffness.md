@@ -401,8 +401,8 @@ kernel the full version calls.
   `eigen()`.
 
 Limitations, compared with the full version: time-varying parameters must be
-passed in by hand (e.g. via `carry_out` and a `param` argument), active
-infusion rates (`R0`) aren't included, ETAs are 0 unless passed, and there is
+passed in by hand (update the model with `param()` before calling; the
+`param` argument was removed 2026-12-05), infusion rates don't affect J, ETAs are 0 unless passed, and there is
 no solver evidence.
 
 Zero-code check available today: `update(mod, ixpr = 1)` makes LSODA print a

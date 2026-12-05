@@ -29,8 +29,6 @@
 #' every compartment (e.g. one row of simulated output); if `NULL`, the
 #' model initial conditions are used.
 #' @param time the time passed to `$MAIN` and `$ODE`.
-#' @param param a list of parameter values to update before evaluating
-#' the Jacobian.
 #' @param eta a numeric vector of `ETA` values; all `ETA`s are zero by default.
 #' @param pert perturbation factor; compartment `j` is perturbed by
 #' `pert * max(abs(y[j]), 1)`.
@@ -39,9 +37,10 @@
 #' that was used is attached as attribute `y`.
 #'
 #' @details
-#' Parameters come from the model object (updated with `param`);
-#' time-varying values from a data set are not applied unless passed in
-#' through `param`. `$MAIN` is called at `time` with the state `y` before
+#' Parameters come from the model object; to use different values, update
+#' the model first (e.g. `ode_jacobian(param(mod, CL = 2), ...)`).
+#' Time-varying values from a data set are not applied. `$MAIN` is called at
+#' `time` with the state `y` before
 #' the Jacobian is evaluated. Infusion rates are added to the derivatives
 #' after `$ODE` and don't depend on the state, so they don't affect the
 #' Jacobian.
@@ -59,11 +58,13 @@
 #'
 #' ode_jacobian(mod, y = as.data.frame(out)[10, ], time = out$time[10])
 #'
+#' # Different parameter values: update the model first
+#' ode_jacobian(param(mod, KA = 2), y = c(GUT = 100, CENT = 50, RESP = 50))
+#'
 #' @seealso `rootSolve::jacobian.full()`
 #' @md
 #' @export
-ode_jacobian <- function(x, y = NULL, time = 0, param = NULL, eta = NULL,
-                         pert = 1e-8) {
+ode_jacobian <- function(x, y = NULL, time = 0, eta = NULL, pert = 1e-8) {
 
   if(!is.mrgmod(x)) mod_first()
 
@@ -73,13 +74,6 @@ ode_jacobian <- function(x, y = NULL, time = 0, param = NULL, eta = NULL,
   if(neq(x) == 0) {
     abort("the model has no compartments.")
   }
-  if(!is.null(param)) {
-    if(!(is.list(param) && is_named(param))) {
-      abort("`param` must be a named list.")
-    }
-    x <- update(x, param = param)
-  }
-
   cmt <- Cmt(x)
 
   if(is.null(y)) {

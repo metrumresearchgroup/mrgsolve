@@ -69,8 +69,8 @@ test_that("model initial conditions are used when y is NULL", {
   expect_equal(attr(J, "y"), c(GUT = 7, CENT = 3))
 })
 
-test_that("param, eta, and time are passed to the model", {
-  expect_equal(ode_jacobian(mod_mm, param = list(KA = 10))[1,1], -10)
+test_that("parameters, eta, and time are passed to the model", {
+  expect_equal(ode_jacobian(param(mod_mm, KA = 10))[1,1], -10)
   expect_equal(ode_jacobian(mod_eta, y = 10)[1,1], -0.05, tolerance = 1e-6)
   expect_equal(
     ode_jacobian(mod_eta, y = 10, eta = log(2))[1,1], -0.1, tolerance = 1e-6
@@ -88,8 +88,6 @@ test_that("bad input is an error", {
     "exactly one row"
   )
   expect_error(ode_jacobian(mod_mm, y = "a"), "must be numeric")
-  expect_error(ode_jacobian(mod_mm, param = c(KA = 10)), "named list")
-  expect_error(ode_jacobian(mod_mm, param = list(10)), "named list")
   mod_pk <- mcode("jacobian-pk", "$PARAM CL=1, V=20\n$PKMODEL cmt = \"CENT\"")
   expect_error(ode_jacobian(mod_pk), "advan 13")
 })

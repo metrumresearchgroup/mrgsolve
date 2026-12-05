@@ -4,7 +4,7 @@
 \alias{ode_jacobian}
 \title{Numerical Jacobian of the model ODE system}
 \usage{
-ode_jacobian(x, y = NULL, time = 0, param = NULL, eta = NULL, pert = 1e-08)
+ode_jacobian(x, y = NULL, time = 0, eta = NULL, pert = 1e-08)
 }
 \arguments{
 \item{x}{a model object.}
@@ -16,9 +16,6 @@ every compartment (e.g. one row of simulated output); if \code{NULL}, the
 model initial conditions are used.}
 
 \item{time}{the time passed to \verb{$MAIN} and \verb{$ODE}.}
-
-\item{param}{a list of parameter values to update before evaluating
-the Jacobian.}
 
 \item{eta}{a numeric vector of \code{ETA} values; all \code{ETA}s are zero by default.}
 
@@ -36,9 +33,10 @@ eigenvalues of this matrix describe how quickly each mode of the system
 changes, and can be used to explore stiffness (see examples).
 }
 \details{
-Parameters come from the model object (updated with \code{param});
-time-varying values from a data set are not applied unless passed in
-through \code{param}. \verb{$MAIN} is called at \code{time} with the state \code{y} before
+Parameters come from the model object; to use different values, update
+the model first (e.g. \code{ode_jacobian(param(mod, CL = 2), ...)}).
+Time-varying values from a data set are not applied. \verb{$MAIN} is called at
+\code{time} with the state \code{y} before
 the Jacobian is evaluated. Infusion rates are added to the derivatives
 after \verb{$ODE} and don't depend on the state, so they don't affect the
 Jacobian.
@@ -55,6 +53,9 @@ eigen(J)$values
 out <- mrgsim(mod, events = ev(amt = 100), end = 24)
 
 ode_jacobian(mod, y = as.data.frame(out)[10, ], time = out$time[10])
+
+# Different parameter values: update the model first
+ode_jacobian(param(mod, KA = 2), y = c(GUT = 100, CENT = 50, RESP = 50))
 
 }
 \seealso{
