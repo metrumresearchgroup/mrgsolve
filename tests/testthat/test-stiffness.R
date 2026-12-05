@@ -129,11 +129,25 @@ test_that("parameters from idata are used", {
   expect_equal(s$lambda_max[s$ID == 2], rep(20, 5), tolerance = 1e-6)
 })
 
-test_that("ETAs come from data with etasrc, and a warning otherwise", {
-  expect_warning(
-    stiffness(mod_mm, events = ev(amt = 100), end = 4),
-    "non-zero OMEGA"
+test_that("typical individual unless ETAs come from data with etasrc", {
+  # simulated without random effects: every ID is the typical individual
+  expect_silent(
+    st <- stiffness(mod_mm, events = ev(amt = 100), nid = 3, end = 4)
   )
+  out <- as.data.frame(st$sim)
+  ref <- as.data.frame(mrgsim(zero_re(mod_mm), events = ev(amt = 100), end = 4))
+  for(i in 1:3) {
+    expect_equal(out$CENT[out$ID == i], ref$CENT)
+    expect_equal(st$system$lambda_max[st$system$ID == i], 
+                 st$system$lambda_max[st$system$ID == 1])
+  }
+  # results don't depend on the random number state
+  set.seed(11)
+  a <- stiffness(mod_mm, events = ev(amt = 100), nid = 3, end = 4)
+  set.seed(22)
+  b <- stiffness(mod_mm, events = ev(amt = 100), nid = 3, end = 4)
+  expect_identical(a$system, b$system)
+  # ETAs from data are used in both the simulation and the Jacobian
   data <- expand.ev(ID = 1, amt = 100, ETA1 = log(4))
   st <- stiffness(mod_mm, data = data, etasrc = "data", end = 4, delta = 1)
   out <- as.data.frame(st$sim)

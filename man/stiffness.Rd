@@ -50,7 +50,7 @@ An object of class \code{mrgstiff}, a list with
 \item \code{system}: one row per assessed record (see Details)
 \item \code{cmt}: one row per compartment per assessed record when
 \code{by_cmt = TRUE}, otherwise \code{NULL}
-\item \code{sim}: the simulated output (\code{mrgsims} object)
+\item \code{sim}: the simulated output (\code{mrgsims} object), without random effects
 \item \code{horizon}: the horizon used for \code{index}
 \item \code{args}: the arguments used to simulate (used by \code{\link[=solver_advice]{solver_advice()}})
 }
@@ -127,14 +127,21 @@ captured, \code{work} is also added: the number of solver steps taken since
 the previous output record. The solver restarts at every dose, so \code{work}
 undercounts in an interval that contains a dose.
 
+\strong{Random effects}. Results are for the typical individual: the model is
+simulated with \code{\link[=zero_re]{zero_re()}}, so all \code{ETA}s and \code{EPS}s are zero in both the
+simulation and the Jacobian. To assess specific individuals, pass \code{ETA}s
+in \code{data} or \code{idata} with \code{etasrc = "data"} or \code{"idata"} (or their \code{.all}
+variants); those \code{ETA}s are used in both, and \code{EPS}s are still zero. The
+simulation returned in \code{sim} is also without random effects. Random
+numbers drawn in model code (e.g. \code{simeta()} in \verb{$MAIN}) are not
+controlled; \verb{$MAIN} is called again when evaluating the Jacobian, so such
+draws can differ between the simulation and the Jacobian.
+
 \strong{Limitations}. The Jacobian is evaluated from the simulated state at
 each output record, outside the simulation. Parameters come from the
 model, updated with any \code{idata} or \code{data} columns that match parameter
 names; on records that are not in \code{data} (e.g. from the output grid), the
-value from the previous data record is used. \code{ETA}s are taken from \code{data}
-or \code{idata} when \code{etasrc} is \code{"data"} or \code{"idata"} (or their \code{.all}
-variants); otherwise they are zero, and a warning is issued if the model
-has non-zero \code{OMEGA} (use \code{\link[=zero_re]{zero_re()}} or pass \code{ETA}s). Model state that
+value from the previous data record is used. Model state that
 depends on earlier records (for example, variables in \verb{$GLOBAL} that are
 updated as the simulation runs) is not reproduced. Only observation
 records are assessed.

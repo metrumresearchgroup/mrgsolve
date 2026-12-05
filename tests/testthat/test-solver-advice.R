@@ -55,8 +55,9 @@ topics <- function(x, level = NULL) {
 test_that("result structure", {
   res <- solver_advice(stiffness(mod_tmdds, events = dosing, end = 168))
   expect_is(res, "mrgsolveradvice")
-  expect_equal(names(res), c("findings", "tol_check"))
+  expect_equal(names(res), c("findings", "tol_check", "tol_runs"))
   expect_null(res$tol_check)
+  expect_null(res$tol_runs)
   adv <- res$findings
   expect_is(adv, "data.frame")
   expect_identical(as.data.frame(res), adv)
@@ -122,33 +123,63 @@ test_that("growing processes are a warning", {
   expect_false("limiting" %in% adv$topic)
 })
 
-test_that("tol_check compares with tighter tolerances", {
+tighter <- function(adv) adv[adv$topic == "tolerance" & grepl("tighter", adv$finding), ]
+looser <- function(adv) adv[adv$topic == "tolerance" & grepl("looser", adv$finding), ]
+
+test_that("tol_check compares with tighter and looser tolerances", {
   st <- stiffness(mod_tmdds, events = dosing, end = 168)
   res <- solver_advice(st)
   expect_false("tolerance" %in% res$findings$topic)
   expect_null(res$tol_check)
+  expect_null(res$tol_runs)
   res <- solver_advice(st, tol_check = TRUE)
   adv <- res$findings
-  expect_true("tolerance" %in% topics(adv, "info"))
-  expect_match(adv$finding[adv$topic == "tolerance"], "solver steps went from")
+  expect_equal(sum(adv$topic == "tolerance"), 2)
+  expect_equal(tighter(adv)$level, "info")
+  expect_match(tighter(adv)$finding, "10x tighter.*solver steps go from")
+  expect_true(is.na(tighter(adv)$suggestion))
+  # looser: outputs barely change and fewer steps, so loosening is suggested
+  expect_equal(looser(adv)$level, "info")
+  expect_match(looser(adv)$suggestion, "loosen them")
+  runs <- res$tol_runs
+  expect_equal(runs$mult, c(0.1, 1, 10))
+  expect_true(all(runs$steps > 0))
+  expect_true(runs$steps[1] > runs$steps[2] && runs$steps[2] > runs$steps[3])
+  expect_true(is.na(runs$rel_diff[2]))
+  expect_true(all(is.na(runs$error)))
   tab <- res$tol_check
-  expect_equal(names(tab), c("output", "max_diff", "scale", "rel_diff", "ID", "time"))
-  expect_setequal(tab$output, c("CENT", "TARGET", "COMPLEX"))
-  expect_false(is.unsorted(-tab$rel_diff))
+  expect_equal(
+    names(tab), 
+    c("mult", "output", "max_diff", "scale", "rel_diff", "ID", "time")
+  )
+  expect_equal(sort(unique(tab$mult)), c(0.1, 10))
+  expect_setequal(tab$output[tab$mult == 0.1], c("CENT", "TARGET", "COMPLEX"))
   expect_true(all(tab$rel_diff < 1e-3))
-  expect_output(print(res), "x\\$tol_check")
+  expect_output(print(res), "x\\$tol_runs")
 })
 
 test_that("tol_check flags tolerances that aren't adequate", {
   st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
   adv <- solver_advice(st, tol_check = TRUE)$findings
-  tol <- adv[adv$topic == "tolerance", ]
+  tol <- tighter(adv)
   expect_true(tol$level %in% c("note", "warning"))
   expect_match(tol$suggestion, "update\\(\\)")
   expect_match(tol$suggestion, "custom_rtol\\(\\) and custom_atol\\(\\)")
+  # looser tolerances change the outputs, so no suggestion to loosen
+  expect_true(is.na(looser(adv)$suggestion))
 })
 
-test_that("tol_check uses the same random effects in both runs", {
+test_that("tol_mult takes any set of multipliers", {
+  st <- stiffness(mod_pk, events = ev(amt = 100), end = 24)
+  res <- solver_advice(st, tol_check = TRUE, tol_mult = c(100, 0.01, 1, 0.1))
+  expect_equal(res$tol_runs$mult, c(0.01, 0.1, 1, 100))
+  expect_equal(sum(res$findings$topic == "tolerance"), 3)
+  res <- solver_advice(st, tol_check = TRUE, tol_mult = 0.1)
+  expect_equal(res$tol_runs$mult, c(0.1, 1))
+  expect_equal(nrow(looser(res$findings)), 0)
+})
+
+test_that("tol_check is deterministic for models with random effects", {
   code <- paste0(code_pk, '
   $OMEGA 0.1
   $MAIN double KAi = KA * exp(ETA(1));
@@ -156,24 +187,33 @@ test_that("tol_check uses the same random effects in both runs", {
   code <- sub("dxdt_GUT = -KA\\*GUT;", "dxdt_GUT = -KAi*GUT;", code)
   code <- sub("KA\\*GUT - ", "KAi*GUT - ", code)
   mod <- mcode("advice-re", code, solver = TRUE)
-  st <- suppressWarnings(stiffness(mod, events = ev(amt = 100), nid = 5, end = 24))
+  st <- stiffness(mod, events = ev(amt = 100), nid = 5, end = 24)
   res <- solver_advice(st, tol_check = TRUE)
-  expect_true(all(res$tol_check$rel_diff < 1e-5))
+  expect_true(all(res$tol_check$rel_diff[res$tol_check$mult == 0.1] < 1e-5))
+  runif(10)
+  res2 <- solver_advice(st, tol_check = TRUE)
+  expect_identical(res$tol_check, res2$tol_check)
+  expect_identical(res$tol_runs, res2$tol_runs)
 })
 
-test_that("tol_check reports when the tighter simulation fails", {
+test_that("tol_check reports when a simulation fails", {
   st <- stiffness(update(mod_tmdds, maxsteps = 160), events = dosing, end = 168)
   res <- suppressMessages(solver_advice(st, tol_check = TRUE))
-  tol <- res$findings[res$findings$topic == "tolerance", ]
+  tol <- tighter(res$findings)
   expect_equal(tol$level, "warning")
-  expect_match(tol$finding, "failed")
-  expect_null(res$tol_check)
+  expect_match(tol$finding, "10x tighter failed")
+  expect_false(is.na(res$tol_runs$error[res$tol_runs$mult == 0.1]))
+  # the looser run still worked
+  expect_true(is.na(res$tol_runs$error[res$tol_runs$mult == 10]))
+  expect_equal(unique(res$tol_check$mult), 10)
 })
 
-test_that("tol_factor must be greater than 1", {
+test_that("tol_mult must be positive numbers", {
   st <- stiffness(mod_pk, events = ev(amt = 100), end = 4)
-  expect_error(solver_advice(st, tol_check = TRUE, tol_factor = 1), "tol_factor")
-  expect_error(solver_advice(st, tol_factor = c(10, 100)), "tol_factor")
+  expect_error(solver_advice(st, tol_check = TRUE, tol_mult = -1), "tol_mult")
+  expect_error(solver_advice(st, tol_check = TRUE, tol_mult = "a"), "tol_mult")
+  expect_error(solver_advice(st, tol_check = TRUE, tol_mult = 1), "other than 1")
+  expect_error(solver_advice(st, tol_check = TRUE, tol_factor = 10), "unused")
 })
 
 test_that("suggestions point to functions rather than giving code", {

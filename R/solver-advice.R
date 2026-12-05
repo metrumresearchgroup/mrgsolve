@@ -38,6 +38,10 @@ advice_pointers <- c(
     "Build the model with solver = TRUE in mread() or mcode(), then rerun",
     "stiffness()."
   ),
+  loosen = paste(
+    "Outputs barely change with looser tolerances; use update() (or",
+    "custom_rtol() and custom_atol()) to loosen them and simulate faster."
+  ),
   tolerance = paste(
     "Use update() to tighten rtol and atol for all compartments, or",
     "custom_rtol() and custom_atol() for single compartments; then check",
@@ -59,20 +63,27 @@ advice_pointers <- c(
 #'
 #' @param x result from [stiffness()].
 #' @param tol_check if `TRUE`, simulate again with the same inputs and with
-#' `rtol` and `atol` divided by `tol_factor`, and report how much the
-#' outputs change (see Details).
-#' @param tol_factor factor by which tolerances are tightened when
-#' `tol_check` is `TRUE`.
+#' `rtol` and `atol` multiplied by each value in `tol_mult`, and report how
+#' much the outputs change (see Details).
+#' @param tol_mult multipliers for `rtol` and `atol` when `tol_check` is
+#' `TRUE`; values below 1 tighten the tolerances and values above 1 loosen
+#' them. The default checks tolerances 10 times tighter and 10 times looser.
 #'
 #' @return An object of class `mrgsolveradvice`, a list with
 #' - `findings`: a data frame with one row per finding and columns `level`
 #'   (`"warning"`, `"note"`, or `"info"`), `topic`, `finding`, and
 #'   `suggestion` (what to do and which mrgsolve functions do it, or `NA`)
 #' - `tol_check`: when `tol_check` is `TRUE`, a data frame with one row per
-#'   output: the output name, the largest absolute difference (`max_diff`),
-#'   the output's scale (largest absolute value), the difference relative to
-#'   that scale (`rel_diff`), and the `ID` and `time` where the largest
-#'   difference happened; otherwise `NULL`
+#'   output per alternate tolerance: the tolerance multiplier (`mult`), the
+#'   output name, the largest absolute difference from the run with the
+#'   model's tolerances (`max_diff`), the output's scale (largest absolute
+#'   value), the difference relative to that scale (`rel_diff`), and the `ID`
+#'   and `time` where the largest difference happened; otherwise `NULL`
+#' - `tol_runs`: when `tol_check` is `TRUE`, a data frame with one row per
+#'   run, including the model's own tolerances (`mult` 1): total solver steps
+#'   (`steps`, when solver statistics are available), the largest relative
+#'   difference from the model's tolerances and where it happened, and an
+#'   `error` message if the run failed; otherwise `NULL`
 #'
 #' `as.data.frame()` returns `findings`.
 #'
@@ -101,17 +112,25 @@ advice_pointers <- c(
 #' - `solver` (info): solver statistics are not available because the model
 #'   wasn't built with `mread(..., solver = TRUE)`; `maxsteps` and `limiting`
 #'   findings need them.
-#' - `tolerance` (warning / note / info; only with `tol_check = TRUE`): the
-#'   model is simulated twice with the inputs used by [stiffness()], once
-#'   with its own tolerances and once with tolerances divided by
-#'   `tol_factor`, starting from the same random number state so simulated
-#'   random effects match. For each compartment and captured output, the
-#'   largest difference is divided by the output's largest absolute value.
-#'   The largest of these is reported as a warning when it is at least 1%, a
-#'   note when it is at least 0.1%, and information otherwise; the change in
-#'   total solver steps is included when solver statistics are available.
-#'   This is the most direct check of whether the current tolerances are
-#'   adequate, and a way to confirm any of the other suggestions.
+#' - `tolerance` (only with `tol_check = TRUE`): the model is simulated
+#'   with the inputs used by [stiffness()], once with its own tolerances and
+#'   once with `rtol` and `atol` multiplied by each value in `tol_mult`. Like
+#'   [stiffness()], all runs are without random effects (see the Random
+#'   effects section in [stiffness()]), so differences reflect only the
+#'   change in tolerances. Each alternate run is compared with the run at the
+#'   model's tolerances: for each compartment and captured output, the
+#'   largest difference is divided by the output's largest absolute value,
+#'   and the largest of these is reported, with the change in total solver
+#'   steps when solver statistics are available. One finding is reported per
+#'   alternate run:
+#'   - tighter tolerances (multiplier below 1) show how accurate the
+#'     current tolerances are: a warning when outputs change by at least 1%,
+#'     a note when they change by at least 0.1%, and information otherwise;
+#'     a failed run is a warning.
+#'   - looser tolerances (multiplier above 1) show whether the tolerances
+#'     could be loosened to simulate faster: always information, with a
+#'     suggestion to loosen them when outputs change by less than 0.1% and
+#'     solver steps drop by at least 10%.
 #'
 #' Tolerances come from the model's `rtol` and `atol`, or the custom
 #' per-compartment values when those are in use (see [custom_tol()]).
@@ -138,6 +157,7 @@ advice_pointers <- c(
 #' solver_advice(st)
 #'
 #' # Simulate again with 10x tighter tolerances and compare
+#' # Check tolerances 10x tighter and 10x looser
 #' solver_advice(st, tol_check = TRUE)
 #'
 #' # Saturable clearance with a small KM makes the system stiff
@@ -149,12 +169,18 @@ advice_pointers <- c(
 #' @seealso [stiffness()]
 #' @md
 #' @export
-solver_advice <- function(x, tol_check = FALSE, tol_factor = 10) {
+solver_advice <- function(x, tol_check = FALSE, tol_mult = c(0.1, 10)) {
   if(!inherits(x, "mrgstiff")) {
     abort("`x` must be the result of stiffness().")
   }
-  if(!(is.numeric(tol_factor) && length(tol_factor) == 1 && tol_factor > 1)) {
-    abort("`tol_factor` must be a single number greater than 1.")
+  ok <- is.numeric(tol_mult) && length(tol_mult) > 0 && 
+    all(is.finite(tol_mult) & tol_mult > 0)
+  if(!ok) {
+    abort("`tol_mult` must be one or more positive numbers.")
+  }
+  tol_mult <- setdiff(tol_mult, 1)
+  if(isTRUE(tol_check) && length(tol_mult) == 0) {
+    abort("`tol_mult` needs at least one value other than 1.")
   }
   mod <- x$sim@mod
   s <- x$system
@@ -302,42 +328,56 @@ solver_advice <- function(x, tol_check = FALSE, tol_factor = 10) {
     )
   }
 
-  # Empirical check: simulate again with tighter tolerances
+  # Empirical check: simulate again with tighter and looser tolerances
   checked <- NULL
   if(isTRUE(tol_check)) {
-    checked <- tol_compare(x, tol_factor)
-    f <- format(tol_factor)
-    if(!is.null(checked$error)) {
-      add(
-        "warning", "tolerance",
-        paste0(
-          "simulating with tolerances tightened by ", f, "x failed: ",
-          checked$error
-        ),
-        advice_pointers[["maxsteps"]]
-      )
-    } else {
-      tab <- checked$table
-      top <- tab[1, ]
-      rel <- if(nrow(tab) > 0) top$rel_diff else 0
+    checked <- tol_compare(x, tol_mult)
+    runs <- checked$runs
+    base_steps <- runs$steps[runs$mult == 1]
+    describe <- function(m) {
+      if(m < 1) paste0(fmt(1 / m), "x tighter") else paste0(fmt(m), "x looser")
+    }
+    for(k in which(runs$mult != 1)) {
+      r <- runs[k, ]
+      what <- describe(r$mult)
+      if(!is.na(r$error)) {
+        add(
+          if(r$mult < 1) "warning" else "info", "tolerance",
+          paste0("simulating with tolerances ", what, " failed: ", r$error),
+          advice_pointers[["maxsteps"]]
+        )
+        next
+      }
       finding <- paste0(
-        "with tolerances tightened by ", f, "x, outputs change by at most ",
-        fmt(100 * rel), "% of their scale",
-        if(nrow(tab) > 0 && rel > 0) {
-          paste0(" (", top$output, ", ID ", top$ID, " at time ",
-                 fmt(top$time), ")")
+        "with tolerances ", what, ", outputs change by at most ",
+        fmt(100 * r$rel_diff), "% of their scale",
+        if(r$rel_diff > 0) {
+          paste0(" (", r$output, ", ID ", r$ID, " at time ", fmt(r$time), ")")
         },
-        if(!is.null(checked$work)) {
-          paste0(
-            "; solver steps went from ", checked$work[1], " to ",
-            checked$work[2]
-          )
+        if(!is.na(r$steps) && !is.na(base_steps)) {
+          paste0("; solver steps go from ", base_steps, " to ", r$steps)
         },
         "."
       )
-      level <- if(rel >= 1e-2) "warning" else if(rel >= 1e-3) "note" else "info"
-      suggestion <- NA_character_
-      if(level != "info") suggestion <- advice_pointers[["tolerance"]]
+      if(r$mult < 1) {
+        # how accurate the current tolerances are
+        level <- if(r$rel_diff >= 1e-2) {
+          "warning"
+        } else if(r$rel_diff >= 1e-3) {
+          "note"
+        } else {
+          "info"
+        }
+        suggestion <- NA_character_
+        if(level != "info") suggestion <- advice_pointers[["tolerance"]]
+      } else {
+        # whether the tolerances could be loosened to save work
+        level <- "info"
+        fewer <- is.na(r$steps) || is.na(base_steps) || 
+          r$steps <= 0.9 * base_steps
+        suggestion <- NA_character_
+        if(r$rel_diff < 1e-3 && fewer) suggestion <- advice_pointers[["loosen"]]
+      }
       add(level, "tolerance", finding, suggestion)
     }
   }
@@ -346,68 +386,91 @@ solver_advice <- function(x, tol_check = FALSE, tol_factor = 10) {
   ans <- ans[order(match(ans$level, c("warning", "note", "info"))), , drop = FALSE]
   rownames(ans) <- NULL
   structure(
-    list(findings = ans, tol_check = checked$table),
+    list(findings = ans, tol_check = checked$table, tol_runs = checked$runs),
     class = "mrgsolveradvice"
   )
 }
 
-# Simulate the stiffness() inputs with the model's tolerances and with
-# tolerances divided by `factor`, from the same random number state, and
-# compare outputs. Returns a list with `table` (one row per output, largest
-# relative difference first), `work` (total solver steps for each run, when
-# available), and `error` (message if the tighter simulation failed).
-tol_compare <- function(x, factor) {
+# Simulate the stiffness() inputs with the model's tolerances and with 
+# tolerances (rtol and atol) multiplied by each of `mult`, and compare each 
+# alternate run with the run at the model's tolerances. The model in x$sim is 
+# already without random effects (see stiffness()). Returns a list with
+# - `runs`: one row per run (mult 1 is the model's tolerances): solver steps 
+#   (when available), the largest relative difference from mult 1, the output, 
+#   ID, and time where it happened, and an error message if the run failed
+# - `table`: one row per output per alternate run, largest difference first
+tol_compare <- function(x, mult) {
   base <- x$sim@mod
-  tight <- base
-  tight@rtol <- base@rtol / factor
-  tight@atol <- base@atol / factor
-  if(base@itol > 1) {
-    tight@vec_rtol <- base@vec_rtol / factor
-    tight@vec_atol <- base@vec_atol / factor
+  mults <- sort(unique(c(1, mult)))
+  run <- function(m) {
+    mod <- base
+    mod@rtol <- base@rtol * m
+    mod@atol <- base@atol * m
+    if(base@itol > 1) {
+      mod@vec_rtol <- base@vec_rtol * m
+      mod@vec_atol <- base@vec_atol * m
+    }
+    out <- tryCatch(
+      do.call(mrgsim, c(list(mod), x$args)),
+      error = function(e) conditionMessage(e)
+    )
+    if(is.character(out)) out else as.data.frame(out)
   }
-
-  if(!exists(".Random.seed", envir = globalenv())) stats::runif(1)
-  seed <- get(".Random.seed", envir = globalenv())
-  a <- as.data.frame(do.call(mrgsim, c(list(base), x$args)))
-  assign(".Random.seed", seed, envir = globalenv())
-  b <- tryCatch(
-    do.call(mrgsim, c(list(tight), x$args)),
-    error = function(e) conditionMessage(e)
-  )
-  if(is.character(b)) {
-    return(list(table = NULL, work = NULL, error = b))
+  sims <- lapply(mults, run)
+  a <- sims[[which(mults == 1)]]
+  if(is.character(a)) {
+    abort(c("simulating with the model's tolerances failed.", x = a))
   }
-  b <- as.data.frame(b)
-
   outputs <- unlist(outvars(base), use.names = FALSE)
   outputs <- setdiff(intersect(outputs, names(a)), solver_captures$capture)
-  rows <- lapply(outputs, function(v) {
-    d <- abs(a[[v]] - b[[v]])
-    scale <- max(abs(b[[v]]), na.rm = TRUE)
-    i <- which.max(d)
-    if(length(i) == 0) i <- 1
-    data.frame(
-      output = v,
-      max_diff = d[i],
-      scale = scale,
-      rel_diff = if(is.finite(scale) && scale > 0) d[i] / scale else 0,
-      ID = a$ID[i],
-      time = a$time[i],
+  steps <- function(d) {
+    if(is.character(d) || !"solver_nst" %in% names(d)) return(NA_real_)
+    sum(solver_work(d), na.rm = TRUE)
+  }
+  
+  tabs <- list()
+  runs <- lapply(seq_along(mults), function(k) {
+    b <- sims[[k]]
+    row <- data.frame(
+      mult = mults[k], steps = steps(b), rel_diff = NA_real_, 
+      output = NA_character_, ID = NA_real_, time = NA_real_, 
+      error = if(is.character(b)) b else NA_character_,
       stringsAsFactors = FALSE
     )
-  })
-  tab <- do.call(rbind, rows)
-  if(is.null(tab)) tab <- data.frame()
-  if(nrow(tab) > 0) {
+    if(mults[k] == 1 || is.character(b)) return(row)
+    tab <- do.call(rbind, lapply(outputs, function(v) {
+      d <- abs(b[[v]] - a[[v]])
+      scale <- max(abs(a[[v]]), na.rm = TRUE)
+      i <- which.max(d)
+      if(length(i) == 0) i <- 1
+      data.frame(
+        mult = mults[k],
+        output = v,
+        max_diff = d[i],
+        scale = scale,
+        rel_diff = if(is.finite(scale) && scale > 0) d[i] / scale else 0,
+        ID = a$ID[i],
+        time = a$time[i],
+        stringsAsFactors = FALSE
+      )
+    }))
+    if(is.null(tab) || nrow(tab) == 0) {
+      row$rel_diff <- 0
+      return(row)
+    }
     tab <- tab[order(-tab$rel_diff), , drop = FALSE]
-    rownames(tab) <- NULL
-  }
-
-  work <- NULL
-  if("solver_nst" %in% names(a) && "solver_nst" %in% names(b)) {
-    work <- c(sum(solver_work(a), na.rm = TRUE), sum(solver_work(b), na.rm = TRUE))
-  }
-  list(table = tab, work = work, error = NULL)
+    tabs[[length(tabs) + 1]] <<- tab
+    row$rel_diff <- tab$rel_diff[1]
+    row$output <- tab$output[1]
+    row$ID <- tab$ID[1]
+    row$time <- tab$time[1]
+    row
+  })
+  runs <- do.call(rbind, runs)
+  rownames(runs) <- NULL
+  table <- do.call(rbind, tabs)
+  if(!is.null(table)) rownames(table) <- NULL
+  list(runs = runs, table = table)
 }
 
 #' @export
@@ -415,15 +478,15 @@ print.mrgsolveradvice <- function(x, ...) {
   f <- x$findings
   cat("Solver advice (", nrow(f), " finding", if(nrow(f) != 1) "s", ")\n\n", sep = "")
   for(i in seq_len(nrow(f))) {
-    if(i > 1) cat("---\n\n")
-    cat("[", f$level[i], "] ", f$topic[i], ": ", f$finding[i], "\n", sep = "")
+    if(i > 1) cat("---\n")
+    head <- paste0("[", f$level[i], "] ", f$topic[i], ": ", f$finding[i])
+    cat(strwrap(head, width = 80), sep = "\n")
     if(!is.na(f$suggestion[i])) {
-      cat("\n", f$suggestion[i], "\n", sep = "")
+      cat(strwrap(f$suggestion[i], width = 80), sep = "\n")
     }
-    cat("\n")
   }
-  if(!is.null(x$tol_check)) {
-    cat("Tolerance check by output: x$tol_check\n")
+  if(!is.null(x$tol_runs)) {
+    cat("\nTolerance check: x$tol_runs (by run), x$tol_check (by output)\n")
   }
   invisible(x)
 }

@@ -111,7 +111,7 @@ add_solverstats <- function(spec, solver = FALSE) {
 #' - `system`: one row per assessed record (see Details)
 #' - `cmt`: one row per compartment per assessed record when
 #'   `by_cmt = TRUE`, otherwise `NULL`
-#' - `sim`: the simulated output (`mrgsims` object)
+#' - `sim`: the simulated output (`mrgsims` object), without random effects
 #' - `horizon`: the horizon used for `index`
 #' - `args`: the arguments used to simulate (used by [solver_advice()])
 #'
@@ -172,14 +172,21 @@ add_solverstats <- function(spec, solver = FALSE) {
 #' the previous output record. The solver restarts at every dose, so `work`
 #' undercounts in an interval that contains a dose.
 #'
+#' **Random effects**. Results are for the typical individual: the model is
+#' simulated with [zero_re()], so all `ETA`s and `EPS`s are zero in both the
+#' simulation and the Jacobian. To assess specific individuals, pass `ETA`s
+#' in `data` or `idata` with `etasrc = "data"` or `"idata"` (or their `.all`
+#' variants); those `ETA`s are used in both, and `EPS`s are still zero. The
+#' simulation returned in `sim` is also without random effects. Random
+#' numbers drawn in model code (e.g. `simeta()` in `$MAIN`) are not
+#' controlled; `$MAIN` is called again when evaluating the Jacobian, so such
+#' draws can differ between the simulation and the Jacobian.
+#'
 #' **Limitations**. The Jacobian is evaluated from the simulated state at
 #' each output record, outside the simulation. Parameters come from the
 #' model, updated with any `idata` or `data` columns that match parameter
 #' names; on records that are not in `data` (e.g. from the output grid), the
-#' value from the previous data record is used. `ETA`s are taken from `data`
-#' or `idata` when `etasrc` is `"data"` or `"idata"` (or their `.all`
-#' variants); otherwise they are zero, and a warning is issued if the model
-#' has non-zero `OMEGA` (use [zero_re()] or pass `ETA`s). Model state that
+#' value from the previous data record is used. Model state that
 #' depends on earlier records (for example, variables in `$GLOBAL` that are
 #' updated as the simulation runs) is not reproduced. Only observation
 #' records are assessed.
@@ -222,27 +229,22 @@ stiffness <- function(x, data = NULL, idata = NULL, events = NULL, ...,
   # Parameters that vary by ID or record come back through carry_out
   carry <- intersect(pars, c(names(data), names(idata)))
 
-  # ETAs
-  omega <- omat(x, make = TRUE)
-  neta <- nrow(omega)
+  # ETAs come from data / idata when requested; otherwise the typical 
+  # individual (ETA = 0) is simulated, so the simulation and the Jacobian 
+  # always use the same ETAs
+  neta <- nrow(omat(x, make = TRUE))
+  eta_from_data <- startsWith(etasrc, "data") || startsWith(etasrc, "idata")
   eta_cols <- character(0)
-  if(neta > 0) {
-    src <- NULL
-    if(startsWith(etasrc, "data")) src <- names(data)
-    if(startsWith(etasrc, "idata")) src <- names(idata)
-    if(!is.null(src)) {
-      cand <- c(paste0("ETA", seq_len(neta)), paste0("ET", seq_len(neta)))
-      eta_cols <- intersect(cand, src)
-    } else if(any(diag(omega) != 0)) {
-      warn(c(
-        "the model has non-zero OMEGA; ETAs are zero when computing the Jacobian.",
-        i = "use zero_re() or pass ETAs with `etasrc = \"data\"` or `\"idata\"`."
-      ))
-    }
+  if(neta > 0 && eta_from_data) {
+    src <- if(startsWith(etasrc, "data")) names(data) else names(idata)
+    cand <- c(paste0("ETA", seq_len(neta)), paste0("ET", seq_len(neta)))
+    eta_cols <- intersect(cand, src)
   }
 
-  # Simulate with every compartment in the output
+  # Simulate with every compartment in the output and without random effects 
+  # from OMEGA or SIGMA
   xs <- update(x, outvars = c(cmt, x@capture))
+  xs <- if(eta_from_data) zero_re(xs, "sigma") else zero_re(xs)
   user_carry <- cvec_cs(dots[["carry_out"]])
   dots[["carry_out"]] <- unique(c("evid", carry, eta_cols, user_carry))
   if(!is.null(times)) {

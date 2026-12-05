@@ -4,17 +4,18 @@
 \alias{solver_advice}
 \title{Suggestions for ODE solver settings}
 \usage{
-solver_advice(x, tol_check = FALSE, tol_factor = 10)
+solver_advice(x, tol_check = FALSE, tol_mult = c(0.1, 10))
 }
 \arguments{
 \item{x}{result from \code{\link[=stiffness]{stiffness()}}.}
 
 \item{tol_check}{if \code{TRUE}, simulate again with the same inputs and with
-\code{rtol} and \code{atol} divided by \code{tol_factor}, and report how much the
-outputs change (see Details).}
+\code{rtol} and \code{atol} multiplied by each value in \code{tol_mult}, and report how
+much the outputs change (see Details).}
 
-\item{tol_factor}{factor by which tolerances are tightened when
-\code{tol_check} is \code{TRUE}.}
+\item{tol_mult}{multipliers for \code{rtol} and \code{atol} when \code{tol_check} is
+\code{TRUE}; values below 1 tighten the tolerances and values above 1 loosen
+them. The default checks tolerances 10 times tighter and 10 times looser.}
 }
 \value{
 An object of class \code{mrgsolveradvice}, a list with
@@ -23,10 +24,16 @@ An object of class \code{mrgsolveradvice}, a list with
 (\code{"warning"}, \code{"note"}, or \code{"info"}), \code{topic}, \code{finding}, and
 \code{suggestion} (what to do and which mrgsolve functions do it, or \code{NA})
 \item \code{tol_check}: when \code{tol_check} is \code{TRUE}, a data frame with one row per
-output: the output name, the largest absolute difference (\code{max_diff}),
-the output's scale (largest absolute value), the difference relative to
-that scale (\code{rel_diff}), and the \code{ID} and \code{time} where the largest
-difference happened; otherwise \code{NULL}
+output per alternate tolerance: the tolerance multiplier (\code{mult}), the
+output name, the largest absolute difference from the run with the
+model's tolerances (\code{max_diff}), the output's scale (largest absolute
+value), the difference relative to that scale (\code{rel_diff}), and the \code{ID}
+and \code{time} where the largest difference happened; otherwise \code{NULL}
+\item \code{tol_runs}: when \code{tol_check} is \code{TRUE}, a data frame with one row per
+run, including the model's own tolerances (\code{mult} 1): total solver steps
+(\code{steps}, when solver statistics are available), the largest relative
+difference from the model's tolerances and where it happened, and an
+\code{error} message if the run failed; otherwise \code{NULL}
 }
 
 \code{as.data.frame()} returns \code{findings}.
@@ -66,17 +73,27 @@ typical amount.
 \item \code{solver} (info): solver statistics are not available because the model
 wasn't built with \code{mread(..., solver = TRUE)}; \code{maxsteps} and \code{limiting}
 findings need them.
-\item \code{tolerance} (warning / note / info; only with \code{tol_check = TRUE}): the
-model is simulated twice with the inputs used by \code{\link[=stiffness]{stiffness()}}, once
-with its own tolerances and once with tolerances divided by
-\code{tol_factor}, starting from the same random number state so simulated
-random effects match. For each compartment and captured output, the
-largest difference is divided by the output's largest absolute value.
-The largest of these is reported as a warning when it is at least 1\%, a
-note when it is at least 0.1\%, and information otherwise; the change in
-total solver steps is included when solver statistics are available.
-This is the most direct check of whether the current tolerances are
-adequate, and a way to confirm any of the other suggestions.
+\item \code{tolerance} (only with \code{tol_check = TRUE}): the model is simulated
+with the inputs used by \code{\link[=stiffness]{stiffness()}}, once with its own tolerances and
+once with \code{rtol} and \code{atol} multiplied by each value in \code{tol_mult}. Like
+\code{\link[=stiffness]{stiffness()}}, all runs are without random effects (see the Random
+effects section in \code{\link[=stiffness]{stiffness()}}), so differences reflect only the
+change in tolerances. Each alternate run is compared with the run at the
+model's tolerances: for each compartment and captured output, the
+largest difference is divided by the output's largest absolute value,
+and the largest of these is reported, with the change in total solver
+steps when solver statistics are available. One finding is reported per
+alternate run:
+\itemize{
+\item tighter tolerances (multiplier below 1) show how accurate the
+current tolerances are: a warning when outputs change by at least 1\%,
+a note when they change by at least 0.1\%, and information otherwise;
+a failed run is a warning.
+\item looser tolerances (multiplier above 1) show whether the tolerances
+could be loosened to simulate faster: always information, with a
+suggestion to loosen them when outputs change by less than 0.1\% and
+solver steps drop by at least 10\%.
+}
 }
 
 Tolerances come from the model's \code{rtol} and \code{atol}, or the custom
@@ -105,6 +122,7 @@ st <- stiffness(mod, events = dose, end = 168)
 solver_advice(st)
 
 # Simulate again with 10x tighter tolerances and compare
+# Check tolerances 10x tighter and 10x looser
 solver_advice(st, tol_check = TRUE)
 
 # Saturable clearance with a small KM makes the system stiff
