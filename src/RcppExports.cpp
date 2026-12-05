@@ -73,6 +73,42 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ODE_JACOBIAN
+Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs, const Rcpp::S4 mod, const Rcpp::NumericVector& y, const double time, const Rcpp::NumericVector& eta, const double pert);
+RcppExport SEXP _mrgsolve_ODE_JACOBIAN(SEXP funsSEXP, SEXP modSEXP, SEXP ySEXP, SEXP timeSEXP, SEXP etaSEXP, SEXP pertSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type funs(funsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::S4 >::type mod(modSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const double >::type time(timeSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< const double >::type pert(pertSEXP);
+    rcpp_result_gen = Rcpp::wrap(ODE_JACOBIAN(funs, mod, y, time, eta, pert));
+    return rcpp_result_gen;
+END_RCPP
+}
+// ODE_STIFFNESS
+Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs, const Rcpp::S4 mod, const Rcpp::NumericVector& id, const Rcpp::NumericVector& time, const Rcpp::NumericMatrix& y, const Rcpp::NumericMatrix& param, const Rcpp::NumericMatrix& eta, const double pert, const double zero_tol, const bool by_cmt);
+RcppExport SEXP _mrgsolve_ODE_STIFFNESS(SEXP funsSEXP, SEXP modSEXP, SEXP idSEXP, SEXP timeSEXP, SEXP ySEXP, SEXP paramSEXP, SEXP etaSEXP, SEXP pertSEXP, SEXP zero_tolSEXP, SEXP by_cmtSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type funs(funsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::S4 >::type mod(modSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type id(idSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type time(timeSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type param(paramSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< const double >::type pert(pertSEXP);
+    Rcpp::traits::input_parameter< const double >::type zero_tol(zero_tolSEXP);
+    Rcpp::traits::input_parameter< const bool >::type by_cmt(by_cmtSEXP);
+    rcpp_result_gen = Rcpp::wrap(ODE_STIFFNESS(funs, mod, id, time, y, param, eta, pert, zero_tol, by_cmt));
+    return rcpp_result_gen;
+END_RCPP
+}
 // MVGAUSS
 arma::mat MVGAUSS(Rcpp::NumericMatrix& OMEGA_, int n);
 RcppExport SEXP _mrgsolve_MVGAUSS(SEXP OMEGA_SEXP, SEXP nSEXP) {
