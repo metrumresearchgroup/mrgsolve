@@ -76,6 +76,7 @@ odeproblem::odeproblem(Rcpp::List param,
   d.evid = 0;
   d.newind = 0;
   d.time = 0.0;
+  d.itlast = 0.0;
   d.id = 1.0;
   d.EPS.assign(50,0.0);
   d.ETA.assign(50,0.0);

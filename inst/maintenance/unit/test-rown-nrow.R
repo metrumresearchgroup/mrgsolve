@@ -344,8 +344,48 @@ test_that("row counter is correct when only idata set is passed gh-1351", {
   expect_equal(out$irown, rep.int(c(0,1,2), nrow(idata))) 
 })
 
+code_final_itime <- '
+$cmt A
+$table
+capture itlast = FINAL_ITIME;
+capture is_last = (self.time == FINAL_ITIME);
+'
+
+mod <- mcode("test_final_itime", code_final_itime)
+
+test_that("FINAL_ITIME is the last record time for each individual", {
+  data1 <- expand_observations(ev(amt = 0, cmt = 1, ID = 1), times = 1:5)
+  data2 <- expand_observations(ev(amt = 0, cmt = 1, ID = 2), times = 1:8)
+  data <- rbind(data1, data2)
+
+  out <- mrgsim_df(mod, data = data)
+  out1 <- subset(out, ID == 1)
+  out2 <- subset(out, ID == 2)
+  expect_true(all(out1$itlast == 5))
+  expect_true(all(out2$itlast == 8))
+  expect_equal(out1$is_last, as.numeric(out1$time == 5))
+  expect_equal(out2$is_last, as.numeric(out2$time == 8))
+
+  # Last record is a dose
+  data <- data.frame(
+    ID = 1, time = c(0, 2, 4, 10), amt = c(0, 0, 0, 100),
+    evid = c(0, 0, 0, 1), cmt = 1
+  )
+  out <- mrgsim_df(mod, data = data, obsonly = TRUE)
+  expect_true(all(out$itlast == 10))
+})
+
+test_that("FINAL_ITIME with idata only", {
+  idata <- expand.idata(ID = 1:3)
+  out <- mrgsim_df(mod, idata = idata, end = 24, delta = 12)
+  expect_true(all(out$itlast == 24))
+
+  out <- mrgsim_df(mod, idata = idata, end = 6, delta = 3)
+  expect_true(all(out$itlast == 6))
+})
 
 rm(mod)
+rm(code_final_itime)
 rm(code_test_rown_nrow, code_test_rown_nrow_pred)
 rm(code_counter_update_on_output)
 rm(code_row_count_idata)

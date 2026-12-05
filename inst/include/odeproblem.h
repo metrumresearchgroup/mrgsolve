@@ -198,6 +198,8 @@ public:
   
   void inrow(int n) {d.inrow=n;}///< sets number of output rows for current ID
   void irown(int n) {d.irown=n;}///< sets the output row number for current ID
+
+  void itlast(double time) {d.itlast = time;}///< sets time of last record for current ID
   
   dvec& get_capture() {return Capture;}
   double capture(int i) {return Capture[i];}
