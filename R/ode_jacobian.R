@@ -137,6 +137,15 @@ ode_jacobian <- function(x, y = NULL, time = 0, eta = NULL, pert = 1e-8) {
 # `upper` (the value with default tolerances) so that tightening rtol or
 # loosening atol never makes the step larger.
 jacobian_floor <- function(x, lower = 1e-6, upper = 1) {
+  tol <- solver_tolerances(x)
+  ans <- tol$atol / tol$rtol
+  ans[!(is.finite(ans) & ans > 0)] <- 1
+  pmin(pmax(ans, lower), upper)
+}
+
+# atol and rtol for each compartment as used by the ODE solver: the custom 
+# vectors when itol > 1, otherwise the scalar values
+solver_tolerances <- function(x) {
   n <- neq(x)
   atol <- rep(x@atol, n)
   rtol <- rep(x@rtol, n)
@@ -144,7 +153,5 @@ jacobian_floor <- function(x, lower = 1e-6, upper = 1) {
     atol <- x@vec_atol
     rtol <- x@vec_rtol
   }
-  ans <- unname(as.double(atol / rtol))
-  ans[!(is.finite(ans) & ans > 0)] <- 1
-  pmin(pmax(ans, lower), upper)
+  list(atol = unname(as.double(atol)), rtol = unname(as.double(rtol)))
 }

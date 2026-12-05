@@ -113,6 +113,7 @@ add_solverstats <- function(spec, solver = FALSE) {
 #'   `by_cmt = TRUE`, otherwise `NULL`
 #' - `sim`: the simulated output (`mrgsims` object)
 #' - `horizon`: the horizon used for `index`
+#' - `args`: the arguments used to simulate (used by [solver_advice()])
 #'
 #' @details
 #'
@@ -270,12 +271,7 @@ stiffness <- function(x, data = NULL, idata = NULL, events = NULL, ...,
 
   # Solver work since the previous record (all records, before filtering)
   if("solver_nst" %in% names(df)) {
-    prev <- c(NA_real_, df$solver_nst[-nrow(df)])
-    prev[!duplicated(df$ID)] <- NA_real_
-    work <- df$solver_nst - prev
-    restart <- !is.na(work) & work < 0
-    work[restart] <- df$solver_nst[restart]
-    df$solver_work <- work
+    df$solver_work <- solver_work(df)
   }
 
   keep <- df$evid == 0
@@ -322,7 +318,7 @@ stiffness <- function(x, data = NULL, idata = NULL, events = NULL, ...,
     pm,
     em,
     as.double(pert),
-    jacobian_floor(x),
+    jacobian_floor(sim@mod),
     as.double(zero_tol),
     isTRUE(by_cmt),
     PACKAGE = "mrgsolve"
@@ -379,9 +375,24 @@ stiffness <- function(x, data = NULL, idata = NULL, events = NULL, ...,
   }
 
   structure(
-    list(system = system, cmt = cmt_df, sim = sim, horizon = horizon),
+    list(
+      system = system, cmt = cmt_df, sim = sim, horizon = horizon, 
+      args = args[-1]
+    ),
     class = "mrgstiff"
   )
+}
+
+# Solver steps taken since the previous record in simulated output with a 
+# solver_nst column; the count restarts at each dose and new ID, so a 
+# decrease means a restart and the current count is used
+solver_work <- function(df) {
+  prev <- c(NA_real_, df$solver_nst[-nrow(df)])
+  prev[!duplicated(df$ID)] <- NA_real_
+  work <- df$solver_nst - prev
+  restart <- !is.na(work) & work < 0
+  work[restart] <- df$solver_nst[restart]
+  work
 }
 
 #' @method as.data.frame mrgstiff

@@ -52,6 +52,7 @@ An object of class \code{mrgstiff}, a list with
 \code{by_cmt = TRUE}, otherwise \code{NULL}
 \item \code{sim}: the simulated output (\code{mrgsims} object)
 \item \code{horizon}: the horizon used for \code{index}
+\item \code{args}: the arguments used to simulate (used by \code{\link[=solver_advice]{solver_advice()}})
 }
 }
 \description{
