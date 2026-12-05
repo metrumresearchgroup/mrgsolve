@@ -397,7 +397,13 @@ which answers "did LSODA ever think this was stiff?" without timing.
 2. LSODA getters (`nst`, `nfe`, `nje`, `mused`, `tsw`, `pdlast`, `pdnorm`,
    `h_`).
 3. Equivalence and timing harness for `mrgsim()` (Verification 1-2),
-   captured from the build *before* step 4.
+   captured from the build *before* step 4. **Done.**
+   `tests/testthat/test-devtran-equivalence.R` (scenarios in
+   `helper-devtran-scenarios.R`, reference in `ref/`, regenerate with
+   `inst/maintenance/devtran-reference.R`; `MRGSOLVE_DEVTRAN_EXACT=yes` for
+   bit-identical A/B checks) and `inst/maintenance/devtran-timing.R`.
+   Base-vs-base noise on this machine: ~1-5% on the median, <2% on the min;
+   compare mins.
 4. Template `DEVTRAN` into `devtran_impl<bool>`; add `STIFFTRAN`; verify the
    ordinary path is unchanged.
 5. Stiffness hooks in the `<true>` instantiation, reusing the step 1 kernel.
