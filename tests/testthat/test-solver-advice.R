@@ -53,64 +53,70 @@ topics <- function(x, level = NULL) {
 }
 
 test_that("result structure", {
-  adv <- solver_advice(stiffness(mod_tmdds, events = dosing, end = 168))
-  expect_is(adv, "mrgsolveradvice")
+  res <- solver_advice(stiffness(mod_tmdds, events = dosing, end = 168))
+  expect_is(res, "mrgsolveradvice")
+  expect_equal(names(res), c("findings", "tol_check"))
+  expect_null(res$tol_check)
+  adv <- res$findings
   expect_is(adv, "data.frame")
+  expect_identical(as.data.frame(res), adv)
   expect_equal(names(adv), c("level", "topic", "finding", "suggestion"))
   expect_true(all(adv$level %in% c("warning", "note", "info")))
   # sorted by level
   lev <- match(adv$level, c("warning", "note", "info"))
   expect_false(is.unsorted(lev))
-  expect_output(print(adv), "Solver advice")
+  expect_output(print(res), "Solver advice")
   expect_error(solver_advice(data.frame()), "result of stiffness")
 })
 
 test_that("stiffness and missing solver statistics are reported", {
-  adv <- solver_advice(stiffness(mod_tmdd, events = dosing, end = 168))
+  adv <- solver_advice(stiffness(mod_tmdd, events = dosing, end = 168))$findings
   expect_true(all(c("stiffness", "solver") %in% topics(adv, "info")))
   expect_match(adv$finding[adv$topic == "stiffness"], "is stiff")
   expect_false(any(c("maxsteps", "limiting") %in% adv$topic))
-  adv <- solver_advice(stiffness(mod_pk, events = ev(amt = 100), end = 24))
+  adv <- solver_advice(stiffness(mod_pk, events = ev(amt = 100), end = 24))$findings
   expect_match(adv$finding[adv$topic == "stiffness"], "not stiff")
   expect_false("solver" %in% adv$topic)
 })
 
 test_that("maxsteps margin", {
   st <- stiffness(mod_tmdds, events = dosing, end = 168)
-  expect_false("maxsteps" %in% solver_advice(st)$topic)
+  expect_false("maxsteps" %in% solver_advice(st)$findings$topic)
   st <- stiffness(update(mod_tmdds, maxsteps = 250), events = dosing, end = 168)
-  adv <- solver_advice(st)
+  adv <- solver_advice(st)$findings
   expect_true("maxsteps" %in% topics(adv, "warning"))
-  expect_match(adv$suggestion[adv$topic == "maxsteps"], "maxsteps = 1000")
+  expect_match(adv$finding[adv$topic == "maxsteps"], "maxsteps of 1000 or more")
+  expect_match(adv$suggestion[adv$topic == "maxsteps"], "update\\(\\) to increase maxsteps")
   # the limiting compartment becomes a note when work is flagged
   expect_true("limiting" %in% topics(adv, "note"))
   st <- stiffness(update(mod_tmdds, maxsteps = 1000), events = dosing, end = 168)
-  expect_true("maxsteps" %in% topics(solver_advice(st), "note"))
+  expect_true("maxsteps" %in% topics(solver_advice(st)$findings, "note"))
 })
 
 test_that("compartments where atol dominates", {
   st <- stiffness(mod_pk, events = ev(amt = 100), end = 24)
-  expect_false("atol" %in% solver_advice(st)$topic)
+  expect_false("atol" %in% solver_advice(st)$findings$topic)
   st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
-  adv <- solver_advice(st)
+  adv <- solver_advice(st)$findings
   at <- adv[adv$topic == "atol", ]
   expect_equal(nrow(at), 2)
   expect_match(at$finding[1], "^GUT")
   expect_match(at$finding[2], "^CENT")
-  expect_match(at$suggestion[2], "custom_atol\\(mod, CENT = 6e-10\\)")
+  expect_match(at$finding[2], "an atol around 6e-10")
+  expect_match(at$suggestion[2], "custom_atol\\(\\)")
   # no advice to loosen a tolerance it says to tighten
   lim <- adv[adv$topic == "limiting", ]
-  expect_match(lim$suggestion, "see the atol finding")
+  expect_match(lim$suggestion, "See the atol finding for CENT")
   # custom tolerances are used
   tight <- custom_tol(mod_pk, .atol = list(GUT = 1e-14, CENT = 1e-14))
   st <- stiffness(tight, events = ev(amt = 1e-6), end = 24)
-  expect_false("atol" %in% solver_advice(st)$topic)
+  expect_false("atol" %in% solver_advice(st)$findings$topic)
 })
 
 test_that("growing processes are a warning", {
   mod <- mcode("advice-grow", "$PARAM K = 0.1\n$CMT A\n$ODE dxdt_A = K*A;",
                solver = TRUE)
-  adv <- solver_advice(stiffness(mod, events = ev(amt = 1), end = 10))
+  adv <- solver_advice(stiffness(mod, events = ev(amt = 1), end = 10))$findings
   expect_true("growth" %in% topics(adv, "warning"))
   # single compartment: no limiting finding
   expect_false("limiting" %in% adv$topic)
@@ -118,37 +124,28 @@ test_that("growing processes are a warning", {
 
 test_that("tol_check compares with tighter tolerances", {
   st <- stiffness(mod_tmdds, events = dosing, end = 168)
-  adv <- solver_advice(st)
-  expect_false("tolerance" %in% adv$topic)
-  expect_null(attr(adv, "tol_check"))
-  adv <- solver_advice(st, tol_check = TRUE)
+  res <- solver_advice(st)
+  expect_false("tolerance" %in% res$findings$topic)
+  expect_null(res$tol_check)
+  res <- solver_advice(st, tol_check = TRUE)
+  adv <- res$findings
   expect_true("tolerance" %in% topics(adv, "info"))
   expect_match(adv$finding[adv$topic == "tolerance"], "solver steps went from")
-  tab <- attr(adv, "tol_check")
+  tab <- res$tol_check
   expect_equal(names(tab), c("output", "max_diff", "scale", "rel_diff", "ID", "time"))
   expect_setequal(tab$output, c("CENT", "TARGET", "COMPLEX"))
   expect_false(is.unsorted(-tab$rel_diff))
   expect_true(all(tab$rel_diff < 1e-3))
-  expect_output(print(adv), "tol_check")
+  expect_output(print(res), "x\\$tol_check")
 })
 
 test_that("tol_check flags tolerances that aren't adequate", {
   st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
-  adv <- solver_advice(st, tol_check = TRUE)
+  adv <- solver_advice(st, tol_check = TRUE)$findings
   tol <- adv[adv$topic == "tolerance", ]
   expect_true(tol$level %in% c("note", "warning"))
-  expect_match(tol$suggestion, "update\\(mod, rtol = 1e-09, atol = 1e-09\\)")
-  # custom tolerances: suggestion uses custom_rtol() and custom_atol()
-  ct <- custom_tol(mod_pk, .atol = list(GUT = 1e-8))
-  st <- stiffness(ct, events = ev(amt = 1e-6), end = 24)
-  tol <- solver_advice(st, tol_check = TRUE)
-  expect_match(
-    tol$suggestion[tol$topic == "tolerance"],
-    paste0(
-      "custom_rtol\\(mod, GUT = 1e-09, CENT = 1e-09\\); ",
-      "mod <- custom_atol\\(mod, GUT = 1e-09, CENT = 1e-09\\)"
-    )
-  )
+  expect_match(tol$suggestion, "update\\(\\)")
+  expect_match(tol$suggestion, "custom_rtol\\(\\) and custom_atol\\(\\)")
 })
 
 test_that("tol_check uses the same random effects in both runs", {
@@ -160,21 +157,34 @@ test_that("tol_check uses the same random effects in both runs", {
   code <- sub("KA\\*GUT - ", "KAi*GUT - ", code)
   mod <- mcode("advice-re", code, solver = TRUE)
   st <- suppressWarnings(stiffness(mod, events = ev(amt = 100), nid = 5, end = 24))
-  adv <- solver_advice(st, tol_check = TRUE)
-  expect_true(all(attr(adv, "tol_check")$rel_diff < 1e-5))
+  res <- solver_advice(st, tol_check = TRUE)
+  expect_true(all(res$tol_check$rel_diff < 1e-5))
 })
 
 test_that("tol_check reports when the tighter simulation fails", {
   st <- stiffness(update(mod_tmdds, maxsteps = 160), events = dosing, end = 168)
-  adv <- suppressMessages(solver_advice(st, tol_check = TRUE))
-  tol <- adv[adv$topic == "tolerance", ]
+  res <- suppressMessages(solver_advice(st, tol_check = TRUE))
+  tol <- res$findings[res$findings$topic == "tolerance", ]
   expect_equal(tol$level, "warning")
   expect_match(tol$finding, "failed")
-  expect_null(attr(adv, "tol_check"))
+  expect_null(res$tol_check)
 })
 
 test_that("tol_factor must be greater than 1", {
   st <- stiffness(mod_pk, events = ev(amt = 100), end = 4)
   expect_error(solver_advice(st, tol_check = TRUE, tol_factor = 1), "tol_factor")
   expect_error(solver_advice(st, tol_factor = c(10, 100)), "tol_factor")
+})
+
+test_that("suggestions point to functions rather than giving code", {
+  st <- stiffness(update(mod_tmdds, maxsteps = 250), events = dosing, end = 168)
+  adv1 <- solver_advice(st, tol_check = TRUE)
+  st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
+  adv2 <- solver_advice(st, tol_check = TRUE)
+  adv3 <- solver_advice(stiffness(mod_tmdd, events = dosing, end = 168))
+  sug <- c(adv1$findings$suggestion, adv2$findings$suggestion,
+           adv3$findings$suggestion)
+  sug <- sug[!is.na(sug)]
+  expect_false(any(grepl("<-", sug, fixed = TRUE)))
+  expect_false(any(grepl("mod,", sug, fixed = TRUE)))
 })

@@ -17,14 +17,19 @@ outputs change (see Details).}
 \code{tol_check} is \code{TRUE}.}
 }
 \value{
-A data frame of class \code{mrgsolveradvice} with one row per finding
-and columns \code{level} (\code{"warning"}, \code{"note"}, or \code{"info"}), \code{topic},
-\code{finding}, and \code{suggestion} (code to try, or \code{NA}). When \code{tol_check} is
-\code{TRUE}, the comparison for each output is attached as attribute
-\code{tol_check}: a data frame with the output name, the largest absolute
-difference (\code{max_diff}), the output's scale (largest absolute value), the
-difference relative to that scale (\code{rel_diff}), and the \code{ID} and \code{time}
-where the largest difference happened.
+An object of class \code{mrgsolveradvice}, a list with
+\itemize{
+\item \code{findings}: a data frame with one row per finding and columns \code{level}
+(\code{"warning"}, \code{"note"}, or \code{"info"}), \code{topic}, \code{finding}, and
+\code{suggestion} (what to do and which mrgsolve functions do it, or \code{NA})
+\item \code{tol_check}: when \code{tol_check} is \code{TRUE}, a data frame with one row per
+output: the output name, the largest absolute difference (\code{max_diff}),
+the output's scale (largest absolute value), the difference relative to
+that scale (\code{rel_diff}), and the \code{ID} and \code{time} where the largest
+difference happened; otherwise \code{NULL}
+}
+
+\code{as.data.frame()} returns \code{findings}.
 }
 \description{
 This function is experimental; it may change or be removed at any time
@@ -76,24 +81,36 @@ adequate, and a way to confirm any of the other suggestions.
 
 Tolerances come from the model's \code{rtol} and \code{atol}, or the custom
 per-compartment values when those are in use (see \code{\link[=custom_tol]{custom_tol()}}).
+
+Suggestions don't change the model; they point to the functions that
+make the change:
+\itemize{
+\item \code{\link[=update]{update()}}: \code{maxsteps}, and \code{rtol} / \code{atol} for all compartments.
+\item \code{\link[=custom_atol]{custom_atol()}} and \code{\link[=custom_rtol]{custom_rtol()}}: tolerances for single
+compartments.
+\item \code{\link[=mread]{mread()}} or \code{\link[=mcode]{mcode()}} with \code{solver = TRUE}: solver statistics.
+\item \code{\link[=ode_jacobian]{ode_jacobian()}}: the system at a given time and state, e.g. to look
+into a growing process.
+}
 }
 \examples{
 \donttest{
-code <- '
-$PARAM CL = 1, V = 20, KA = 1.2
-$CMT GUT CENT
-$ODE
-dxdt_GUT = -KA*GUT;
-dxdt_CENT = KA*GUT - (CL/V)*CENT;
-'
+# Two-compartment PK model, built with solver statistics
+mod <- modlib("pk2cmt", solver = TRUE)
 
-mod <- mcode("advice", code, solver = TRUE)
+dose <- ev(amt = 100, ii = 24, addl = 6)
 
-st <- stiffness(mod, events = ev(amt = 100), end = 24)
+st <- stiffness(mod, events = dose, end = 168)
 
 solver_advice(st)
 
+# Simulate again with 10x tighter tolerances and compare
 solver_advice(st, tol_check = TRUE)
+
+# Saturable clearance with a small KM makes the system stiff
+st <- stiffness(param(mod, VMAX = 10, KM = 0.01), events = dose, end = 168)
+
+solver_advice(st)
 }
 
 }
