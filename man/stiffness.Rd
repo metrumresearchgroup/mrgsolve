@@ -97,20 +97,23 @@ processes have exactly the same rate).
 
 \strong{Solver statistics}. Model code can report what the ODE solver is doing
 by calling \code{self.solver()} in \verb{$TABLE}. When the model captures any of
-the following names, they are added to \code{system}:
+the following names, they are added to \code{system}. Use
+\code{\link[=solver_capture_code]{solver_capture_code()}} to print this code for pasting into a model.
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{$TABLE
-mrgsolve::solverstats s = self.solver();
-capture solver_nst = s.nst;               // steps since last restart
-capture solver_nje = s.nje;               // Jacobian evaluations
-capture solver_meth = s.meth;             // 1 = non-stiff, 2 = stiff method
-capture solver_lambda = s.lambda_est;     // solver's eigenvalue estimate
-capture solver_hlambda = s.hlambda;       // step size * lambda_est
-capture solver_lim = s.limiting_cmt;      // compartment limiting step size
-capture solver_h = s.h;                   // last step size
-capture solver_tsw = s.tsw;               // time of last method switch
+mrgsolve::solverstats solver_stats = self.solver();
+capture solver_nst = solver_stats.nst;
+capture solver_nje = solver_stats.nje;
+capture solver_meth = solver_stats.meth;
+capture solver_lambda = solver_stats.lambda_est;
+capture solver_hlambda = solver_stats.hlambda;
+capture solver_lim = solver_stats.limiting_cmt;
+capture solver_h = solver_stats.h;
+capture solver_tsw = solver_stats.tsw;
 }\if{html}{\out{</div>}}
 
+Any subset of these can be captured; names must match exactly. A warning
+is issued for captures that start with \code{solver_} but aren't recognized.
 In \code{system} these become \code{nst}, \code{nje}, \code{meth}, \code{lambda_est}, \code{hlambda},
 \code{limiting_cmt} (as a compartment name), \code{h}, and \code{tsw}. When \code{nst} is
 captured, \code{work} is also added: the number of solver steps taken since
@@ -137,8 +140,6 @@ st <- stiffness(mod, events = ev(amt = 100), end = 24, by_cmt = TRUE)
 st
 
 summary(st)
-
-plot(st)
 
 }
 \seealso{

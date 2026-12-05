@@ -168,16 +168,10 @@ test_that("defective Jacobian gives NA participation", {
   expect_equal(st$cmt$self_rate, rep(0.5, 6), tolerance = 1e-6)
 })
 
-test_that("summary and plot", {
+test_that("summary", {
   st <- stiffness(mod_lin, events = ev(amt = 100), end = 4, by_cmt = TRUE)
   sm <- summary(st)
   expect_equal(sm$cmt_rank$cmt, c("RESP", "GUT", "CENT"))
-  expect_is(plot(st), "trellis")
-  expect_is(plot(st, what = "system"), "trellis")
-  expect_error(plot(st, what = "work"), "solver_nst")
-  st2 <- stiffness(mod_tmdd, events = ev(amt = 100), end = 8)
-  expect_is(plot(st2, what = "work"), "trellis")
-  expect_error(plot(st2, what = "cmt"), "by_cmt")
 })
 
 test_that("bad input is an error", {
@@ -189,4 +183,32 @@ test_that("bad input is an error", {
 test_that("times past the end of the grid are still assessed", {
   st <- stiffness(mod_lin, events = ev(amt = 100), end = 4, times = 100)
   expect_equal(st$system$time, 100)
+})
+
+test_that("solver_capture_code() prints code that stiffness() recognizes", {
+  code <- capture.output(ans <- solver_capture_code())
+  expect_identical(code, ans)
+  expect_equal(ans[1], "$TABLE")
+  expect_false("$TABLE" %in% solver_capture_code(block = FALSE))
+  expect_equal(sum(grepl("^capture solver_", ans)), 8)
+  mod <- mcode("stiffness-code", paste(c(code_lin, ans), collapse = "\n"))
+  st <- stiffness(mod, events = ev(amt = 100), end = 4)
+  expect_true(all(c("nst", "nje", "meth", "lambda_est", "hlambda", 
+                    "limiting_cmt", "h", "tsw", "work") %in% names(st$system)))
+  expect_true(all(st$system$meth[st$system$time > 0] == 1))
+})
+
+test_that("unrecognized solver_ captures generate a warning", {
+  code <- paste0(code_lin, '
+$TABLE
+capture solver_steps = self.solver().nst;
+capture solver_nst = self.solver().nst;
+')
+  mod <- mcode("stiffness-typo", code)
+  expect_warning(
+    st <- stiffness(mod, events = ev(amt = 100), end = 4), 
+    "solver_steps"
+  )
+  expect_true("nst" %in% names(st$system))
+  expect_false("solver_steps" %in% names(st$system))
 })

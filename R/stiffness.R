@@ -15,17 +15,58 @@
 # You should have received a copy of the GNU General Public License
 # along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
 
-# Captures recognized by stiffness(), and the names they get in the output
-solver_capture_names <- c(
-  solver_nst = "nst",
-  solver_nje = "nje",
-  solver_meth = "meth",
-  solver_lambda = "lambda_est",
-  solver_hlambda = "hlambda",
-  solver_lim = "limiting_cmt",
-  solver_h = "h",
-  solver_tsw = "tsw"
+# Captures recognized by stiffness(): capture name in the model, the
+# solverstats field it holds (also the column name in stiffness() output),
+# and a short description
+solver_captures <- data.frame(
+  capture = c("solver_nst", "solver_nje", "solver_meth", "solver_lambda",
+              "solver_hlambda", "solver_lim", "solver_h", "solver_tsw"),
+  field = c("nst", "nje", "meth", "lambda_est", "hlambda", "limiting_cmt",
+            "h", "tsw"),
+  about = c(
+    "steps since last restart (each dose)",
+    "Jacobian evaluations",
+    "1 = non-stiff, 2 = stiff method",
+    "solver estimate of the largest eigenvalue",
+    "step size * lambda_est",
+    "compartment limiting the step size",
+    "last step size",
+    "time of last method switch"
+  ),
+  stringsAsFactors = FALSE
 )
+
+solver_capture_names <- setNames(solver_captures$field, solver_captures$capture)
+
+#' Model code to capture ODE solver statistics
+#'
+#' Prints `$TABLE` code that calls `self.solver()` and captures ODE solver
+#' statistics under the names that [stiffness()] recognizes. Paste the code
+#' into the model; if the model already has a `$TABLE` block, add the lines
+#' (without the block header) to it.
+#'
+#' @param block if `TRUE`, include the `$TABLE` block header.
+#'
+#' @return The code as a character vector, invisibly.
+#'
+#' @examples
+#' solver_capture_code()
+#'
+#' @seealso [stiffness()]
+#' @md
+#' @export
+solver_capture_code <- function(block = TRUE) {
+  cap <- solver_captures
+  lhs <- sprintf("capture %s = solver_stats.%s;", cap$capture, cap$field)
+  lhs <- formatC(lhs, width = -max(nchar(lhs)))
+  code <- c(
+    if(isTRUE(block)) "$TABLE",
+    "mrgsolve::solverstats solver_stats = self.solver();",
+    paste0(lhs, " // ", cap$about)
+  )
+  cat(code, sep = "\n")
+  invisible(code)
+}
 
 #' Assess stiffness in an ODE model
 #'
@@ -89,21 +130,24 @@ solver_capture_names <- c(
 #'
 #' **Solver statistics**. Model code can report what the ODE solver is doing
 #' by calling `self.solver()` in `$TABLE`. When the model captures any of
-#' the following names, they are added to `system`:
+#' the following names, they are added to `system`. Use
+#' [solver_capture_code()] to print this code for pasting into a model.
 #'
 #' ```
 #' $TABLE
-#' mrgsolve::solverstats s = self.solver();
-#' capture solver_nst = s.nst;               // steps since last restart
-#' capture solver_nje = s.nje;               // Jacobian evaluations
-#' capture solver_meth = s.meth;             // 1 = non-stiff, 2 = stiff method
-#' capture solver_lambda = s.lambda_est;     // solver's eigenvalue estimate
-#' capture solver_hlambda = s.hlambda;       // step size * lambda_est
-#' capture solver_lim = s.limiting_cmt;      // compartment limiting step size
-#' capture solver_h = s.h;                   // last step size
-#' capture solver_tsw = s.tsw;               // time of last method switch
+#' mrgsolve::solverstats solver_stats = self.solver();
+#' capture solver_nst = solver_stats.nst;
+#' capture solver_nje = solver_stats.nje;
+#' capture solver_meth = solver_stats.meth;
+#' capture solver_lambda = solver_stats.lambda_est;
+#' capture solver_hlambda = solver_stats.hlambda;
+#' capture solver_lim = solver_stats.limiting_cmt;
+#' capture solver_h = solver_stats.h;
+#' capture solver_tsw = solver_stats.tsw;
 #' ```
 #'
+#' Any subset of these can be captured; names must match exactly. A warning
+#' is issued for captures that start with `solver_` but aren't recognized.
 #' In `system` these become `nst`, `nje`, `meth`, `lambda_est`, `hlambda`,
 #' `limiting_cmt` (as a compartment name), `h`, and `tsw`. When `nst` is
 #' captured, `work` is also added: the number of solver steps taken since
@@ -130,8 +174,6 @@ solver_capture_names <- c(
 #' st
 #'
 #' summary(st)
-#'
-#' plot(st)
 #'
 #' @seealso [ode_jacobian()]
 #' @md
@@ -195,6 +237,19 @@ stiffness <- function(x, data = NULL, idata = NULL, events = NULL, ...,
   sim <- do.call(mrgsim, args)
 
   df <- as.data.frame(sim)
+
+  # Likely typos in solver captures; these would otherwise be ignored
+  unknown <- setdiff(grep("^solver_", x@capture, value = TRUE),
+                     solver_captures$capture)
+  if(length(unknown) > 0) {
+    warn(c(
+      "some captures look like solver statistics but aren't recognized:",
+      setNames(unknown, rep("x", length(unknown))),
+      i = paste0("recognized names: ",
+                 paste0(solver_captures$capture, collapse = ", ")),
+      i = "see solver_capture_code()."
+    ))
+  }
 
   # Solver work since the previous record (all records, before filtering)
   if("solver_nst" %in% names(df)) {
@@ -380,71 +435,4 @@ most_frequent <- function(x) {
   x <- x[!is.na(x)]
   if(!length(x)) return(NA_character_)
   names(which.max(table(x)))
-}
-
-#' Plot a stiffness assessment
-#'
-#' @param x result from [stiffness()].
-#' @param what `"cmt"` plots each compartment's `dom_rate` over time (the
-#' default when `by_cmt = TRUE`); `"system"` plots `lambda_max`; `"work"`
-#' plots solver steps per interval (requires the `solver_nst` capture; see
-#' [stiffness()]).
-#' @param ... passed to [lattice::xyplot()].
-#'
-#' @md
-#' @method plot mrgstiff
-#' @export
-plot.mrgstiff <- function(x, what = NULL, ...) {
-  if(is.null(what)) what <- if(is.null(x$cmt)) "system" else "cmt"
-  what <- match.arg(what, c("system", "cmt", "work"))
-  if(what == "cmt") {
-    if(is.null(x$cmt)) abort("no compartment results; rerun with `by_cmt = TRUE`.")
-    d <- x$cmt[!is.na(x$cmt$dom_rate), , drop = FALSE]
-    return(stiff_xyplot(d, "dom_rate", groups = "cmt", ...))
-  }
-  if(what == "work") {
-    if(!"work" %in% names(x$system)) {
-      abort("no solver work; capture `solver_nst` in the model (see ?stiffness).")
-    }
-    d <- x$system[!is.na(x$system$work), , drop = FALSE]
-    return(stiff_xyplot(d, "work", logy = FALSE, ...))
-  }
-  stiff_xyplot(x$system, "lambda_max", ...)
-}
-
-# Lattice plot in the style of plot(<mrgsims>); legend on top when there is
-# more than one line; one panel per ID when there is more than one ID
-stiff_xyplot <- function(data, yvar, groups = NULL, logy = TRUE, ...) {
-  data$id_lab <- factor(
-    paste("ID", data$ID),
-    levels = paste("ID", unique(data$ID))
-  )
-  rhs <- if(nlevels(data$id_lab) > 1) "time | id_lab" else "time"
-  formula <- as.formula(paste(yvar, "~", rhs))
-  gr <- if(is.null(groups)) NULL else data[[groups]]
-  nline <- if(is.null(gr)) 1 else length(unique(gr))
-  key <- FALSE
-  if(nline > 1) {
-    key <- list(space = "top", columns = nline, lines = TRUE, points = FALSE)
-  }
-  # lattice evaluates groups in the formula's environment
-  environment(formula) <- environment()
-  lattice::xyplot(
-    formula,
-    data = data,
-    groups = gr,
-    auto.key = key,
-    type = "l",
-    lwd = 2,
-    ylab = yvar,
-    as.table = TRUE,
-    par.settings = list(superpose.line = list(lwd = 2)),
-    scales = list(y = list(log = if(logy) 10 else FALSE, equispaced.log = FALSE)),
-    strip = lattice::strip.custom(style = 1, bg = "grey85"),
-    panel = function(...) {
-      lattice::panel.grid(h = -1, v = -1)
-      lattice::panel.xyplot(...)
-    },
-    ...
-  )
 }

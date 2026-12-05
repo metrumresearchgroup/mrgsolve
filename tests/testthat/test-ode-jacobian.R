@@ -88,6 +88,8 @@ test_that("bad input is an error", {
     "exactly one row"
   )
   expect_error(ode_jacobian(mod_mm, y = "a"), "must be numeric")
+  expect_error(ode_jacobian(mod_mm, param = c(KA = 10)), "named list")
+  expect_error(ode_jacobian(mod_mm, param = list(10)), "named list")
   mod_pk <- mcode("jacobian-pk", "$PARAM CL=1, V=20\n$PKMODEL cmt = \"CENT\"")
   expect_error(ode_jacobian(mod_pk), "advan 13")
 })

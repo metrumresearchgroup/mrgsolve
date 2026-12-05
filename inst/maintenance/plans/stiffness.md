@@ -361,7 +361,8 @@ Implementation notes:
   `fast_p` at that row rather than erroring. `self_rate` is always available.
 - Size is `neq × records` rows: fine as a long table.
 
-A `plot()` method (later) could draw `dom_rate` over time on a log scale, one
+A `plot()` method was built and then removed (2026-12-05); users plot the
+`system` / `cmt` tables themselves. It could draw `dom_rate` over time on a log scale, one
 line per compartment.
 
 #### Other output
@@ -438,7 +439,7 @@ which answers "did LSODA ever think this was stiff?" without timing.
 4. Batch Jacobian entry point `ODE_STIFFNESS` (system + per-compartment
    summaries, `growth`, ranks computed in C++). **Done.** ~3 us/row; on a
    67k-row run `stiffness()` adds ~0.2 s to a 0.5 s simulation.
-5. `stiffness()` in R (class `mrgstiff`), `summary()` / `plot()` /
+5. `stiffness()` in R (class `mrgstiff`), `summary()` /
    `as.data.frame()`, tests. **Done.** Solver stats are picked up from
    `solver_*` captures (see `?stiffness`); `work` = steps since the previous
    record.

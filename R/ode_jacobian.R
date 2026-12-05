@@ -74,6 +74,9 @@ ode_jacobian <- function(x, y = NULL, time = 0, param = NULL, eta = NULL,
     abort("the model has no compartments.")
   }
   if(!is.null(param)) {
+    if(!(is.list(param) && is_named(param))) {
+      abort("`param` must be a named list.")
+    }
     x <- update(x, param = param)
   }
 
