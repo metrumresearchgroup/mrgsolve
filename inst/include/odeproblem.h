@@ -135,6 +135,7 @@ public:
   arma::mat mv_sigma(int n);
 
   void pass_envir(Rcpp::Environment* x){d.envir=reinterpret_cast<void*>(x);};
+  void pass_solver(LSODA* x);
   
   bool CFONSTOP(){return d.CFONSTOP;}
   

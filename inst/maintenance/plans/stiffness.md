@@ -3,6 +3,38 @@
 Give users a way to ask "is my model stiff, when, and which compartments are
 responsible?" without having to know anything about Jacobians or eigenvalues.
 
+## Revised architecture (2026-12-04): supersedes the two-copy DEVTRAN
+
+The two-copy `DEVTRAN` template (`devtran_impl<bool>` / `STIFFTRAN`) below is
+**not being pursued**. Instead, three pieces, none of which adds per-record
+work to `mrgsim()`:
+
+1. **Batch Jacobian outside `DEVTRAN`.** A C++ entry point that takes the
+   matrix of states and times from an ordinary simulation, builds the
+   `odeproblem` once, and returns per-row system summaries and (optionally)
+   per-compartment summaries computed with Armadillo. Reuses the
+   `ode_jacobian()` kernel. Adds `growth = max(Re λ)` (positive = a growing
+   mode) alongside the `|Re λ|` measures.
+2. **`self.solver()` in model code (pull, not push).** `databox` gains a
+   solver pointer and a query function pointer (same pattern as
+   `mrgsolve::resim`). `DEVTRAN` sets them **once per run** (one line);
+   nothing happens per record unless model code calls `self.solver()`,
+   typically in `$TABLE`. Returns a `mrgsolve::solverstats` struct read from
+   LSODA via new getters: `nst`, `nfe`, `nje`, `meth` (1 Adams / 2 BDF),
+   `tsw`, `h` (last step), `lambda_est` (`pdlast` or `pdnorm`), `hlambda`,
+   and `limiting_cmt` = argmax `|acor[i]| * ewt[i]` (the compartment with the
+   largest weighted local error at the last step, i.e. the one limiting the
+   step size; `ewt` holds reciprocal weights after setup).
+3. **`stiffness()` in R.** Runs the simulation (all compartments, no
+   rounding), recovers per-row parameters / ETAs, calls the batch entry, and
+   joins with solver stats when the model captures them. Summary aimed at
+   "when does it get into trouble" (intervals with the most solver work,
+   highest index, any growth) and "who" (fast / limiting compartments).
+
+The sections below are kept for background (metric, participation, output
+design, assessment times); where they describe `STIFFTRAN` or
+`devtran_impl`, read them as superseded.
+
 ## Hard constraint: zero cost unless `stiffness()` is called
 
 None of this machinery may run, or even be checked for, during an ordinary
@@ -392,22 +424,18 @@ which answers "did LSODA ever think this was stiff?" without timing.
 
 ## Implementation order
 
-1. `ode_jacobian()` (standalone, no loop changes). **Done.** R prototype of
-   the `stiffness()` output (system + per-compartment tables) in `test.R`.
-2. LSODA getters (`nst`, `nfe`, `nje`, `mused`, `tsw`, `pdlast`, `pdnorm`,
-   `h_`).
-3. Equivalence and timing harness for `mrgsim()` (Verification 1-2),
-   captured from the build *before* step 4. **Done.**
+1. `ode_jacobian()` (standalone, no loop changes). **Done** (2ef2fc96).
+2. Equivalence and timing harness for `mrgsim()`. **Done** (bf574940).
    `tests/testthat/test-devtran-equivalence.R` (scenarios in
    `helper-devtran-scenarios.R`, reference in `ref/`, regenerate with
    `inst/maintenance/devtran-reference.R`; `MRGSOLVE_DEVTRAN_EXACT=yes` for
    bit-identical A/B checks) and `inst/maintenance/devtran-timing.R`.
    Base-vs-base noise on this machine: ~1-5% on the median, <2% on the min;
    compare mins.
-4. Template `DEVTRAN` into `devtran_impl<bool>`; add `STIFFTRAN`; verify the
-   ordinary path is unchanged.
-5. Stiffness hooks in the `<true>` instantiation, reusing the step 1 kernel.
-6. R `stiffness()`, `times` merging, output table, `summary()` method.
+3. LSODA getters + `solverstats` + `self.solver()`; the one-line `DEVTRAN`
+   change. Verify with the harness (exact) and timing.
+4. Batch Jacobian entry point (system + per-compartment summaries, `growth`).
+5. `stiffness()` in R, `summary()` / `plot()`, tests.
 
 ## Verification
 

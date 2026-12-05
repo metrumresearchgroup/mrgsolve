@@ -55,6 +55,39 @@ using namespace std;
 
 LSODA::~LSODA() {}
 
+/**
+ * Fill solver statistics from the current solver state.
+ *
+ * limiting_cmt is the component with the largest weighted local error
+ * (|acor| * ewt; ewt holds reciprocal error weights) on the last step,
+ * i.e. the component limiting the step size.
+ */
+void LSODA::stats(mrgsolve::solverstats& ans) const {
+  ans.valid = true;
+  ans.nst = nst;
+  ans.nfe = nfe;
+  ans.nje = nje;
+  ans.meth = mused;
+  ans.tsw = tsw;
+  ans.h = hu;
+  ans.lambda_est = mused == 2 ? pdnorm : pdlast;
+  ans.hlambda = fabs(hu) * ans.lambda_est;
+  ans.limiting_cmt = 0;
+  if(nst == 0 || acor.size() <= n || ewt.size() <= n) return;
+  double emax = 0.0;
+  for(size_t i = 1; i <= n; ++i) {
+    const double e = fabs(acor[i]) * ewt[i];
+    if(e > emax) {
+      emax = e;
+      ans.limiting_cmt = i;
+    }
+  }
+}
+
+void lsoda_solverstats(void* solver, mrgsolve::solverstats& ans) {
+  reinterpret_cast<LSODA*>(solver)->stats(ans);
+}
+
 LSODA::LSODA(int neq_, const Rcpp::S4& mod) {
   if(neq_ <  0) {
     throw Rcpp::exception(

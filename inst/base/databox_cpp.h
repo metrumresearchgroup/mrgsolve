@@ -49,8 +49,23 @@ double databox::tad() {
 }
 
 void databox::push(mrgsolve::evdata x) {
-  mevector.push_back(x); 
+  mevector.push_back(x);
   return;
+}
+
+/**
+ * ODE solver statistics at the current time.
+ *
+ * Intended for use in <code>$TABLE</code>. For models that are not solved
+ * with the ODE solver, <code>valid</code> is false and the remaining values
+ * are at their defaults.
+ */
+mrgsolve::solverstats databox::solver() {
+  mrgsolve::solverstats ans;
+  if(solver_query != NULL && solver_ptr != NULL) {
+    solver_query(solver_ptr, ans);
+  }
+  return ans;
 }
 
 #endif
