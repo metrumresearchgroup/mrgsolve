@@ -487,3 +487,27 @@ which answers "did LSODA ever think this was stiff?" without timing.
 - Is a threshold-based verdict ("stiff" / "not stiff") helpful, or does it
   invite over-reliance on a rule of thumb? Leaning toward reporting numbers
   plus guidance in the docs.
+
+## Solver statistics at compile time (2026-12-05)
+
+`mread(..., solver = TRUE)` (also `mcode()`, `mread_cache()`, 
+`mcode_cache()`) or `$PLUGIN solverstats` adds the `self.solver()` code and 
+the eight `solver_*` captures to the model's first `$TABLE` / `$POST` / 
+`$ERROR` block (or a new `$TABLE`). Only the first such block is scanned for 
+`capture` declarations by `move_global2()`, hence appending there.
+
+- **Separate build directory.** `cleanso()` unloads and deletes every loaded 
+  shared object in a model's build directory when the model is rebuilt, so a 
+  second build of the same model kills the first. `solver = TRUE` builds 
+  under `<soloc>/solverstats/`, so the plain and solver builds coexist; this 
+  also gives `mread_cache()` a separate cache file. The plugin-in-file route 
+  doesn't need this (the file always has the plugin).
+- **Reserved names:** `solver_stats` and the `solver_*` captures; using them 
+  in a model built with the plugin is an error.
+- **Run-to-run on/off:** keep both model objects; or hide the columns on the 
+  solver build with `outvars`.
+- **Cost (1000 IDs x 337 records, one-week PK):** plain 174 ms (min); 
+  solver build 194 ms with the columns, 182 ms with them hidden by 
+  `outvars` (~25 ns/record for the `self.solver()` call). Plain builds are 
+  unaffected.
+- `stiffness()` informs once per session when no solver columns are present.

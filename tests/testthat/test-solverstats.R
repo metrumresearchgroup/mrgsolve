@@ -100,3 +100,78 @@ test_that("ode_jacobian() runs models that call self.solver()", {
   J <- ode_jacobian(mod_stiff, y = c(CENT = 10, TARGET = 1, COMPLEX = 1))
   expect_equal(dim(J), c(3L, 3L))
 })
+
+code_plain <- '
+$PARAM CL = 1, V = 20, KA = 1.2
+$CMT GUT CENT
+$ODE
+dxdt_GUT = -KA*GUT;
+dxdt_CENT = KA*GUT - (CL/V)*CENT;
+$TABLE
+capture CP = CENT/V;
+'
+
+solver_names <- c("solver_nst", "solver_nje", "solver_meth", "solver_lambda",
+                  "solver_hlambda", "solver_lim", "solver_h", "solver_tsw")
+
+test_that("mread(solver = TRUE) adds solver captures", {
+  mod <- mcode("solverstats-plain", code_plain)
+  mods <- mcode("solverstats-plain", code_plain, solver = TRUE)
+  expect_equal(unname(mod@capture), "CP")
+  expect_equal(unname(mods@capture), c("CP", solver_names))
+  expect_true("solverstats" %in% mods@plugin)
+  expect_false("solverstats" %in% mod@plugin)
+  out <- mrgsim_df(mods, events = ev(amt = 100), end = 8)
+  expect_true(all(solver_names %in% names(out)))
+  expect_true(all(out$solver_meth[out$time > 0] == 1))
+  # plain build is still usable after the solver build
+  out0 <- mrgsim_df(mod, events = ev(amt = 100), end = 8)
+  expect_equal(names(out0), c("ID", "time", "GUT", "CENT", "CP"))
+  expect_equal(out0$CP, out$CP)
+  expect_false(identical(soloc(mod), soloc(mods)))
+  # outvars hides the solver columns
+  out2 <- mrgsim_df(mods, events = ev(amt = 100), end = 8, outvars = "CP")
+  expect_equal(names(out2), c("ID", "time", "CP"))
+})
+
+test_that("$PLUGIN solverstats is the same as solver = TRUE", {
+  mod <- mcode("solverstats-plugin", paste0(code_plain, "\n$PLUGIN solverstats\n"))
+  expect_equal(unname(mod@capture), c("CP", solver_names))
+})
+
+test_that("solverstats works for models without $TABLE", {
+  code <- "$PARAM K = 1\n$CMT A\n$ODE dxdt_A = -K*A;"
+  mod <- mcode("solverstats-notable", code, solver = TRUE)
+  expect_equal(unname(mod@capture), solver_names)
+  out <- mrgsim_df(mod, events = ev(amt = 1), end = 2)
+  expect_true(all(out$solver_nst[out$time > 0] > 0))
+})
+
+test_that("solverstats is an error when the model uses reserved names", {
+  code <- paste0(code_plain, "capture solver_nst = 1;\n")
+  expect_error(
+    mcode("solverstats-clash", code, solver = TRUE), 
+    "reserved for solver statistics"
+  )
+})
+
+test_that("mcode_cache keeps solver and plain builds apart", {
+  soloc <- tempfile("solverstats-cache-")
+  dir.create(soloc)
+  m1 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc)
+  m2 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc, solver = TRUE)
+  m3 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc)
+  m4 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc, solver = TRUE)
+  expect_equal(unname(m1@capture), "CP")
+  expect_equal(unname(m3@capture), "CP")
+  expect_equal(unname(m2@capture), c("CP", solver_names))
+  expect_equal(unname(m4@capture), c("CP", solver_names))
+})
+
+test_that("stiffness() picks up solver statistics from a solver build", {
+  mod <- mcode("solverstats-stiff2", sub("\\$TABLE.*", "", code_stiff), solver = TRUE)
+  st <- stiffness(mod, events = ev(amt = 100), end = 24, delta = 4)
+  expect_true(all(c("nst", "nje", "meth", "lambda_est", "hlambda", 
+                    "limiting_cmt", "h", "tsw", "work") %in% names(st$system)))
+  expect_true(all(st$system$meth[st$system$time > 0] == 2))
+})

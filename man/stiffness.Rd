@@ -95,28 +95,31 @@ Participation values (\code{fast_cmt}, \code{fast_p}, \code{dom_rate}, \code{dom
 \code{NA} when the eigenvectors can't be separated (for example, when two
 processes have exactly the same rate).
 
-\strong{Solver statistics}. Model code can report what the ODE solver is doing
-by calling \code{self.solver()} in \verb{$TABLE}. When the model captures any of
-the following names, they are added to \code{system}. Use
-\code{\link[=solver_capture_code]{solver_capture_code()}} to print this code for pasting into a model.
+\strong{Solver statistics}. To see what the ODE solver is doing, build the
+model with \code{mread(..., solver = TRUE)} (or \code{mcode()}, or add
+\verb{$PLUGIN solverstats} to the model). This adds code to \verb{$TABLE} that
+captures solver statistics, and \code{stiffness()} adds them to \code{system}:
+\itemize{
+\item \code{nst}: solver steps since the last restart (the solver restarts at
+every dose)
+\item \code{nje}: Jacobian evaluations (only with the stiff method)
+\item \code{meth}: method used on the last step; 1 = non-stiff (Adams),
+2 = stiff (BDF)
+\item \code{lambda_est}: the solver's own estimate of the largest eigenvalue
+\item \code{hlambda}: step size times \code{lambda_est}
+\item \code{limiting_cmt}: the compartment with the largest error on the last
+step, i.e. the one limiting the step size
+\item \code{h}: the last step size
+\item \code{tsw}: time of the last switch between methods
+}
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{$TABLE
-mrgsolve::solverstats solver_stats = self.solver();
-capture solver_nst = solver_stats.nst;
-capture solver_nje = solver_stats.nje;
-capture solver_meth = solver_stats.meth;
-capture solver_lambda = solver_stats.lambda_est;
-capture solver_hlambda = solver_stats.hlambda;
-capture solver_lim = solver_stats.limiting_cmt;
-capture solver_h = solver_stats.h;
-capture solver_tsw = solver_stats.tsw;
-}\if{html}{\out{</div>}}
-
-Any subset of these can be captured; names must match exactly. A warning
-is issued for captures that start with \code{solver_} but aren't recognized.
-In \code{system} these become \code{nst}, \code{nje}, \code{meth}, \code{lambda_est}, \code{hlambda},
-\code{limiting_cmt} (as a compartment name), \code{h}, and \code{tsw}. When \code{nst} is
-captured, \code{work} is also added: the number of solver steps taken since
+The captures are named \code{solver_nst}, \code{solver_nje}, \code{solver_meth},
+\code{solver_lambda}, \code{solver_hlambda}, \code{solver_lim}, \code{solver_h}, and
+\code{solver_tsw}; models can also capture any of these themselves with
+\code{self.solver()} in \verb{$TABLE} (e.g. \verb{capture solver_nst = self.solver().nst;}).
+A warning is
+issued for captures that start with \code{solver_} but aren't recognized. When
+\code{nst} is captured, \code{work} is also added: the number of solver steps taken since
 the previous output record. The solver restarts at every dose, so \code{work}
 undercounts in an interval that contains a dose.
 

@@ -15,57 +15,68 @@
 # You should have received a copy of the GNU General Public License
 # along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
 
-# Captures recognized by stiffness(): capture name in the model, the
-# solverstats field it holds (also the column name in stiffness() output),
-# and a short description
+# Captures recognized by stiffness(): capture name in the model and the 
+# solverstats field it holds (also the column name in stiffness() output)
 solver_captures <- data.frame(
   capture = c("solver_nst", "solver_nje", "solver_meth", "solver_lambda",
               "solver_hlambda", "solver_lim", "solver_h", "solver_tsw"),
   field = c("nst", "nje", "meth", "lambda_est", "hlambda", "limiting_cmt",
             "h", "tsw"),
-  about = c(
-    "steps since last restart (each dose)",
-    "Jacobian evaluations",
-    "1 = non-stiff, 2 = stiff method",
-    "solver estimate of the largest eigenvalue",
-    "step size * lambda_est",
-    "compartment limiting the step size",
-    "last step size",
-    "time of last method switch"
-  ),
   stringsAsFactors = FALSE
 )
 
 solver_capture_names <- setNames(solver_captures$field, solver_captures$capture)
 
-#' Model code to capture ODE solver statistics
-#'
-#' Prints `$TABLE` code that calls `self.solver()` and captures ODE solver
-#' statistics under the names that [stiffness()] recognizes. Paste the code
-#' into the model; if the model already has a `$TABLE` block, add the lines
-#' (without the block header) to it.
-#'
-#' @param block if `TRUE`, include the `$TABLE` block header.
-#'
-#' @return The code as a character vector, invisibly.
-#'
-#' @examples
-#' solver_capture_code()
-#'
-#' @seealso [stiffness()]
-#' @md
-#' @export
-solver_capture_code <- function(block = TRUE) {
-  cap <- solver_captures
-  lhs <- sprintf("capture %s = solver_stats.%s;", cap$capture, cap$field)
-  lhs <- formatC(lhs, width = -max(nchar(lhs)))
-  code <- c(
-    if(isTRUE(block)) "$TABLE",
+# Build directory for models compiled with solver statistics; keeps them
+# apart from builds without, so both can be loaded at the same time
+solver_soloc <- function(soloc) {
+  ans <- file.path(soloc, "solverstats")
+  if(!dir.exists(ans)) dir.create(ans, recursive = TRUE, showWarnings = FALSE)
+  ans
+}
+
+# $TABLE code added by the solverstats plugin; braces keep solver_stats local
+solverstats_table <- function() {
+  c(
+    "// solverstats plugin",
+    "{",
     "mrgsolve::solverstats solver_stats = self.solver();",
-    paste0(lhs, " // ", cap$about)
+    sprintf(
+      "capture %s = solver_stats.%s;",
+      solver_captures$capture,
+      solver_captures$field
+    ),
+    "}"
   )
-  cat(code, sep = "\n")
-  invisible(code)
+}
+
+# Add solver statistics code to a parsed model when requested through
+# mread(solver = TRUE) or $PLUGIN solverstats
+add_solverstats <- function(spec, solver = FALSE) {
+  plug <- unlist(spec[toupper(names(spec)) == "PLUGIN"], use.names = FALSE)
+  in_model <- "solverstats" %in% cvec_cs(plug)
+  if(!(isTRUE(solver) || in_model)) return(spec)
+  code <- unlist(spec, use.names = FALSE)
+  reserved <- c(solver_captures$capture, "solver_stats")
+  used <- reserved[vapply(reserved, function(name) {
+    any(grepl(paste0("\\b", name, "\\b"), code))
+  }, TRUE)]
+  if(length(used) > 0) {
+    abort(
+      "the model uses names reserved for solver statistics.",
+      body = setNames(used, rep("x", length(used)))
+    )
+  }
+  if(!in_model) spec <- c(spec, list(PLUGIN = "solverstats"))
+  # Only the first $TABLE (or $POST / $ERROR) block is scanned for captures,
+  # so add the code there
+  tab <- which(toupper(names(spec)) %in% c("TABLE", "POST", "ERROR"))
+  if(length(tab) > 0) {
+    spec[[tab[1]]] <- c(spec[[tab[1]]], solverstats_table())
+  } else {
+    spec <- c(spec, list(TABLE = solverstats_table()))
+  }
+  spec
 }
 
 #' Assess stiffness in an ODE model
@@ -128,28 +139,29 @@ solver_capture_code <- function(block = TRUE) {
 #' `NA` when the eigenvectors can't be separated (for example, when two
 #' processes have exactly the same rate).
 #'
-#' **Solver statistics**. Model code can report what the ODE solver is doing
-#' by calling `self.solver()` in `$TABLE`. When the model captures any of
-#' the following names, they are added to `system`. Use
-#' [solver_capture_code()] to print this code for pasting into a model.
-#'
-#' ```
-#' $TABLE
-#' mrgsolve::solverstats solver_stats = self.solver();
-#' capture solver_nst = solver_stats.nst;
-#' capture solver_nje = solver_stats.nje;
-#' capture solver_meth = solver_stats.meth;
-#' capture solver_lambda = solver_stats.lambda_est;
-#' capture solver_hlambda = solver_stats.hlambda;
-#' capture solver_lim = solver_stats.limiting_cmt;
-#' capture solver_h = solver_stats.h;
-#' capture solver_tsw = solver_stats.tsw;
-#' ```
-#'
-#' Any subset of these can be captured; names must match exactly. A warning
-#' is issued for captures that start with `solver_` but aren't recognized.
-#' In `system` these become `nst`, `nje`, `meth`, `lambda_est`, `hlambda`,
-#' `limiting_cmt` (as a compartment name), `h`, and `tsw`. When `nst` is
+#' **Solver statistics**. To see what the ODE solver is doing, build the 
+#' model with `mread(..., solver = TRUE)` (or `mcode()`, or add 
+#' `$PLUGIN solverstats` to the model). This adds code to `$TABLE` that 
+#' captures solver statistics, and `stiffness()` adds them to `system`:
+#' 
+#' - `nst`: solver steps since the last restart (the solver restarts at 
+#'   every dose)
+#' - `nje`: Jacobian evaluations (only with the stiff method)
+#' - `meth`: method used on the last step; 1 = non-stiff (Adams), 
+#'   2 = stiff (BDF)
+#' - `lambda_est`: the solver's own estimate of the largest eigenvalue
+#' - `hlambda`: step size times `lambda_est`
+#' - `limiting_cmt`: the compartment with the largest error on the last 
+#'   step, i.e. the one limiting the step size
+#' - `h`: the last step size
+#' - `tsw`: time of the last switch between methods
+#' 
+#' The captures are named `solver_nst`, `solver_nje`, `solver_meth`, 
+#' `solver_lambda`, `solver_hlambda`, `solver_lim`, `solver_h`, and 
+#' `solver_tsw`. Models can also capture any of these themselves with
+#' `self.solver()` in `$TABLE`, e.g.
+#' `capture solver_nst = self.solver().nst;`. A warning is issued for
+#' captures that start with `solver_` but aren't recognized. When `nst` is
 #' captured, `work` is also added: the number of solver steps taken since
 #' the previous output record. The solver restarts at every dose, so `work`
 #' undercounts in an interval that contains a dose.
@@ -247,7 +259,7 @@ stiffness <- function(x, data = NULL, idata = NULL, events = NULL, ...,
       setNames(unknown, rep("x", length(unknown))),
       i = paste0("recognized names: ",
                  paste0(solver_captures$capture, collapse = ", ")),
-      i = "see solver_capture_code()."
+      i = "build with `mread(..., solver = TRUE)` to capture all of them."
     ))
   }
 
@@ -326,6 +338,13 @@ stiffness <- function(x, data = NULL, idata = NULL, events = NULL, ...,
 
   # Solver statistics captured by the model
   found <- intersect(names(solver_capture_names), names(rows))
+  if(length(found) == 0) {
+    inform(
+      "for ODE solver statistics, build the model with `mread(..., solver = TRUE)`.",
+      .frequency = "once", 
+      .frequency_id = "mrgsolve_stiffness_solver"
+    )
+  }
   for(nm in found) {
     system[[solver_capture_names[[nm]]]] <- rows[[nm]]
   }

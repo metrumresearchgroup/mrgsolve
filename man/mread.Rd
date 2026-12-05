@@ -21,6 +21,7 @@ mread(
   warn = TRUE,
   soloc = getOption("mrgsolve.soloc", tempdir()),
   capture = NULL,
+  solver = FALSE,
   preclean = FALSE,
   recover = FALSE,
   ...
@@ -35,6 +36,7 @@ mread_cache(
   quiet = FALSE,
   preclean = FALSE,
   capture = NULL,
+  solver = FALSE,
   ...
 )
 
@@ -81,6 +83,12 @@ if the directory does not exist, \code{mread()} will attempt to create it.}
 \item{capture}{a character vector or comma-separated string of additional
 model variables to capture; these variables will be added to the capture
 list for the current call to \code{mread()} only.}
+
+\item{solver}{if \code{TRUE}, add code to \verb{$TABLE} that captures ODE solver
+statistics (see \code{\link[=stiffness]{stiffness()}}); this is the same as adding
+\verb{$PLUGIN solverstats} to the model. The model is built in a separate
+directory under \code{soloc}, so a build with and a build without solver
+statistics can be used in the same session.}
 
 \item{preclean}{logical; if \code{TRUE}, compilation artifacts are
 cleaned up first.}
