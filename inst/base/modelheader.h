@@ -131,7 +131,7 @@ typedef double capture;
 // Check for final record of current individual
 #define FINAL_IROW (self.irown == (self.inrow-1))
 // Maximum time for current individual
-#define FINAL_ITIME self.tlast
+#define FINAL_ITIME (self.itlast)
 
 // NMVARS
 #ifdef _MRGSOLVE_USING_NM_VARS_
