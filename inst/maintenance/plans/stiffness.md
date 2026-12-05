@@ -432,7 +432,8 @@ which answers "did LSODA ever think this was stiff?" without timing.
    `inst/maintenance/devtran-reference.R`; `MRGSOLVE_DEVTRAN_EXACT=yes` for
    bit-identical A/B checks) and `inst/maintenance/devtran-timing.R`.
    Base-vs-base noise on this machine: ~1-5% on the median, <2% on the min;
-   compare mins.
+   compare mins. The helper, test, and `ref/` were later untracked (kept
+   locally only; recover from bf574940); the maintenance scripts remain.
 3. LSODA getters + `solverstats` + `self.solver()`; the one-line `DEVTRAN`
    change. **Done** (c0c0ac3f). Bit-identical against the reference; timing
    mins within 1-2 ms on all four workloads.
