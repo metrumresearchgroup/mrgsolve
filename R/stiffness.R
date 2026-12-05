@@ -81,6 +81,11 @@ add_solverstats <- function(spec, solver = FALSE) {
 
 #' Assess stiffness in an ODE model
 #'
+#' @description
+#' This function, its output, and solver statistics (`mread(..., solver =
+#' TRUE)`, `$PLUGIN solverstats`, and `self.solver()`) are experimental;
+#' they may change or be removed at any time without notice.
+#'
 #' Simulates the model, then estimates the Jacobian of the ODE system at
 #' each output time and summarizes its eigenvalues: how fast the fastest
 #' and slowest processes are, how stiff the system is over a time horizon,
@@ -317,6 +322,7 @@ stiffness <- function(x, data = NULL, idata = NULL, events = NULL, ...,
     pm,
     em,
     as.double(pert),
+    jacobian_floor(x),
     as.double(zero_tol),
     isTRUE(by_cmt),
     PACKAGE = "mrgsolve"
@@ -397,6 +403,10 @@ print.mrgstiff <- function(x, n = 6, ...) {
 }
 
 #' Summarize a stiffness assessment
+#'
+#' @description
+#' This function is experimental; it may change or be removed at any time
+#' without notice.
 #'
 #' @param object result from [stiffness()].
 #' @param ... not used.

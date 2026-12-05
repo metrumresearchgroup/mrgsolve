@@ -24,5 +24,6 @@ the step size
 }
 }
 \description{
-Summarize a stiffness assessment
+This function is experimental; it may change or be removed at any time
+without notice.
 }

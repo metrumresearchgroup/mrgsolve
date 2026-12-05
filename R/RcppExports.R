@@ -67,12 +67,12 @@ convert_semicolons_impl <- function(code) {
     .Call(`_mrgsolve_convert_semicolons_impl`, code)
 }
 
-ODE_JACOBIAN <- function(funs, mod, y, time, eta, pert) {
-    .Call(`_mrgsolve_ODE_JACOBIAN`, funs, mod, y, time, eta, pert)
+ODE_JACOBIAN <- function(funs, mod, y, time, eta, pert, floor) {
+    .Call(`_mrgsolve_ODE_JACOBIAN`, funs, mod, y, time, eta, pert, floor)
 }
 
-ODE_STIFFNESS <- function(funs, mod, id, time, y, param, eta, pert, zero_tol, by_cmt) {
-    .Call(`_mrgsolve_ODE_STIFFNESS`, funs, mod, id, time, y, param, eta, pert, zero_tol, by_cmt)
+ODE_STIFFNESS <- function(funs, mod, id, time, y, param, eta, pert, floor, zero_tol, by_cmt) {
+    .Call(`_mrgsolve_ODE_STIFFNESS`, funs, mod, id, time, y, param, eta, pert, floor, zero_tol, by_cmt)
 }
 
 MVGAUSS <- function(OMEGA_, n) {

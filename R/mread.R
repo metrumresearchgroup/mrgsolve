@@ -63,7 +63,8 @@ NULL
 #' statistics (see [stiffness()]); this is the same as adding
 #' `$PLUGIN solverstats` to the model. The model is built in a separate
 #' directory under `soloc`, so a build with and a build without solver
-#' statistics can be used in the same session.
+#' statistics can be used in the same session. This argument is
+#' experimental; it may change or be removed at any time without notice.
 #' @param ... passed to [mrgsolve::update()]; also arguments passed
 #' to `mread()` from `mread_cache()`.
 #' 

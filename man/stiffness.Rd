@@ -55,6 +55,9 @@ An object of class \code{mrgstiff}, a list with
 }
 }
 \description{
+This function, its output, and solver statistics (\code{mread(..., solver = TRUE)}, \verb{$PLUGIN solverstats}, and \code{self.solver()}) are experimental;
+they may change or be removed at any time without notice.
+
 Simulates the model, then estimates the Jacobian of the ODE system at
 each output time and summarizes its eigenvalues: how fast the fastest
 and slowest processes are, how stiff the system is over a time horizon,
@@ -115,11 +118,11 @@ step, i.e. the one limiting the step size
 
 The captures are named \code{solver_nst}, \code{solver_nje}, \code{solver_meth},
 \code{solver_lambda}, \code{solver_hlambda}, \code{solver_lim}, \code{solver_h}, and
-\code{solver_tsw}; models can also capture any of these themselves with
-\code{self.solver()} in \verb{$TABLE} (e.g. \verb{capture solver_nst = self.solver().nst;}).
-A warning is
-issued for captures that start with \code{solver_} but aren't recognized. When
-\code{nst} is captured, \code{work} is also added: the number of solver steps taken since
+\code{solver_tsw}. Models can also capture any of these themselves with
+\code{self.solver()} in \verb{$TABLE}, e.g.
+\verb{capture solver_nst = self.solver().nst;}. A warning is issued for
+captures that start with \code{solver_} but aren't recognized. When \code{nst} is
+captured, \code{work} is also added: the number of solver steps taken since
 the previous output record. The solver restarts at every dose, so \code{work}
 undercounts in an interval that contains a dose.
 

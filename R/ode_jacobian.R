@@ -17,6 +17,10 @@
 
 #' Numerical Jacobian of the model ODE system
 #'
+#' @description
+#' This function is experimental; it may change or be removed at any time
+#' without notice.
+#'
 #' Estimates the Jacobian matrix `J[i,j] = d(dxdt_i)/d(y_j)` of the model
 #' differential equations at a single state, by forward differences. The
 #' eigenvalues of this matrix describe how quickly each mode of the system
@@ -31,19 +35,20 @@
 #' @param time the time passed to `$MAIN` and `$ODE`.
 #' @param eta a numeric vector of `ETA` values; all `ETA`s are zero by default.
 #' @param pert perturbation factor; compartment `j` is perturbed by
-#' `pert * max(abs(y[j]), 1)`.
+#' `pert * max(abs(y[j]), atol[j] / rtol[j])`, where `atol` and `rtol` are
+#' the model's ODE solver tolerances (per compartment when custom
+#' tolerances are set); `atol[j] / rtol[j]` is kept between `1e-6` and `1`.
+#' With the default tolerances, this is `pert * max(abs(y[j]), 1)`.
+#' Tightening `atol` for a compartment with very small amounts makes its
+#' step smaller as well; tolerances never make the step larger.
 #'
 #' @return A square matrix with one row and column per compartment. The state
 #' that was used is attached as attribute `y`.
 #'
 #' @details
-#' Parameters come from the model object; to use different values, update
-#' the model first (e.g. `ode_jacobian(param(mod, CL = 2), ...)`).
-#' Time-varying values from a data set are not applied. `$MAIN` is called at
-#' `time` with the state `y` before
-#' the Jacobian is evaluated. Infusion rates are added to the derivatives
-#' after `$ODE` and don't depend on the state, so they don't affect the
-#' Jacobian.
+#' `$MAIN` is called at `time` with the state `y` before the Jacobian is
+#' evaluated. Infusion rates are added to the derivatives after `$ODE` and
+#' don't depend on the state, so they don't affect the Jacobian.
 #'
 #' @examples
 #' mod <- house()
@@ -58,10 +63,6 @@
 #'
 #' ode_jacobian(mod, y = as.data.frame(out)[10, ], time = out$time[10])
 #'
-#' # Different parameter values: update the model first
-#' ode_jacobian(param(mod, KA = 2), y = c(GUT = 100, CENT = 50, RESP = 50))
-#'
-#' @seealso `rootSolve::jacobian.full()`
 #' @md
 #' @export
 ode_jacobian <- function(x, y = NULL, time = 0, eta = NULL, pert = 1e-8) {
@@ -119,6 +120,7 @@ ode_jacobian <- function(x, y = NULL, time = 0, eta = NULL, pert = 1e-8) {
     as.double(time),
     as.double(eta),
     as.double(pert),
+    jacobian_floor(x),
     PACKAGE = "mrgsolve"
   )
 
@@ -126,4 +128,23 @@ ode_jacobian <- function(x, y = NULL, time = 0, eta = NULL, pert = 1e-8) {
   dimnames(ans) <- list(cmt, cmt)
   attr(ans, "y") <- setNames(out$y, cmt)
   ans
+}
+
+# Smallest scale for each compartment's finite-difference step: atol / rtol,
+# using the same tolerances as the ODE solver (vectors when itol > 1). The
+# floor is kept at or above `lower` so the step doesn't fall below what
+# double precision can resolve against rates of order 1, and at or below
+# `upper` (the value with default tolerances) so that tightening rtol or
+# loosening atol never makes the step larger.
+jacobian_floor <- function(x, lower = 1e-6, upper = 1) {
+  n <- neq(x)
+  atol <- rep(x@atol, n)
+  rtol <- rep(x@rtol, n)
+  if(x@itol > 1 && length(x@vec_atol) == n && length(x@vec_rtol) == n) {
+    atol <- x@vec_atol
+    rtol <- x@vec_rtol
+  }
+  ans <- unname(as.double(atol / rtol))
+  ans[!(is.finite(ans) & ans > 0)] <- 1
+  pmin(pmax(ans, lower), upper)
 }

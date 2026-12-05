@@ -29,6 +29,6 @@
 
 void ode_jacobian(odeproblem& prob, double time,
                   const std::vector<double>& y, const double pert,
-                  arma::mat& jac);
+                  const std::vector<double>& floor, arma::mat& jac);
 
 #endif

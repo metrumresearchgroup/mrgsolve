@@ -20,26 +20,30 @@ model initial conditions are used.}
 \item{eta}{a numeric vector of \code{ETA} values; all \code{ETA}s are zero by default.}
 
 \item{pert}{perturbation factor; compartment \code{j} is perturbed by
-\code{pert * max(abs(y[j]), 1)}.}
+\code{pert * max(abs(y[j]), atol[j] / rtol[j])}, where \code{atol} and \code{rtol} are
+the model's ODE solver tolerances (per compartment when custom
+tolerances are set); \code{atol[j] / rtol[j]} is kept between \code{1e-6} and \code{1}.
+With the default tolerances, this is \code{pert * max(abs(y[j]), 1)}.
+Tightening \code{atol} for a compartment with very small amounts makes its
+step smaller as well; tolerances never make the step larger.}
 }
 \value{
 A square matrix with one row and column per compartment. The state
 that was used is attached as attribute \code{y}.
 }
 \description{
+This function is experimental; it may change or be removed at any time
+without notice.
+
 Estimates the Jacobian matrix \code{J[i,j] = d(dxdt_i)/d(y_j)} of the model
 differential equations at a single state, by forward differences. The
 eigenvalues of this matrix describe how quickly each mode of the system
 changes, and can be used to explore stiffness (see examples).
 }
 \details{
-Parameters come from the model object; to use different values, update
-the model first (e.g. \code{ode_jacobian(param(mod, CL = 2), ...)}).
-Time-varying values from a data set are not applied. \verb{$MAIN} is called at
-\code{time} with the state \code{y} before
-the Jacobian is evaluated. Infusion rates are added to the derivatives
-after \verb{$ODE} and don't depend on the state, so they don't affect the
-Jacobian.
+\verb{$MAIN} is called at \code{time} with the state \code{y} before the Jacobian is
+evaluated. Infusion rates are added to the derivatives after \verb{$ODE} and
+don't depend on the state, so they don't affect the Jacobian.
 }
 \examples{
 mod <- house()
@@ -54,10 +58,4 @@ out <- mrgsim(mod, events = ev(amt = 100), end = 24)
 
 ode_jacobian(mod, y = as.data.frame(out)[10, ], time = out$time[10])
 
-# Different parameter values: update the model first
-ode_jacobian(param(mod, KA = 2), y = c(GUT = 100, CENT = 50, RESP = 50))
-
-}
-\seealso{
-\code{rootSolve::jacobian.full()}
 }

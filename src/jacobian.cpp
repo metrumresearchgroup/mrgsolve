@@ -30,18 +30,19 @@
  * Forward-difference Jacobian of the model ODE system at state y.
  *
  * Column j is (f(y + delta_j e_j) - f(y)) / delta_j, with
- * delta_j = pert * max(|y_j|, 1). The unperturbed call is made last so
+ * delta_j = pert * max(|y_j|, floor_j). The unperturbed call is made last so
  * that any variables assigned in $ODE are left at their values for y.
  *
  * @param prob the odeproblem object
  * @param time the time passed to $ODE
  * @param y the state at which to evaluate the Jacobian
  * @param pert perturbation factor
+ * @param floor smallest scale for each compartment's step (atol / rtol)
  * @param jac output; resized to neq x neq
  */
 void ode_jacobian(odeproblem& prob, double time,
                   const std::vector<double>& y, const double pert,
-                  arma::mat& jac) {
+                  const std::vector<double>& floor, arma::mat& jac) {
 
   const int neq = prob.neq();
 
@@ -54,7 +55,7 @@ void ode_jacobian(odeproblem& prob, double time,
 
   for(int j = 0; j < neq; ++j) {
     const double yj = y[j];
-    yp[j] = yj + pert * std::max(std::fabs(yj), 1.0);
+    yp[j] = yj + pert * std::max(std::fabs(yj), floor[j]);
     // Use the step that is actually representable
     delta[j] = yp[j] - yj;
     prob.call_derivs(&time, &yp[0], &fp[0]);
@@ -86,6 +87,7 @@ void ode_jacobian(odeproblem& prob, double time,
  * @param time the time passed to $MAIN and $ODE
  * @param eta ETA values to use in the model
  * @param pert perturbation factor
+ * @param floor smallest scale for each compartment's step (atol / rtol)
  * @return list with the Jacobian matrix and the state it was evaluated at
  */
 // [[Rcpp::export]]
@@ -94,7 +96,8 @@ Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs,
                         const Rcpp::NumericVector& y,
                         const double time,
                         const Rcpp::NumericVector& eta,
-                        const double pert) {
+                        const double pert,
+                        const Rcpp::NumericVector& floor) {
 
   Rcpp::Environment envir = mod.slot("envir");
   Rcpp::S4 paramS4 = mod.slot("param");
@@ -125,6 +128,9 @@ Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs,
   if(y.size() > 0 && y.size() != neq) {
     Rcpp::stop("[mrgsolve] y must have one value per compartment.");
   }
+  if(floor.size() != neq) {
+    Rcpp::stop("[mrgsolve] floor must have one value per compartment.");
+  }
 
   prob.config_call();
   prob.init_call(time);
@@ -139,7 +145,8 @@ Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs,
   }
 
   arma::mat jac;
-  ode_jacobian(prob, time, prob.Y, pert, jac);
+  const std::vector<double> fl = Rcpp::as<std::vector<double>>(floor);
+  ode_jacobian(prob, time, prob.Y, pert, fl, jac);
 
   Rcpp::List ans;
   ans["jacobian"] = Rcpp::wrap(jac);
@@ -169,6 +176,7 @@ Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs,
  * @param param parameters; one row per assessment, one column per parameter
  * @param eta ETAs; one row per assessment, or zero columns
  * @param pert perturbation factor for the Jacobian
+ * @param floor smallest scale for each compartment's step (atol / rtol)
  * @param zero_tol eigenvalues with |Re| at or below this are ignored for 
  * lambda_min
  * @param by_cmt if true, also return per-compartment results
@@ -183,6 +191,7 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
                          const Rcpp::NumericMatrix& param,
                          const Rcpp::NumericMatrix& eta,
                          const double pert,
+                         const Rcpp::NumericVector& floor,
                          const double zero_tol,
                          const bool by_cmt) {
   
@@ -218,6 +227,9 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
   if(param.ncol() != npar) {
     Rcpp::stop("[mrgsolve] param must have one column per parameter.");  
   }
+  if(floor.size() != neq) {
+    Rcpp::stop("[mrgsolve] floor must have one value per compartment.");  
+  }
   if(eta.ncol() > 0 && eta.nrow() != n) {
     Rcpp::stop("[mrgsolve] eta must have one row per assessment.");  
   }
@@ -232,6 +244,7 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
   arma::cx_mat eigvec;
   arma::cx_mat w;
   arma::mat part(neq, neq);
+  const std::vector<double> fl = Rcpp::as<std::vector<double>>(floor);
   
   prob.config_call();
   
@@ -260,7 +273,7 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
     }
     prob.init_call_record(time[r]);
     
-    ode_jacobian(prob, time[r], prob.Y, pert, jac);
+    ode_jacobian(prob, time[r], prob.Y, pert, fl, jac);
     
     if(by_cmt) {
       for(int k = 0; k < neq; ++k) {

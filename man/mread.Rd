@@ -88,7 +88,8 @@ list for the current call to \code{mread()} only.}
 statistics (see \code{\link[=stiffness]{stiffness()}}); this is the same as adding
 \verb{$PLUGIN solverstats} to the model. The model is built in a separate
 directory under \code{soloc}, so a build with and a build without solver
-statistics can be used in the same session.}
+statistics can be used in the same session. This argument is
+experimental; it may change or be removed at any time without notice.}
 
 \item{preclean}{logical; if \code{TRUE}, compilation artifacts are
 cleaned up first.}

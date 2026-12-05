@@ -91,3 +91,33 @@ test_that("bad input is an error", {
   mod_pk <- mcode("jacobian-pk", "$PARAM CL=1, V=20\n$PKMODEL cmt = \"CENT\"")
   expect_error(ode_jacobian(mod_pk), "advan 13")
 })
+
+test_that("step size floor follows the solver tolerances", {
+  code <- '
+  $PARAM VMAX = 1e-9, KM = 1e-9, KE = 0.1
+  $CMT A C
+  $ODE
+  dxdt_A = -A;
+  dxdt_C = A - VMAX*C/(KM + C) - KE*C;
+  '
+  mod <- mcode("jacobian-floor", code)
+  # defaults: atol / rtol = 1
+  expect_equal(mrgsolve:::jacobian_floor(mod), c(1, 1))
+  expect_equal(mrgsolve:::jacobian_floor(update(mod, atol = 1e-10)), c(0.01, 0.01))
+  # custom tolerances per compartment; floor doesn't go below 1e-6
+  tight <- custom_tol(mod, .atol = list(C = 1e-12))
+  expect_equal(mrgsolve:::jacobian_floor(tight), c(1, 1e-4))
+  tighter <- custom_tol(mod, .atol = list(C = 1e-20))
+  expect_equal(mrgsolve:::jacobian_floor(tighter), c(1, 1e-6))
+  # tightening rtol or loosening atol never makes the step larger
+  rtight <- custom_tol(mod, .rtol = list(C = 1e-12))
+  expect_equal(mrgsolve:::jacobian_floor(rtight), c(1, 1))
+  expect_equal(mrgsolve:::jacobian_floor(update(mod, atol = 1e-4)), c(1, 1))
+  both <- custom_tol(mod, .atol = list(C = 1e-14), .rtol = list(C = 1e-12))
+  expect_equal(mrgsolve:::jacobian_floor(both), c(1, 0.01))
+  # tiny KM: default step is too big; tightened atol recovers -VMAX/KM - KE
+  y <- c(A = 1, C = 0)
+  expect_gt(abs(ode_jacobian(mod, y = y)[2, 2] + 1.1), 0.5)
+  expect_equal(ode_jacobian(tight, y = y)[2, 2], -1.1, tolerance = 1e-3)
+  expect_equal(ode_jacobian(tighter, y = y)[2, 2], -1.1, tolerance = 1e-3)
+})
