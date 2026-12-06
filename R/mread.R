@@ -59,6 +59,12 @@ NULL
 #' @param capture a character vector or comma-separated string of additional 
 #' model variables to capture; these variables will be added to the capture 
 #' list for the current call to `mread()` only.
+#' @param solver if `TRUE`, add code to `$TABLE` that captures ODE solver
+#' statistics (see [stiffness()]); this is the same as adding
+#' `$PLUGIN solverstats` to the model. The model is built in a separate
+#' directory under `soloc`, so a build with and a build without solver
+#' statistics can be used in the same session. This argument is
+#' experimental; it may change or be removed at any time without notice.
 #' @param ... passed to [mrgsolve::update()]; also arguments passed
 #' to `mread()` from `mread_cache()`.
 #' 
@@ -151,14 +157,18 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
                   quiet = getOption("mrgsolve_mread_quiet", FALSE),
                   check.bounds = FALSE, warn = TRUE, 
                   soloc = getOption("mrgsolve.soloc", tempdir()),
-                  capture = NULL,
+                  capture = NULL, solver = FALSE,
                   preclean = FALSE, recover = FALSE, ...) {
-  
+
   if(!identical(basename(model), as.character(model))) {
     project <- dirname(model)
     model <- basename(model)
   }
-  
+
+  # Solver statistics builds go in their own directory
+  solver <- isTRUE(solver)
+  if(solver) soloc <- solver_soloc(soloc)
+
   quiet <- isTRUE(quiet)
   
   warn <- isTRUE(warn)
@@ -182,6 +192,9 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   } else {
     spec  <- modelparse(readLines(build[["modfile"]], warn = FALSE))
   }
+
+  ## Code and captures for solver statistics (solverstats plugin)
+  spec <- add_solverstats(spec, solver)
 
   ## Block name aliases
   incoming_block_names <- names(spec)
@@ -616,17 +629,20 @@ mread_cache <- function(model = NULL,
                         code = NULL, 
                         soloc = getOption("mrgsolve.soloc", tempdir()), 
                         quiet = FALSE, 
-                        preclean = FALSE, 
-                        capture = NULL, ...) {
-  
+                        preclean = FALSE,
+                        capture = NULL, solver = FALSE, ...) {
+
   if (!identical(basename(model), as.character(model))) {
     project <- dirname(model)
     model <- basename(model)
   }
-  
+
   if(is.character(capture)) preclean <- TRUE
-  
-  build <- new_build(file, model, project, soloc, code, preclean) 
+
+  # Solver statistics builds are cached in their own directory
+  build_soloc <- if(isTRUE(solver)) solver_soloc(soloc) else soloc
+
+  build <- new_build(file, model, project, build_soloc, code, preclean)
   
   cache_file <- file.path(build$soloc, "mrgmod_cache.RDS")
   
@@ -652,7 +668,7 @@ mread_cache <- function(model = NULL,
   
   x <- mread(
     build$model, project, soloc=soloc, quiet=quiet, 
-    file = basename(build$modfile), capture = capture, ...
+    file = basename(build$modfile), capture = capture, solver = solver, ...
   )
   
   saveRDS(x,file=cache_file)

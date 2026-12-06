@@ -217,4 +217,8 @@ plugins[["nm-like"]] <- list(
   name = "nm-like"
 )
 
+plugins[["solverstats"]] <- list(
+  name = "solverstats"
+)
+
 # nocov end

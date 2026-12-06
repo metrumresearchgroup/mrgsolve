@@ -67,6 +67,14 @@ convert_semicolons_impl <- function(code) {
     .Call(`_mrgsolve_convert_semicolons_impl`, code)
 }
 
+ODE_JACOBIAN <- function(funs, mod, y, time, pert, floor) {
+    .Call(`_mrgsolve_ODE_JACOBIAN`, funs, mod, y, time, pert, floor)
+}
+
+ODE_STIFFNESS <- function(funs, mod, time, y, pert, floor, zero_tol) {
+    .Call(`_mrgsolve_ODE_STIFFNESS`, funs, mod, time, y, pert, floor, zero_tol)
+}
+
 MVGAUSS <- function(OMEGA_, n) {
     .Call(`_mrgsolve_MVGAUSS`, OMEGA_, n)
 }
