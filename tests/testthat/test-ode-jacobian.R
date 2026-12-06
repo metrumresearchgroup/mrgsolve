@@ -69,12 +69,9 @@ test_that("model initial conditions are used when y is NULL", {
   expect_equal(attr(J, "y"), c(GUT = 7, CENT = 3))
 })
 
-test_that("parameters, eta, and time are passed to the model", {
+test_that("parameters and time are passed to the model; ETAs are zero", {
   expect_equal(ode_jacobian(param(mod_mm, KA = 10))[1,1], -10)
   expect_equal(ode_jacobian(mod_eta, y = 10)[1,1], -0.05, tolerance = 1e-6)
-  expect_equal(
-    ode_jacobian(mod_eta, y = 10, eta = log(2))[1,1], -0.1, tolerance = 1e-6
-  )
   expect_equal(
     ode_jacobian(mod_eta, y = 10, time = 1)[1,1], -0.1, tolerance = 1e-6
   )

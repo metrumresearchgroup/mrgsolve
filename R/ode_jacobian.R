@@ -33,7 +33,6 @@
 #' every compartment (e.g. one row of simulated output); if `NULL`, the
 #' model initial conditions are used.
 #' @param time the time passed to `$MAIN` and `$ODE`.
-#' @param eta a numeric vector of `ETA` values; all `ETA`s are zero by default.
 #' @param pert perturbation factor; compartment `j` is perturbed by
 #' `pert * max(abs(y[j]), atol[j] / rtol[j])`, where `atol` and `rtol` are
 #' the model's ODE solver tolerances (per compartment when custom
@@ -47,7 +46,8 @@
 #'
 #' @details
 #' `$MAIN` is called at `time` with the state `y` before the Jacobian is
-#' evaluated. Infusion rates are added to the derivatives after `$ODE` and
+#' evaluated. Parameters come from the model (use [param()] to change them)
+#' and all `ETA`s are zero. Infusion rates are added to the derivatives after `$ODE` and
 #' don't depend on the state, so they don't affect the Jacobian.
 #'
 #' @examples
@@ -65,7 +65,7 @@
 #'
 #' @md
 #' @export
-ode_jacobian <- function(x, y = NULL, time = 0, eta = NULL, pert = 1e-8) {
+ode_jacobian <- function(x, y = NULL, time = 0, pert = 1e-8) {
 
   if(!is.mrgmod(x)) mod_first()
 
@@ -110,15 +110,12 @@ ode_jacobian <- function(x, y = NULL, time = 0, eta = NULL, pert = 1e-8) {
     }
   }
 
-  if(is.null(eta)) eta <- numeric(0)
-
   out <- .Call(
     `_mrgsolve_ODE_JACOBIAN`,
     pointers(x),
     x,
     as.double(y),
     as.double(time),
-    as.double(eta),
     as.double(pert),
     jacobian_floor(x),
     PACKAGE = "mrgsolve"

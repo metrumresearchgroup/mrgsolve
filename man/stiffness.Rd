@@ -6,13 +6,10 @@
 \usage{
 stiffness(
   x,
-  data = NULL,
-  idata = NULL,
   events = NULL,
   ...,
   times = NULL,
   horizon = NULL,
-  by_cmt = FALSE,
   zero_tol = 1e-08,
   pert = 1e-08
 )
@@ -20,24 +17,18 @@ stiffness(
 \arguments{
 \item{x}{a model object.}
 
-\item{data}{NMTRAN-like data set (see \code{\link[=data_set]{data_set()}}).}
-
-\item{idata}{a matrix or data frame of model parameters,
-one parameter per row (see \code{\link[=idata_set]{idata_set()}}).}
-
-\item{events}{an event object.}
+\item{events}{an event object (see \code{\link[=ev]{ev()}}) with dosing for a single
+individual.}
 
 \item{...}{other arguments passed to \code{\link[=mrgsim]{mrgsim()}}, such as \code{end}, \code{delta},
-\code{nid}, \code{etasrc}, or \code{carry_out}.}
+or \code{carry_out}; \code{data}, \code{idata}, and \code{nid} can't be used.}
 
 \item{times}{if supplied, assess only at these times; they are added to
 the simulation output times, so they need not fall on the output grid.}
 
 \item{horizon}{the time span of interest, used to compute the stiffness
-\code{index}; defaults to the largest dosing interval (\code{ii}) in \code{events} or
-\code{data}, or the last output time.}
-
-\item{by_cmt}{if \code{TRUE}, also return results for every compartment.}
+\code{index}; defaults to the largest dosing interval (\code{ii}) in \code{events}, or
+the last output time.}
 
 \item{zero_tol}{eigenvalues with absolute real part at or below this
 value are ignored when finding \code{lambda_min}.}
@@ -48,8 +39,8 @@ value are ignored when finding \code{lambda_min}.}
 An object of class \code{mrgstiff}, a list with
 \itemize{
 \item \code{system}: one row per assessed record (see Details)
-\item \code{cmt}: one row per compartment per assessed record when
-\code{by_cmt = TRUE}, otherwise \code{NULL}
+\item \code{cmt}: one row per compartment per assessed record
+\item \code{eigen}: one row per eigenvalue per assessed record
 \item \code{sim}: the simulated output (\code{mrgsims} object), without random effects
 \item \code{horizon}: the horizon used for \code{index}
 \item \code{args}: the arguments used to simulate (used by \code{\link[=solver_advice]{solver_advice()}})
@@ -59,8 +50,8 @@ An object of class \code{mrgstiff}, a list with
 This function, its output, and solver statistics (\code{mread(..., solver = TRUE)}, \verb{$PLUGIN solverstats}, and \code{self.solver()}) are experimental;
 they may change or be removed at any time without notice.
 
-Simulates the model, then estimates the Jacobian of the ODE system at
-each output time and summarizes its eigenvalues: how fast the fastest
+Simulates a single individual, then estimates the Jacobian of the ODE
+system at each output time and summarizes its eigenvalues: how fast the fastest
 and slowest processes are, how stiff the system is over a time horizon,
 and which compartments are involved. This is meant as a practical
 diagnostic to understand when a model gets into numerical trouble and
@@ -95,7 +86,20 @@ in; this accounts for coupling between compartments
 \item \code{rank}: 1 for the fastest compartment (by \code{dom_rate}) at that time
 }
 
-Participation values (\code{fast_cmt}, \code{fast_p}, \code{dom_rate}, \code{dom_p}) are
+Columns in \code{eigen}:
+\itemize{
+\item \code{mode}: 1 for the fastest process (largest \code{abs(re)}) at that time,
+then slower ones; modes are ordered at each time separately, so the
+same \code{mode} number can refer to different processes at different times
+\item \code{re}, \code{im}: real and imaginary parts of the eigenvalue; oscillating
+processes appear as a pair with \code{im} of opposite sign
+\item \code{rate}: \code{abs(re)}
+\item \code{cmt}, \code{p}: the compartment most involved in the process, and its share
+of that process
+}
+
+Participation values (\code{fast_cmt}, \code{fast_p}, \code{dom_rate}, \code{dom_p}, and
+\code{cmt} and \code{p} in \code{eigen}) are
 \code{NA} when the eigenvectors can't be separated (for example, when two
 processes have exactly the same rate).
 
@@ -127,33 +131,29 @@ captured, \code{work} is also added: the number of solver steps taken since
 the previous output record. The solver restarts at every dose, so \code{work}
 undercounts in an interval that contains a dose.
 
-\strong{Random effects}. Results are for the typical individual: the model is
-simulated with \code{\link[=zero_re]{zero_re()}}, so all \code{ETA}s and \code{EPS}s are zero in both the
-simulation and the Jacobian. To assess specific individuals, pass \code{ETA}s
-in \code{data} or \code{idata} with \code{etasrc = "data"} or \code{"idata"} (or their \code{.all}
-variants); those \code{ETA}s are used in both, and \code{EPS}s are still zero. The
-simulation returned in \code{sim} is also without random effects. Random
-numbers drawn in model code (e.g. \code{simeta()} in \verb{$MAIN}) are not
-controlled; \verb{$MAIN} is called again when evaluating the Jacobian, so such
-draws can differ between the simulation and the Jacobian.
+\strong{Single individual}. One individual is simulated with the parameters
+in the model (use \code{\link[=param]{param()}} to change them) and without random effects:
+all \code{ETA}s and \code{EPS}s are zero. To look at another set of parameters,
+update the model and call \code{stiffness()} again.
 
 \strong{Limitations}. The Jacobian is evaluated from the simulated state at
-each output record, outside the simulation. Parameters come from the
-model, updated with any \code{idata} or \code{data} columns that match parameter
-names; on records that are not in \code{data} (e.g. from the output grid), the
-value from the previous data record is used. Model state that
-depends on earlier records (for example, variables in \verb{$GLOBAL} that are
-updated as the simulation runs) is not reproduced. Only observation
-records are assessed.
+each output record, outside the simulation. Model state that depends on
+earlier records (for example, variables in \verb{$GLOBAL} that are updated as
+the simulation runs) is not reproduced. Only observation records are
+assessed.
 }
 \examples{
 mod <- house()
 
-st <- stiffness(mod, events = ev(amt = 100), end = 24, by_cmt = TRUE)
+st <- stiffness(mod, events = ev(amt = 100), end = 24)
 
 st
 
 summary(st)
+
+head(st$cmt)
+
+head(st$eigen)
 
 }
 \seealso{

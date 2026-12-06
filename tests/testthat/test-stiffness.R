@@ -74,7 +74,7 @@ mod_tmdd <- mcode("stiffness-tmdd", code_tmdd)
 mod_defect <- mcode("stiffness-defect", code_defect)
 
 test_that("linear model gives constant rates and ranks", {
-  st <- stiffness(mod_lin, events = ev(amt = 100), end = 4, by_cmt = TRUE)
+  st <- stiffness(mod_lin, events = ev(amt = 100), end = 4)
   expect_is(st, "mrgstiff")
   s <- st$system
   expect_equal(s$lambda_max, rep(2, nrow(s)), tolerance = 1e-6)
@@ -88,6 +88,14 @@ test_that("linear model gives constant rates and ranks", {
   expect_equal(c1$dom_rate, c(1.2, 0.05, 2), tolerance = 1e-6)
   expect_equal(c1$self_rate, c(1.2, 0.05, 2), tolerance = 1e-6)
   expect_equal(c1$rank, c(2L, 3L, 1L))
+  e1 <- st$eigen[st$eigen$time == 1, ]
+  expect_equal(e1$mode, 1:3)
+  expect_equal(e1$re, c(-2, -1.2, -0.05), tolerance = 1e-6)
+  expect_equal(e1$rate, c(2, 1.2, 0.05), tolerance = 1e-6)
+  expect_true(all(e1$im == 0))
+  expect_equal(e1$cmt, c("RESP", "GUT", "CENT"))
+  expect_equal(e1$p, rep(1, 3), tolerance = 1e-6)
+  expect_equal(nrow(st$eigen), 3 * nrow(st$system))
   expect_identical(as.data.frame(st), st$system)
 })
 
@@ -102,6 +110,10 @@ test_that("results match ode_jacobian() and eigen()", {
     s <- st$system[st$system$time == t, ]
     expect_equal(s$lambda_max, max(abs(Re(ev))), tolerance = 1e-8)
     expect_equal(s$growth, max(Re(ev)), tolerance = 1e-8)
+    e <- st$eigen[st$eigen$time == t, ]
+    ev <- ev[order(-abs(Re(ev)))]
+    expect_equal(e$re, Re(ev), tolerance = 1e-8)
+    expect_equal(e$im, Im(ev), tolerance = 1e-8)
   }
 })
 
@@ -121,41 +133,40 @@ test_that("horizon defaults to ii or the last time", {
   expect_equal(st$horizon, 2)
 })
 
-test_that("parameters from idata are used", {
-  idata <- data.frame(ID = 1:2, KOUT = c(2, 20))
-  st <- stiffness(mod_lin, events = ev(amt = 100), idata = idata, end = 4)
-  s <- st$system
-  expect_equal(s$lambda_max[s$ID == 1], rep(2, 5), tolerance = 1e-6)
-  expect_equal(s$lambda_max[s$ID == 2], rep(20, 5), tolerance = 1e-6)
+test_that("parameters come from the model", {
+  st <- stiffness(param(mod_lin, KOUT = 20), events = ev(amt = 100), end = 4)
+  expect_equal(st$system$lambda_max, rep(20, 5), tolerance = 1e-6)
 })
 
-test_that("typical individual unless ETAs come from data with etasrc", {
-  # simulated without random effects: every ID is the typical individual
-  expect_silent(
-    st <- stiffness(mod_mm, events = ev(amt = 100), nid = 3, end = 4)
-  )
+test_that("simulated without random effects", {
+  expect_silent(st <- stiffness(mod_mm, events = ev(amt = 100), end = 4))
   out <- as.data.frame(st$sim)
   ref <- as.data.frame(mrgsim(zero_re(mod_mm), events = ev(amt = 100), end = 4))
-  for(i in 1:3) {
-    expect_equal(out$CENT[out$ID == i], ref$CENT)
-    expect_equal(st$system$lambda_max[st$system$ID == i], 
-                 st$system$lambda_max[st$system$ID == 1])
-  }
+  expect_equal(out$CENT, ref$CENT)
   # results don't depend on the random number state
   set.seed(11)
-  a <- stiffness(mod_mm, events = ev(amt = 100), nid = 3, end = 4)
+  a <- stiffness(mod_mm, events = ev(amt = 100), end = 4)
   set.seed(22)
-  b <- stiffness(mod_mm, events = ev(amt = 100), nid = 3, end = 4)
+  b <- stiffness(mod_mm, events = ev(amt = 100), end = 4)
   expect_identical(a$system, b$system)
-  # ETAs from data are used in both the simulation and the Jacobian
-  data <- expand.ev(ID = 1, amt = 100, ETA1 = log(4))
-  st <- stiffness(mod_mm, data = data, etasrc = "data", end = 4, delta = 1)
-  out <- as.data.frame(st$sim)
-  row <- out[out$time == 2, ][1, ]
-  J <- ode_jacobian(mod_mm, y = row, time = 2, eta = log(4))
-  expect_equal(J[1, 1], -6, tolerance = 1e-6)
-  s <- st$system[st$system$time == 2, ]
-  expect_equal(s$lambda_max, max(abs(Re(eigen(J)$values))), tolerance = 1e-8)
+})
+
+test_that("only a single individual can be assessed", {
+  expect_error(
+    stiffness(mod_lin, events = ev(amt = 100), nid = 2), "single individual"
+  )
+  expect_error(
+    stiffness(mod_lin, idata = data.frame(ID = 1:2)), "`idata` can't be used"
+  )
+  expect_error(
+    stiffness(mod_lin, data = ev_rep(ev(amt = 100), 1)), "`data` can't be used"
+  )
+  expect_error(
+    stiffness(mod_lin, events = ev(amt = 100, ID = 1:2)), "more than one ID"
+  )
+  expect_error(stiffness(mod_lin, events = data.frame(amt = 1)), "event object")
+  st <- stiffness(mod_lin, events = ev(amt = 100), end = 4)
+  expect_false("ID" %in% c(names(st$system), names(st$cmt), names(st$eigen)))
 })
 
 test_that("solver statistics captured by the model are added", {
@@ -168,22 +179,27 @@ test_that("solver statistics captured by the model are added", {
   expect_true(all(after$meth == 2))
   expect_true(all(after$limiting_cmt %in% c("CENT", "TARGET", "COMPLEX")))
   expect_true(all(after$work >= 0))
-  sm <- summary(st)$by_id
+  sm <- summary(st)$overall
+  expect_equal(nrow(sm), 1)
   expect_true(all(c("total_work", "frac_stiff", "limiting_cmt") %in% names(sm)))
   expect_equal(sm$fast_cmt, "TARGET")
 })
 
 test_that("defective Jacobian gives NA participation", {
-  st <- stiffness(mod_defect, events = ev(amt = 100), end = 2, by_cmt = TRUE)
+  st <- stiffness(mod_defect, events = ev(amt = 100), end = 2)
   expect_equal(st$system$lambda_max, rep(0.5, 3), tolerance = 1e-6)
   expect_true(all(is.na(st$system$fast_cmt)))
   expect_true(all(is.na(st$cmt$dom_rate)))
   expect_true(all(is.na(st$cmt$rank)))
   expect_equal(st$cmt$self_rate, rep(0.5, 6), tolerance = 1e-6)
+  expect_equal(st$eigen$re, rep(-0.5, 6), tolerance = 1e-6)
+  expect_true(all(is.na(st$eigen$cmt)))
+  expect_true(all(is.na(st$eigen$p)))
+  expect_equal(nrow(summary(st)$cmt_rank), 0)
 })
 
 test_that("summary", {
-  st <- stiffness(mod_lin, events = ev(amt = 100), end = 4, by_cmt = TRUE)
+  st <- stiffness(mod_lin, events = ev(amt = 100), end = 4)
   sm <- summary(st)
   expect_equal(sm$cmt_rank$cmt, c("RESP", "GUT", "CENT"))
 })

@@ -4,7 +4,7 @@
 \alias{ode_jacobian}
 \title{Numerical Jacobian of the model ODE system}
 \usage{
-ode_jacobian(x, y = NULL, time = 0, eta = NULL, pert = 1e-08)
+ode_jacobian(x, y = NULL, time = 0, pert = 1e-08)
 }
 \arguments{
 \item{x}{a model object.}
@@ -16,8 +16,6 @@ every compartment (e.g. one row of simulated output); if \code{NULL}, the
 model initial conditions are used.}
 
 \item{time}{the time passed to \verb{$MAIN} and \verb{$ODE}.}
-
-\item{eta}{a numeric vector of \code{ETA} values; all \code{ETA}s are zero by default.}
 
 \item{pert}{perturbation factor; compartment \code{j} is perturbed by
 \code{pert * max(abs(y[j]), atol[j] / rtol[j])}, where \code{atol} and \code{rtol} are
@@ -42,7 +40,8 @@ changes, and can be used to explore stiffness (see examples).
 }
 \details{
 \verb{$MAIN} is called at \code{time} with the state \code{y} before the Jacobian is
-evaluated. Infusion rates are added to the derivatives after \verb{$ODE} and
+evaluated. Parameters come from the model (use \code{\link[=param]{param()}} to change them)
+and all \code{ETA}s are zero. Infusion rates are added to the derivatives after \verb{$ODE} and
 don't depend on the state, so they don't affect the Jacobian.
 }
 \examples{

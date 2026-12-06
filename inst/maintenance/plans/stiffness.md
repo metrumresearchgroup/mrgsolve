@@ -3,6 +3,27 @@
 Give users a way to ask "is my model stiff, when, and which compartments are
 responsible?" without having to know anything about Jacobians or eigenvalues.
 
+## Single individual only (2026-12-05)
+
+To keep the first version simple, `stiffness()` and `ode_jacobian()` work on
+a single individual with no variability:
+
+- `stiffness(x, events = NULL, ..., times, horizon, zero_tol, pert)`: dosing
+  only through an `ev` object; `data`, `idata`, and `nid` are errors, as is
+  an `ev` with more than one `ID`. The model is simulated with `zero_re()`
+  and parameters come from the model (`param()`). No `ID` column in the
+  output; `summary()` returns `overall` (one row) instead of `by_id`.
+- `ODE_STIFFNESS(funs, mod, time, y, pert, floor, zero_tol)`: no per-row
+  parameters or ETAs, `$MAIN` initial conditions evaluated once at the first
+  row.
+- `ode_jacobian()` lost its `eta` argument; ETAs are always zero.
+- `tol_check()` output lost its `ID` column.
+
+The population version (per-row parameters carried from `data` / `idata`,
+ETAs from data via `etasrc`, `by_id` summary) worked and was tested; it is in
+commit 5c2798c1 and can come back if needed. Sections below that mention
+`data`, `idata`, `ID`, or per-ID summaries describe that earlier design.
+
 ## Revised architecture (2026-12-04): supersedes the two-copy DEVTRAN
 
 The two-copy `DEVTRAN` template (`devtran_impl<bool>` / `STIFFTRAN`) below is
@@ -364,6 +385,16 @@ Implementation notes:
 A `plot()` method was built and then removed (2026-12-05); users plot the
 `system` / `cmt` tables themselves. It could draw `dom_rate` over time on a log scale, one
 line per compartment.
+
+#### Eigenvalue table (2026-12-05)
+
+`by_cmt` was dropped: `cmt` and `eigen` are always returned (same size,
+`neq × records` rows each, and already computed in the loop). `eigen` has
+one row per eigenvalue: `ID`, `time`, `mode` (1 = largest `|Re|`), `re`,
+`im`, `rate = |re|`, and `cmt` / `p` (the compartment with the largest
+participation in that mode, normalized within the mode; `NA` when the
+eigenvectors are singular). Modes are ordered at each row separately, so a
+mode number is not tracked across time.
 
 #### Other output
 
