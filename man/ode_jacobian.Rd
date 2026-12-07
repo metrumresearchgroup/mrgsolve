@@ -4,7 +4,7 @@
 \alias{ode_jacobian}
 \title{Numerical Jacobian of the model ODE system}
 \usage{
-ode_jacobian(x, y = NULL, time = 0, pert = 1e-08)
+ode_jacobian(x, y = NULL, time = 0, events = NULL, ..., pert = 1e-08)
 }
 \arguments{
 \item{x}{a model object.}
@@ -13,9 +13,18 @@ ode_jacobian(x, y = NULL, time = 0, pert = 1e-08)
 Jacobian; either a numeric vector with one value per compartment (named
 or in compartment order) or a single-row data frame with a column for
 every compartment (e.g. one row of simulated output); if \code{NULL}, the
-model initial conditions are used.}
+model is simulated to \code{time} and the state there is used (see Details).}
 
-\item{time}{the time passed to \verb{$MAIN} and \verb{$ODE}.}
+\item{time}{the time passed to \verb{$MAIN} and \verb{$ODE}; when \code{y} is \code{NULL},
+also the time to simulate to. When \code{time} isn't passed and \code{y} has a
+\code{time} (or \code{TIME}) column or element, that value is used; otherwise the
+default is 0.}
+
+\item{events}{an event object (see \code{\link[=ev]{ev()}}) with dosing for a single
+individual; used only when \code{y} is \code{NULL}.}
+
+\item{...}{other arguments passed to \code{\link[=mrgsim]{mrgsim()}} when \code{y} is \code{NULL}, as in
+\code{\link[=stiffness]{stiffness()}}; \code{data}, \code{idata}, \code{nid}, and \code{digits} can't be used.}
 
 \item{pert}{perturbation factor; compartment \code{j} is perturbed by
 \code{pert * max(abs(y[j]), atol[j] / rtol[j])}, where \code{atol} and \code{rtol} are
@@ -39,6 +48,13 @@ eigenvalues of this matrix describe how quickly each mode of the system
 changes, and can be used to explore stiffness (see examples).
 }
 \details{
+When \code{y} is \code{NULL}, the model is simulated the same way as in
+\code{\link[=stiffness]{stiffness()}}: a single individual dosed with \code{events}, without random
+effects, starting at time 0. The state is the one \code{\link[=mrgsim]{mrgsim()}} reports at
+\code{time}, so a dose at that same time has already been given. Without
+\code{events}, this is the state that the model's initial conditions reach by
+\code{time}.
+
 \verb{$MAIN} is called at \code{time} with the state \code{y} before the Jacobian is
 evaluated. Parameters come from the model (use \code{\link[=param]{param()}} to change them)
 and all \code{ETA}s are zero. Infusion rates are added to the derivatives after \verb{$ODE} and
@@ -53,8 +69,13 @@ J
 
 eigen(J)$values
 
-out <- mrgsim(mod, events = ev(amt = 100), end = 24)
+# Simulate a dose and use the state at time 6
+ode_jacobian(mod, time = 6, events = ev(amt = 100))
 
-ode_jacobian(mod, y = as.data.frame(out)[10, ], time = out$time[10])
+# Same as passing a row of simulated output
+out <- mrgsim(zero_re(mod), events = ev(amt = 100), end = 24)
+
+# time is taken from the row
+ode_jacobian(mod, y = subset(as.data.frame(out), time == 6))
 
 }

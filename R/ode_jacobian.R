@@ -31,8 +31,15 @@
 #' Jacobian; either a numeric vector with one value per compartment (named
 #' or in compartment order) or a single-row data frame with a column for
 #' every compartment (e.g. one row of simulated output); if `NULL`, the
-#' model initial conditions are used.
-#' @param time the time passed to `$MAIN` and `$ODE`.
+#' model is simulated to `time` and the state there is used (see Details).
+#' @param time the time passed to `$MAIN` and `$ODE`; when `y` is `NULL`,
+#' also the time to simulate to. When `time` isn't passed and `y` has a
+#' `time` (or `TIME`) column or element, that value is used; otherwise the
+#' default is 0.
+#' @param events an event object (see [ev()]) with dosing for a single
+#' individual; used only when `y` is `NULL`.
+#' @param ... other arguments passed to [mrgsim()] when `y` is `NULL`, as in
+#' [stiffness()]; `data`, `idata`, `nid`, and `digits` can't be used.
 #' @param pert perturbation factor; compartment `j` is perturbed by
 #' `pert * max(abs(y[j]), atol[j] / rtol[j])`, where `atol` and `rtol` are
 #' the model's ODE solver tolerances (per compartment when custom
@@ -45,6 +52,13 @@
 #' that was used is attached as attribute `y`.
 #'
 #' @details
+#' When `y` is `NULL`, the model is simulated the same way as in
+#' [stiffness()]: a single individual dosed with `events`, without random
+#' effects, starting at time 0. The state is the one [mrgsim()] reports at
+#' `time`, so a dose at that same time has already been given. Without
+#' `events`, this is the state that the model's initial conditions reach by
+#' `time`.
+#'
 #' `$MAIN` is called at `time` with the state `y` before the Jacobian is
 #' evaluated. Parameters come from the model (use [param()] to change them)
 #' and all `ETA`s are zero. Infusion rates are added to the derivatives after `$ODE` and
@@ -59,13 +73,19 @@
 #'
 #' eigen(J)$values
 #'
-#' out <- mrgsim(mod, events = ev(amt = 100), end = 24)
+#' # Simulate a dose and use the state at time 6
+#' ode_jacobian(mod, time = 6, events = ev(amt = 100))
 #'
-#' ode_jacobian(mod, y = as.data.frame(out)[10, ], time = out$time[10])
+#' # Same as passing a row of simulated output
+#' out <- mrgsim(zero_re(mod), events = ev(amt = 100), end = 24)
+#'
+#' # time is taken from the row
+#' ode_jacobian(mod, y = subset(as.data.frame(out), time == 6))
 #'
 #' @md
 #' @export
-ode_jacobian <- function(x, y = NULL, time = 0, pert = 1e-8) {
+ode_jacobian <- function(x, y = NULL, time = 0, events = NULL, ..., 
+                         pert = 1e-8) {
 
   if(!is.mrgmod(x)) mod_first()
 
@@ -77,8 +97,28 @@ ode_jacobian <- function(x, y = NULL, time = 0, pert = 1e-8) {
   }
   cmt <- Cmt(x)
 
+  # Take time from y (e.g. a row of simulated output) when not passed
+  if(missing(time) && !is.null(names(y))) {
+    one <- !is.data.frame(y) || nrow(y) == 1
+    col <- intersect(c("time", "TIME"), names(y))
+    if(one && length(col) > 0) time <- y[[col[1]]]
+  }
+
+  if(!(is.numeric(time) && length(time) == 1 && is.finite(time))) {
+    abort("`time` must be a single number.")
+  }
+  if(!is.null(y) && (!is.null(events) || ...length() > 0)) {
+    abort("`events` and other simulation arguments are only used when `y` is NULL.")
+  }
+
   if(is.null(y)) {
-    y <- numeric(0)
+    dots <- list(...)
+    if(!any(c("end", "delta") %in% names(dots))) dots[["end"]] <- -1
+    # Include time 0 so the simulation starts there even without events
+    sim <- stiffness_sim(x, events, dots, unique(c(0, time)), "ode_jacobian()")
+    df <- as.data.frame(sim$sim)
+    df <- df[df$evid == 0 & abs(df$time - time) < 1e-8, , drop = FALSE]
+    y <- unlist(df[1, cmt], use.names = FALSE)
   } else if(is.data.frame(y)) {
     if(nrow(y) != 1) {
       abort("`y` must have exactly one row when passed as a data frame.")

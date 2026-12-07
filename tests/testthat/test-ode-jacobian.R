@@ -63,10 +63,64 @@ test_that("y can be unnamed, reordered, or a data frame row", {
   expect_identical(J1, J4)
 })
 
+test_that("time is taken from y when not passed", {
+  row <- data.frame(time = 1, CENT = 10)
+  expect_equal(ode_jacobian(mod_eta, y = row)[1,1], -0.1, tolerance = 1e-6)
+  row <- data.frame(TIME = 1, CENT = 10)
+  expect_equal(ode_jacobian(mod_eta, y = row)[1,1], -0.1, tolerance = 1e-6)
+  expect_equal(ode_jacobian(mod_eta, y = c(CENT = 10, time = 1))[1,1], -0.1, 
+               tolerance = 1e-6)
+  # an explicit time wins, including the default value written out
+  row <- data.frame(time = 1, CENT = 10)
+  expect_equal(ode_jacobian(mod_eta, y = row, time = 0)[1,1], -0.05, 
+               tolerance = 1e-6)
+  expect_equal(ode_jacobian(mod_eta, y = row, time = 3)[1,1], -0.2, 
+               tolerance = 1e-6)
+  # no time in y: default 0
+  expect_equal(ode_jacobian(mod_eta, y = c(CENT = 10))[1,1], -0.05, 
+               tolerance = 1e-6)
+  # still an error for more than one row
+  rows <- data.frame(time = 1:2, CENT = 10)
+  expect_error(ode_jacobian(mod_eta, y = rows), "exactly one row")
+})
+
 test_that("model initial conditions are used when y is NULL", {
   mod <- init(mod_mm, GUT = 7, CENT = 3)
   J <- ode_jacobian(mod)
   expect_equal(attr(J, "y"), c(GUT = 7, CENT = 3))
+})
+
+test_that("the model is simulated to time when y is NULL", {
+  e <- ev(amt = 100, ii = 12, addl = 1)
+  out <- mrgsim(mod_mm, events = e, end = 24, delta = 0.5, carry_out = "evid")
+  out <- as.data.frame(out)
+  for(t in c(0, 3, 12, 17.5)) {
+    row <- out[out$time == t & out$evid == 0, ][1, ]
+    # same output grid, so the solver takes the same steps
+    expect_equal(
+      ode_jacobian(mod_mm, time = t, events = e, end = 24, delta = 0.5),
+      ode_jacobian(mod_mm, y = row, time = t)
+    )
+  }
+  # without events, the initial conditions are advanced to time
+  mod <- init(mod_mm, GUT = 7, CENT = 3)
+  out <- as.data.frame(mrgsim(mod, end = 2))
+  J <- ode_jacobian(mod, time = 2)
+  expect_equal(attr(J, "y"), unlist(out[out$time == 2, c("GUT", "CENT")]))
+  # time off the output grid when end / delta are passed
+  J <- ode_jacobian(mod_mm, time = 2.25, events = e, end = 24, delta = 1)
+  expect_equal(J, ode_jacobian(mod_mm, time = 2.25, events = e))
+  # random effects are zero
+  set.seed(1)
+  a <- ode_jacobian(mod_eta, time = 1, events = ev(amt = 10))
+  set.seed(2)
+  b <- ode_jacobian(mod_eta, time = 1, events = ev(amt = 10))
+  expect_identical(a, b)
+  # a dose at time has been given, as in mrgsim() output
+  J <- ode_jacobian(mod_mm, time = 12, events = e)
+  expect_gt(attr(J, "y")[["GUT"]], 100)
+  # time 0 without events: initial conditions
+  expect_equal(attr(ode_jacobian(mod, time = 0), "y"), c(GUT = 7, CENT = 3))
 })
 
 test_that("parameters and time are passed to the model; ETAs are zero", {
@@ -85,6 +139,12 @@ test_that("bad input is an error", {
     "exactly one row"
   )
   expect_error(ode_jacobian(mod_mm, y = "a"), "must be numeric")
+  expect_error(ode_jacobian(mod_mm, y = c(1, 2), events = ev(amt = 1)), 
+               "only used when `y` is NULL")
+  expect_error(ode_jacobian(mod_mm, y = c(1, 2), end = 2), 
+               "only used when `y` is NULL")
+  expect_error(ode_jacobian(mod_mm, time = 1, nid = 2), "single individual")
+  expect_error(ode_jacobian(mod_mm, time = c(1, 2)), "single number")
   mod_pk <- mcode("jacobian-pk", "$PARAM CL=1, V=20\n$PKMODEL cmt = \"CENT\"")
   expect_error(ode_jacobian(mod_pk), "advan 13")
 })
