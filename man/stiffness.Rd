@@ -8,7 +8,6 @@ stiffness(
   x,
   events = NULL,
   ...,
-  times = NULL,
   horizon = NULL,
   zero_tol = 1e-08,
   pert = 1e-08
@@ -23,9 +22,6 @@ individual.}
 \item{...}{other arguments passed to \code{\link[=mrgsim]{mrgsim()}}, such as \code{end}, \code{delta},
 or \code{carry_out}; \code{data}, \code{idata}, and \code{nid} can't be used.}
 
-\item{times}{if supplied, assess only at these times; they are added to
-the simulation output times, so they need not fall on the output grid.}
-
 \item{horizon}{the time span of interest, used to compute the stiffness
 \code{index}; defaults to the largest dosing interval (\code{ii}) in \code{events}, or
 the last output time.}
@@ -38,16 +34,16 @@ value are ignored when finding \code{lambda_min}.}
 \value{
 An object of class \code{mrgstiff}, a list with
 \itemize{
-\item \code{system}: one row per assessed record (see Details)
-\item \code{cmt}: one row per compartment per assessed record
-\item \code{eigen}: one row per eigenvalue per assessed record
+\item \code{system}: a tibble with one row per assessed record (see Details)
+\item \code{cmt}: a tibble with one row per compartment per assessed record
+\item \code{eigen}: a tibble with one row per eigenvalue per assessed record
 \item \code{sim}: the simulated output (\code{mrgsims} object), without random effects
 \item \code{horizon}: the horizon used for \code{index}
 \item \code{args}: the arguments used to simulate (used by \code{\link[=solver_advice]{solver_advice()}})
 }
 }
 \description{
-This function, its output, and solver statistics (\code{mread(..., solver = TRUE)}, \verb{$PLUGIN solverstats}, and \code{self.solver()}) are experimental;
+This function, its output, and solver statistics (\code{mread(..., solver = TRUE)} and \code{self.solver()}) are experimental;
 they may change or be removed at any time without notice.
 
 Simulates a single individual, then estimates the Jacobian of the ODE
@@ -104,8 +100,8 @@ Participation values (\code{fast_cmt}, \code{fast_p}, \code{dom_rate}, \code{dom
 processes have exactly the same rate).
 
 \strong{Solver statistics}. To see what the ODE solver is doing, build the
-model with \code{mread(..., solver = TRUE)} (or \code{mcode()}, or add
-\verb{$PLUGIN solverstats} to the model). This adds code to \verb{$TABLE} that
+model with \code{mread(..., solver = TRUE)} (or \code{mcode()}). This adds code
+to \verb{$TABLE} that
 captures solver statistics, and \code{stiffness()} adds them to \code{system}:
 \itemize{
 \item \code{nst}: solver steps since the last restart (the solver restarts at
@@ -135,6 +131,10 @@ undercounts in an interval that contains a dose.
 in the model (use \code{\link[=param]{param()}} to change them) and without random effects:
 all \code{ETA}s and \code{EPS}s are zero. To look at another set of parameters,
 update the model and call \code{stiffness()} again.
+
+\strong{Output times}. Every observation record in the simulation is assessed,
+so the times come from the model's time grid (see \code{\link[=stime]{stime()}}). To assess
+at other times, change the grid with \code{update(mod, end = , delta = , add = )} or pass those arguments through \code{...}.
 
 \strong{Limitations}. The Jacobian is evaluated from the simulated state at
 each output record, outside the simulation. Model state that depends on

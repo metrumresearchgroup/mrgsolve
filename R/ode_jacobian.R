@@ -115,7 +115,8 @@ ode_jacobian <- function(x, y = NULL, time = 0, events = NULL, ...,
     dots <- list(...)
     if(!any(c("end", "delta") %in% names(dots))) dots[["end"]] <- -1
     # Include time 0 so the simulation starts there even without events
-    sim <- stiffness_sim(x, events, dots, unique(c(0, time)), "ode_jacobian()")
+    dots[["add"]] <- c(dots[["add"]], unique(c(0, time)))
+    sim <- stiffness_sim(x, events, dots, "ode_jacobian()")
     df <- as.data.frame(sim$sim)
     df <- df[df$evid == 0 & abs(df$time - time) < 1e-8, , drop = FALSE]
     y <- unlist(df[1, cmt], use.names = FALSE)

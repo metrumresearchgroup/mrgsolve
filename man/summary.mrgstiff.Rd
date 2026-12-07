@@ -14,13 +14,13 @@
 \value{
 A list with
 \itemize{
-\item \code{overall}: a one-row data frame with the largest stiffness \code{index} and
+\item \code{overall}: a one-row tibble with the largest stiffness \code{index} and
 when it occurs, the median \code{index}, the largest \code{growth}, and the
 compartment most often involved in the fastest process; when solver
 statistics were captured, also total solver \code{work}, the time of the
 busiest interval, the fraction of records on the stiff method, and the
 compartment most often limiting the step size
-\item \code{cmt_rank}: each compartment's median rank
+\item \code{cmt_rank}: a tibble with each compartment's median rank
 }
 }
 \description{

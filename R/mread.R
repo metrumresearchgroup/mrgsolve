@@ -60,8 +60,7 @@ NULL
 #' model variables to capture; these variables will be added to the capture 
 #' list for the current call to `mread()` only.
 #' @param solver if `TRUE`, add code to `$TABLE` that captures ODE solver
-#' statistics (see [stiffness()]); this is the same as adding
-#' `$PLUGIN solverstats` to the model. The model is built in a separate
+#' statistics (see [stiffness()]). The model is built in a separate
 #' directory under `soloc`, so a build with and a build without solver
 #' statistics can be used in the same session. This argument is
 #' experimental; it may change or be removed at any time without notice.
@@ -193,9 +192,6 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     spec  <- modelparse(readLines(build[["modfile"]], warn = FALSE))
   }
 
-  ## Code and captures for solver statistics (solverstats plugin)
-  spec <- add_solverstats(spec, solver)
-
   ## Block name aliases
   incoming_block_names <- names(spec)
   names(spec) <- toupper(names(spec))
@@ -218,6 +214,9 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   ENV <- handle_ENV(spec[["ENV"]], build[["project"]])
   if("SET" %in% names(spec)) spec[["SET"]] <- ""
   if("ENV" %in% names(spec)) spec[["ENV"]] <- ""
+  
+  ## Code and captures for solver statistics (solver = TRUE)
+  spec <- add_solverstats(spec, solver)
   
   # mread parse env ----
   mread.env <- parse_env(
@@ -450,6 +449,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   x@shlib[["source"]] <- file.path(build[["soloc"]],build[["compfile"]])
   x@shlib[["md5"]] <- build[["md5"]]
   x@shlib[["call_event"]] <- "EVENT" %in% names(spec)
+  x@shlib[["solverstats"]] <- solver
 
   # build----
   # In soloc directory
@@ -648,7 +648,7 @@ mread_cache <- function(model = NULL,
   
   ## If the cache file doesn't exist, build and return
   te <- file.exists(cache_file) & !preclean
-  t0 <- t1 <- t2 <- t3 <- t4 <- FALSE
+  t0 <- t1 <- t2 <- t3 <- t4 <- t5 <- FALSE
   
   if(te) {
     x <- readRDS(cache_file)
@@ -658,9 +658,10 @@ mread_cache <- function(model = NULL,
     }
     t3 <- file.exists(sodll(x))
     t4 <- length(x@shlib[["include"]])==0
+    t5 <- identical(isTRUE(x@shlib[["solverstats"]]), isTRUE(solver))
   }
   
-  if(all(t0,t1,t2,t3,t4,te)) {
+  if(all(t0,t1,t2,t3,t4,t5,te)) {
     if(!quiet) message("Loading model from cache.")
     loadso(x)
     return(update(x,...,strict=FALSE))

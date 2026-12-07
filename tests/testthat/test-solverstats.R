@@ -80,6 +80,18 @@ test_that("solver stats are reported for a stiff model", {
   expect_true(all(out$tsw[out$time >= 26] > 24))
 })
 
+test_that("solver stats do not carry over to the next individual", {
+  data <- expand.ev(ID = 1:2, amt = 100)
+  out <- mrgsim_df(mod_stiff, data, end = 24, delta = 12)
+  id1 <- out[out$ID==1, names(out) != "ID"]
+  id2 <- out[out$ID==2, names(out) != "ID"]
+  rownames(id1) <- rownames(id2) <- NULL
+  expect_equal(id2, id1)
+  start <- out[out$time==0, ]
+  expect_true(all(start$nst == 0))
+  expect_true(all(start$meth == 0))
+})
+
 test_that("non-stiff model stays on the Adams method", {
   out <- mrgsim_df(mod_easy, events = ev(amt = 100), end = 24, delta = 2)
   after <- out[out$time > 0, ]
@@ -119,8 +131,8 @@ test_that("mread(solver = TRUE) adds solver captures", {
   mods <- mcode("solverstats-plain", code_plain, solver = TRUE)
   expect_equal(unname(mod@capture), "CP")
   expect_equal(unname(mods@capture), c("CP", solver_names))
-  expect_true("solverstats" %in% mods@plugin)
-  expect_false("solverstats" %in% mod@plugin)
+  expect_true(mods@shlib$solverstats)
+  expect_false(mod@shlib$solverstats)
   out <- mrgsim_df(mods, events = ev(amt = 100), end = 8)
   expect_true(all(solver_names %in% names(out)))
   expect_true(all(out$solver_meth[out$time > 0] == 1))
@@ -132,11 +144,6 @@ test_that("mread(solver = TRUE) adds solver captures", {
   # outvars hides the solver columns
   out2 <- mrgsim_df(mods, events = ev(amt = 100), end = 8, outvars = "CP")
   expect_equal(names(out2), c("ID", "time", "CP"))
-})
-
-test_that("$PLUGIN solverstats is the same as solver = TRUE", {
-  mod <- mcode("solverstats-plugin", paste0(code_plain, "\n$PLUGIN solverstats\n"))
-  expect_equal(unname(mod@capture), c("CP", solver_names))
 })
 
 test_that("solverstats works for models without $TABLE", {
@@ -166,6 +173,27 @@ test_that("mcode_cache keeps solver and plain builds apart", {
   expect_equal(unname(m3@capture), "CP")
   expect_equal(unname(m2@capture), c("CP", solver_names))
   expect_equal(unname(m4@capture), c("CP", solver_names))
+})
+
+test_that("mread_cache rebuilds when the cached solver flag doesn't match", {
+  soloc <- tempfile("solverstats-flag-")
+  dir.create(soloc)
+  m1 <- mcode_cache("solverstats-flag", code_plain, soloc = soloc, solver = TRUE)
+  cache_file <- file.path(dirname(m1@shlib$source), "mrgmod_cache.RDS")
+  expect_true(file.exists(cache_file))
+  # plant a cached object without the flag in the solver build directory
+  stale <- m1
+  stale@shlib$solverstats <- NULL
+  saveRDS(stale, cache_file)
+  expect_message(
+    m2 <- mcode_cache("solverstats-flag", code_plain, soloc = soloc, solver = TRUE),
+    "Building"
+  )
+  expect_true(m2@shlib$solverstats)
+  expect_message(
+    mcode_cache("solverstats-flag", code_plain, soloc = soloc, solver = TRUE),
+    "Loading model from cache"
+  )
 })
 
 test_that("stiffness() picks up solver statistics from a solver build", {

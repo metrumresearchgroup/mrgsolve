@@ -84,6 +84,24 @@ void LSODA::stats(mrgsolve::solverstats& ans) const {
   }
 }
 
+/**
+ * Reset the members reported by stats() for a new individual. The solver is
+ * restarted (istate = 1) on the first integration for the individual, but
+ * records before that would otherwise report the previous individual's
+ * state. Each member is re-initialized by lsoda() / stoda() before it is
+ * read, so this does not change the solution.
+ */
+void LSODA::new_id() {
+  nst = 0;
+  nfe = 0;
+  nje = 0;
+  mused = 0;
+  hu = 0.0;
+  tsw = 0.0;
+  pdnorm = 0.0;
+  pdlast = 0.0;
+}
+
 void lsoda_solverstats(void* solver, mrgsolve::solverstats& ans) {
   reinterpret_cast<LSODA*>(solver)->stats(ans);
 }

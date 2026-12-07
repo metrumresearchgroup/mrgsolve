@@ -240,11 +240,19 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
     "row", "mode", "re", "im", "cmt", "p"
   );
   
+  // Work objects, reused across rows
+  // neq x neq Jacobian at the current row
   arma::mat jac;
+  // Eigenvalues of jac (one per mode)
   arma::cx_vec eigval;
+  // Right eigenvectors; column i goes with eigval(i)
   arma::cx_mat eigvec;
+  // Inverse of eigvec; row i is the left eigenvector for mode i
   arma::cx_mat w;
+  // Participation factors: part(k,i) = |w(i,k) * eigvec(k,i)|, i.e.
+  // compartment k's share in mode i (unnormalized)
   arma::mat part(neq, neq);
+  // Per-compartment floor for the perturbation size
   const std::vector<double> fl = Rcpp::as<std::vector<double>>(floor);
   
   prob.config_call();

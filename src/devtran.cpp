@@ -410,6 +410,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
     prob.rown(crow);
     
     prob.reset_newid(id);
+    solver.new_id();
     if(used_mtimehx) mtimehx.clear();  
     
     if(i==0) {

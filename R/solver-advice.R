@@ -81,12 +81,11 @@ advice_row <- function(level, topic, finding, suggestion = NA_character_) {
 # Bind findings and sort them: warnings, then notes, then information
 bind_findings <- function(rows) {
   if(length(rows) == 0) {
-    return(advice_row(character(0), character(0), character(0), character(0)))
+    return(as_tibble(advice_row(character(0), character(0), character(0), character(0))))
   }
   ans <- do.call(rbind, rows)
   ans <- ans[order(match(ans$level, c("warning", "note", "info"))), , drop = FALSE]
-  rownames(ans) <- NULL
-  ans
+  as_tibble(ans)
 }
 
 # Print findings, each finding and its suggestion wrapped at 80 characters
@@ -122,11 +121,11 @@ print_findings <- function(f, title) {
 #' settings.
 #'
 #' @return An object of class `mrgsolveradvice`, a list with
-#' - `findings`: a data frame with one row per finding and columns `level`
+#' - `findings`: a tibble with one row per finding and columns `level`
 #'   (`"warning"`, `"note"`, or `"info"`), `topic`, `finding`, and
 #'   `suggestion` (what to do and which mrgsolve functions do it, or `NA`)
 #'
-#' `as.data.frame()` returns `findings`.
+#' `as.data.frame()` returns `findings` as a plain data frame.
 #'
 #' @details
 #' Findings, and when they are reported:
@@ -380,8 +379,6 @@ solver_advice <- function(x, tol = FALSE) {
 #' @param ... for a model object: other arguments passed to [mrgsim()], such
 #' as `end` or `delta`, as in [stiffness()]; `data`, `idata`, `nid`, and
 #' `digits` can't be used. Not used for a [stiffness()] result.
-#' @param times for a model object: times to add to the simulation output,
-#' as in [stiffness()].
 #' @param mult multipliers for the tolerances; values below 1 tighten them
 #' and values above 1 loosen them. The default checks tolerances 10 times
 #' tighter and 10 times looser.
@@ -391,13 +388,13 @@ solver_advice <- function(x, tol = FALSE) {
 #' `c("rtol", "atol")` to see which one matters.
 #'
 #' @return An object of class `mrgtolcheck`, a list with
-#' - `findings`: a data frame with one row per alternate run and columns
+#' - `findings`: a tibble with one row per alternate run and columns
 #'   `level` (`"warning"`, `"note"`, or `"info"`), `topic` (`"tolerance"`),
 #'   `finding`, and `suggestion` (what to do and which mrgsolve functions do
 #'   it, or `NA`); pass the whole result to [solver_advice()] as `tol` to
 #'   include these with the other findings (or use
 #'   `solver_advice(x, tol = TRUE)` for the default settings)
-#' - `summary`: a data frame with one row per run, ordered by `mult`,
+#' - `summary`: a tibble with one row per run, ordered by `mult`,
 #'   including the model's own tolerances (`vary` `"none"`, `mult` 1, `tolerance` `"current"`): which
 #'   tolerance was changed (`vary`), the multiplier (`mult`) and a readable
 #'   version of it (`tolerance`, e.g. `"10x tighter"`), `log10()` of the
@@ -408,14 +405,14 @@ solver_advice <- function(x, tol = FALSE) {
 #'   difference from the model's tolerances across all outputs (the largest
 #'   `rel_diff` in `outputs` for that run) and where it happened, and an
 #'   `error` message if the run failed
-#' - `outputs`: a data frame with one row per output per alternate run:
+#' - `outputs`: a tibble with one row per output per alternate run:
 #'   `vary`, `mult`, `tolerance`, `logTol`, the output name, the largest absolute
 #'   difference from the run with the model's tolerances (`max_diff`), the
 #'   output's scale (largest absolute value), the difference relative to
 #'   that scale (`rel_diff`), and the `time` where the largest difference
 #'   happened
 #'
-#' `as.data.frame()` returns `findings`.
+#' `as.data.frame()` returns `findings` as a plain data frame.
 #'
 #' @details
 #' For a [stiffness()] result, the run at the model's own tolerances is the
@@ -479,9 +476,9 @@ tol_check.mrgstiff <- function(x, ..., mult = c(0.1, 10), vary = "rtol") {
 
 #' @rdname tol_check
 #' @export
-tol_check.mrgmod <- function(x, events = NULL, ..., times = NULL,
-                             mult = c(0.1, 10), vary = "rtol") {
-  setup <- stiffness_sim(x, events, list(...), times, "tol_check()")
+tol_check.mrgmod <- function(x, events = NULL, ..., mult = c(0.1, 10),
+                             vary = "rtol") {
+  setup <- stiffness_sim(x, events, list(...), "tol_check()")
   tol_check_run(setup, mult, vary)
 }
 
@@ -509,13 +506,12 @@ tol_check_run <- function(x, mult, vary) {
   }
   checked <- tol_compare(x, mult, unique(vary))
   runs <- checked$runs
-  runs <- runs[order(runs$mult), , drop = FALSE]
-  rownames(runs) <- NULL
+  runs <- as_tibble(runs[order(runs$mult), , drop = FALSE])
   structure(
     list(
       findings = tol_findings(checked), 
       summary = runs, 
-      outputs = checked$table
+      outputs = if(!is.null(checked$table)) as_tibble(checked$table)
     ),
     class = "mrgtolcheck"
   )
@@ -532,7 +528,7 @@ print.mrgtolcheck <- function(x, ...) {
 #' @export
 as.data.frame.mrgtolcheck <- function(x, row.names = NULL, optional = FALSE,
                                       ...) {
-  x$findings
+  as.data.frame(x$findings)
 }
 
 # Findings from a tolerance comparison (see tol_compare())
@@ -709,5 +705,5 @@ print.mrgsolveradvice <- function(x, ...) {
 #' @export
 as.data.frame.mrgsolveradvice <- function(x, row.names = NULL, optional = FALSE,
                                           ...) {
-  x$findings
+  as.data.frame(x$findings)
 }

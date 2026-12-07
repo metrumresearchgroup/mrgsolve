@@ -35,10 +35,10 @@ solver_soloc <- function(soloc) {
   ans
 }
 
-# $TABLE code added by the solverstats plugin; braces keep solver_stats local
+# $TABLE code added by mread(solver = TRUE); braces keep solver_stats local
 solverstats_table <- function() {
   c(
-    "// solverstats plugin",
+    "// solver statistics",
     "{",
     "mrgsolve::solverstats solver_stats = self.solver();",
     sprintf(
@@ -51,11 +51,9 @@ solverstats_table <- function() {
 }
 
 # Add solver statistics code to a parsed model when requested through
-# mread(solver = TRUE) or $PLUGIN solverstats
+# mread(solver = TRUE)
 add_solverstats <- function(spec, solver = FALSE) {
-  plug <- unlist(spec[toupper(names(spec)) == "PLUGIN"], use.names = FALSE)
-  in_model <- "solverstats" %in% cvec_cs(plug)
-  if(!(isTRUE(solver) || in_model)) return(spec)
+  if(!isTRUE(solver)) return(spec)
   code <- unlist(spec, use.names = FALSE)
   reserved <- c(solver_captures$capture, "solver_stats")
   used <- reserved[vapply(reserved, function(name) {
@@ -67,10 +65,10 @@ add_solverstats <- function(spec, solver = FALSE) {
       body = setNames(used, rep("x", length(used)))
     )
   }
-  if(!in_model) spec <- c(spec, list(PLUGIN = "solverstats"))
-  # Only the first $TABLE (or $POST / $ERROR) block is scanned for captures,
-  # so add the code there
-  tab <- which(toupper(names(spec)) %in% c("TABLE", "POST", "ERROR"))
+  # Only the first $TABLE block is scanned for captures, so add the code
+  # there; block names are upper case and $POST / $ERROR are already
+  # renamed to TABLE by mread()
+  tab <- which(names(spec) == "TABLE")
   if(length(tab) > 0) {
     spec[[tab[1]]] <- c(spec[[tab[1]]], solverstats_table())
   } else {
@@ -81,12 +79,12 @@ add_solverstats <- function(spec, solver = FALSE) {
 
 # Simulation used by stiffness() and tol_check(): a single individual 
 # dosed with `events`, without random effects, with every compartment and 
-# capture in the output; `dots` are passed to mrgsim() and `times` are added 
-# to the output times; `caller` names the function in error messages. 
+# capture in the output; `dots` are passed to mrgsim(); `caller` names the 
+# function in error messages. 
 # Returns a list with the simulation (`sim`) and the arguments other than 
 # the model that were passed to mrgsim() (`args`), so it can be repeated 
 # with a modified model.
-stiffness_sim <- function(x, events, dots, times, caller) {
+stiffness_sim <- function(x, events, dots, caller) {
   if(!is.mrgmod(x)) mod_first()
 
   if(x@advan != 13) {
@@ -114,9 +112,6 @@ stiffness_sim <- function(x, events, dots, times, caller) {
   xs <- update(x, outvars = c(Cmt(x), x@capture))
   xs <- zero_re(xs)
   dots[["carry_out"]] <- unique(c("evid", cvec_cs(dots[["carry_out"]])))
-  if(!is.null(times)) {
-    dots[["add"]] <- c(dots[["add"]], times)
-  }
   if(!is.null(events)) dots[["events"]] <- events
   sim <- do.call(mrgsim, c(list(xs), dots))
 
@@ -130,7 +125,7 @@ stiffness_sim <- function(x, events, dots, times, caller) {
 #'
 #' @description
 #' This function, its output, and solver statistics (`mread(..., solver =
-#' TRUE)`, `$PLUGIN solverstats`, and `self.solver()`) are experimental;
+#' TRUE)` and `self.solver()`) are experimental;
 #' they may change or be removed at any time without notice.
 #'
 #' Simulates a single individual, then estimates the Jacobian of the ODE
@@ -145,8 +140,6 @@ stiffness_sim <- function(x, events, dots, times, caller) {
 #' individual.
 #' @param ... other arguments passed to [mrgsim()], such as `end`, `delta`,
 #' or `carry_out`; `data`, `idata`, and `nid` can't be used.
-#' @param times if supplied, assess only at these times; they are added to
-#' the simulation output times, so they need not fall on the output grid.
 #' @param horizon the time span of interest, used to compute the stiffness
 #' `index`; defaults to the largest dosing interval (`ii`) in `events`, or
 #' the last output time.
@@ -155,9 +148,9 @@ stiffness_sim <- function(x, events, dots, times, caller) {
 #' @param pert perturbation factor passed to [ode_jacobian()].
 #'
 #' @return An object of class `mrgstiff`, a list with
-#' - `system`: one row per assessed record (see Details)
-#' - `cmt`: one row per compartment per assessed record
-#' - `eigen`: one row per eigenvalue per assessed record
+#' - `system`: a tibble with one row per assessed record (see Details)
+#' - `cmt`: a tibble with one row per compartment per assessed record
+#' - `eigen`: a tibble with one row per eigenvalue per assessed record
 #' - `sim`: the simulated output (`mrgsims` object), without random effects
 #' - `horizon`: the horizon used for `index`
 #' - `args`: the arguments used to simulate (used by [solver_advice()])
@@ -204,8 +197,8 @@ stiffness_sim <- function(x, events, dots, times, caller) {
 #' processes have exactly the same rate).
 #'
 #' **Solver statistics**. To see what the ODE solver is doing, build the 
-#' model with `mread(..., solver = TRUE)` (or `mcode()`, or add 
-#' `$PLUGIN solverstats` to the model). This adds code to `$TABLE` that 
+#' model with `mread(..., solver = TRUE)` (or `mcode()`). This adds code
+#' to `$TABLE` that 
 #' captures solver statistics, and `stiffness()` adds them to `system`:
 #' 
 #' - `nst`: solver steps since the last restart (the solver restarts at 
@@ -235,6 +228,11 @@ stiffness_sim <- function(x, events, dots, times, caller) {
 #' all `ETA`s and `EPS`s are zero. To look at another set of parameters,
 #' update the model and call `stiffness()` again.
 #'
+#' **Output times**. Every observation record in the simulation is assessed,
+#' so the times come from the model's time grid (see [stime()]). To assess
+#' at other times, change the grid with `update(mod, end = , delta = , add =
+#' )` or pass those arguments through `...`.
+#'
 #' **Limitations**. The Jacobian is evaluated from the simulated state at
 #' each output record, outside the simulation. Model state that depends on
 #' earlier records (for example, variables in `$GLOBAL` that are updated as
@@ -257,10 +255,10 @@ stiffness_sim <- function(x, events, dots, times, caller) {
 #' @seealso [ode_jacobian()]
 #' @md
 #' @export
-stiffness <- function(x, events = NULL, ..., times = NULL, horizon = NULL,
+stiffness <- function(x, events = NULL, ..., horizon = NULL,
                       zero_tol = 1e-8, pert = 1e-8) {
 
-  setup <- stiffness_sim(x, events, list(...), times, "stiffness()")
+  setup <- stiffness_sim(x, events, list(...), "stiffness()")
   sim <- setup$sim
   args <- setup$args
   cmt <- Cmt(x)
@@ -286,11 +284,7 @@ stiffness <- function(x, events = NULL, ..., times = NULL, horizon = NULL,
     df$solver_work <- solver_work(df)
   }
 
-  keep <- df$evid == 0
-  if(!is.null(times)) {
-    keep <- keep & vapply(df$time, function(t) any(abs(t - times) < 1e-8), TRUE)
-  }
-  rows <- df[keep, , drop = FALSE]
+  rows <- df[df$evid == 0, , drop = FALSE]
   if(nrow(rows) == 0) {
     abort("no observation records to assess.")
   }
@@ -304,6 +298,9 @@ stiffness <- function(x, events = NULL, ..., times = NULL, horizon = NULL,
   y <- as.matrix(rows[, cmt, drop = FALSE])
   storage.mode(y) <- "double"
 
+  # Returns a list of three numeric matrices with named columns (system,
+  # cmt, eigen); compartments are 1-based indices into `cmt` and `row` is
+  # a 1-based index into `rows`. Each is turned into a tibble below.
   res <- .Call(
     `_mrgsolve_ODE_STIFFNESS`,
     pointers(x),
@@ -316,8 +313,11 @@ stiffness <- function(x, events = NULL, ..., times = NULL, horizon = NULL,
     PACKAGE = "mrgsolve"
   )
 
+  # System summary: one row per assessed record, in the same order as `rows`;
+  # eigenvalue rates for the whole system plus the compartment most involved
+  # in the fastest process. Solver statistics are added further down.
   s <- res$system
-  system <- data.frame(
+  system <- tibble(
     time = rows$time,
     lambda_max = s[, "lambda_max"],
     lambda_min = s[, "lambda_min"],
@@ -349,9 +349,13 @@ stiffness <- function(x, events = NULL, ..., times = NULL, horizon = NULL,
     system[["limiting_cmt"]] <- ifelse(lim >= 1, cmt[pmax(lim, 1)], NA_character_)
   }
 
+  # Compartment summary: one row per compartment per assessed record (`row`
+  # maps back to `rows`); each compartment's own turnover rate (diagonal of
+  # the Jacobian), the process it participates in most, its share of the
+  # fastest process, and its rank by speed within the record
   m <- res$cmt
   r <- m[, "row"]
-  cmt_df <- data.frame(
+  cmt_df <- tibble(
     time = rows$time[r],
     cmt = cmt[m[, "cmt"]],
     self_rate = m[, "self_rate"],
@@ -361,9 +365,12 @@ stiffness <- function(x, events = NULL, ..., times = NULL, horizon = NULL,
     rank = as.integer(m[, "rank"])
   )
 
+  # Eigenvalues: one row per eigenvalue (mode) per assessed record, ordered
+  # fastest to slowest within each record (`mode` 1 is the fastest); real
+  # and imaginary parts plus the compartment most involved in that mode
   e <- res$eigen
   r <- e[, "row"]
-  eigen_df <- data.frame(
+  eigen_df <- tibble(
     time = rows$time[r],
     mode = as.integer(e[, "mode"]),
     re = e[, "re"],
@@ -396,14 +403,14 @@ solver_work <- function(df) {
 #' @method as.data.frame mrgstiff
 #' @export
 as.data.frame.mrgstiff <- function(x, row.names = NULL, optional = FALSE, ...) {
-  x$system
+  as.data.frame(x$system)
 }
 
 #' @export
 print.mrgstiff <- function(x, n = 6, ...) {
   cat("Model stiffness; horizon:", x$horizon, "\n")
   cat("Records assessed:", nrow(x$system), "\n\n")
-  print(utils::head(x$system, n), ...)
+  print(head(x$system, n), ...)
   cat("\nAlso: x$cmt (by compartment), x$eigen (eigenvalues)\n")
   invisible(x)
 }
@@ -418,24 +425,25 @@ print.mrgstiff <- function(x, n = 6, ...) {
 #' @param ... not used.
 #'
 #' @return A list with
-#' - `overall`: a one-row data frame with the largest stiffness `index` and
+#' - `overall`: a one-row tibble with the largest stiffness `index` and
 #'   when it occurs, the median `index`, the largest `growth`, and the
 #'   compartment most often involved in the fastest process; when solver
 #'   statistics were captured, also total solver `work`, the time of the
 #'   busiest interval, the fraction of records on the stiff method, and the
 #'   compartment most often limiting the step size
-#' - `cmt_rank`: each compartment's median rank
+#' - `cmt_rank`: a tibble with each compartment's median rank
 #'
 #' @md
 #' @export
 summary.mrgstiff <- function(object, ...) {
   d <- object$system
-  overall <- data.frame(
-    max_index = max(d$index, na.rm = TRUE),
-    time_max_index = d$time[which.max(d$index)],
-    median_index = stats::median(d$index, na.rm = TRUE),
-    max_growth = max(d$growth, na.rm = TRUE),
-    fast_cmt = most_frequent(d$fast_cmt)
+  overall <- summarise(
+    d,
+    max_index = max(.data$index, na.rm = TRUE),
+    time_max_index = .data$time[which.max(.data$index)],
+    median_index = median(.data$index, na.rm = TRUE),
+    max_growth = max(.data$growth, na.rm = TRUE),
+    fast_cmt = most_frequent(.data$fast_cmt)
   )
   if("work" %in% names(d)) {
     overall$total_work <- sum(d$work, na.rm = TRUE)
@@ -447,16 +455,17 @@ summary.mrgstiff <- function(object, ...) {
   if("limiting_cmt" %in% names(d)) {
     overall$limiting_cmt <- most_frequent(d$limiting_cmt)
   }
-  rk <- object$cmt[!is.na(object$cmt$rank), , drop = FALSE]
-  if(nrow(rk) == 0) {
-    cr <- data.frame(cmt = character(0), median_rank = numeric(0))
-    return(list(overall = overall, cmt_rank = cr))
-  }
-  cr <- stats::aggregate(rank ~ cmt, data = rk, FUN = stats::median)
-  names(cr)[2] <- "median_rank"
-  cr <- cr[order(cr$median_rank), , drop = FALSE]
-  rownames(cr) <- NULL
-  list(overall = overall, cmt_rank = cr)
+
+  cmt_rank <- filter(object$cmt, !is.na(.data$rank))
+  cmt_rank <- group_by(cmt_rank, cmt = .data$cmt)
+  cmt_rank <- summarise(
+    cmt_rank,
+    median_rank = median(as.double(.data$rank)),
+    .groups = "drop"
+  )
+  cmt_rank <- arrange(cmt_rank, .data$median_rank)
+
+  list(overall = overall, cmt_rank = cmt_rank)
 }
 
 most_frequent <- function(x) {

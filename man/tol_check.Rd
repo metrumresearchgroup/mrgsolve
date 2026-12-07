@@ -10,14 +10,7 @@ tol_check(x, ...)
 
 \method{tol_check}{mrgstiff}(x, ..., mult = c(0.1, 10), vary = "rtol")
 
-\method{tol_check}{mrgmod}(
-  x,
-  events = NULL,
-  ...,
-  times = NULL,
-  mult = c(0.1, 10),
-  vary = "rtol"
-)
+\method{tol_check}{mrgmod}(x, events = NULL, ..., mult = c(0.1, 10), vary = "rtol")
 }
 \arguments{
 \item{x}{result from \code{\link[=stiffness]{stiffness()}} or a model object.}
@@ -37,20 +30,17 @@ with each multiplier; the default checks \code{rtol} only. Use
 
 \item{events}{for a model object: an event object (see \code{\link[=ev]{ev()}}) with
 dosing for a single individual, as in \code{\link[=stiffness]{stiffness()}}.}
-
-\item{times}{for a model object: times to add to the simulation output,
-as in \code{\link[=stiffness]{stiffness()}}.}
 }
 \value{
 An object of class \code{mrgtolcheck}, a list with
 \itemize{
-\item \code{findings}: a data frame with one row per alternate run and columns
+\item \code{findings}: a tibble with one row per alternate run and columns
 \code{level} (\code{"warning"}, \code{"note"}, or \code{"info"}), \code{topic} (\code{"tolerance"}),
 \code{finding}, and \code{suggestion} (what to do and which mrgsolve functions do
 it, or \code{NA}); pass the whole result to \code{\link[=solver_advice]{solver_advice()}} as \code{tol} to
 include these with the other findings (or use
 \code{solver_advice(x, tol = TRUE)} for the default settings)
-\item \code{summary}: a data frame with one row per run, ordered by \code{mult},
+\item \code{summary}: a tibble with one row per run, ordered by \code{mult},
 including the model's own tolerances (\code{vary} \code{"none"}, \code{mult} 1, \code{tolerance} \code{"current"}): which
 tolerance was changed (\code{vary}), the multiplier (\code{mult}) and a readable
 version of it (\code{tolerance}, e.g. \code{"10x tighter"}), \code{log10()} of the
@@ -61,7 +51,7 @@ or \code{"both"} is checked), total solver steps
 difference from the model's tolerances across all outputs (the largest
 \code{rel_diff} in \code{outputs} for that run) and where it happened, and an
 \code{error} message if the run failed
-\item \code{outputs}: a data frame with one row per output per alternate run:
+\item \code{outputs}: a tibble with one row per output per alternate run:
 \code{vary}, \code{mult}, \code{tolerance}, \code{logTol}, the output name, the largest absolute
 difference from the run with the model's tolerances (\code{max_diff}), the
 output's scale (largest absolute value), the difference relative to
@@ -69,7 +59,7 @@ that scale (\code{rel_diff}), and the \code{time} where the largest difference
 happened
 }
 
-\code{as.data.frame()} returns \code{findings}.
+\code{as.data.frame()} returns \code{findings} as a plain data frame.
 }
 \description{
 This function is experimental; it may change or be removed at any time

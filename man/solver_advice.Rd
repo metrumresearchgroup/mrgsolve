@@ -18,12 +18,12 @@ settings.}
 \value{
 An object of class \code{mrgsolveradvice}, a list with
 \itemize{
-\item \code{findings}: a data frame with one row per finding and columns \code{level}
+\item \code{findings}: a tibble with one row per finding and columns \code{level}
 (\code{"warning"}, \code{"note"}, or \code{"info"}), \code{topic}, \code{finding}, and
 \code{suggestion} (what to do and which mrgsolve functions do it, or \code{NA})
 }
 
-\code{as.data.frame()} returns \code{findings}.
+\code{as.data.frame()} returns \code{findings} as a plain data frame.
 }
 \description{
 This function is experimental; it may change or be removed at any time

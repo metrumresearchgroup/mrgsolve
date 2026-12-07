@@ -57,8 +57,9 @@ test_that("result structure", {
   expect_is(res, "mrgsolveradvice")
   expect_equal(names(res), "findings")
   adv <- res$findings
-  expect_is(adv, "data.frame")
-  expect_identical(as.data.frame(res), adv)
+  expect_is(adv, "tbl_df")
+  expect_identical(as.data.frame(res), as.data.frame(adv))
+  expect_false(inherits(as.data.frame(res), "tbl_df"))
   expect_equal(names(adv), c("level", "topic", "finding", "suggestion"))
   expect_true(all(adv$level %in% c("warning", "note", "info")))
   # sorted by level
@@ -137,7 +138,10 @@ test_that("tol_check varies rtol and atol separately", {
   res <- tol_check(st, vary = c("rtol", "atol"))
   expect_is(res, "mrgtolcheck")
   expect_equal(names(res), c("findings", "summary", "outputs"))
-  expect_identical(as.data.frame(res), res$findings)
+  expect_is(res$findings, "tbl_df")
+  expect_is(res$summary, "tbl_df")
+  expect_is(res$outputs, "tbl_df")
+  expect_identical(as.data.frame(res), as.data.frame(res$findings))
   expect_true(all(res$findings$topic == "tolerance"))
   adv <- res$findings
   expect_equal(sum(adv$topic == "tolerance"), 4)
@@ -264,7 +268,7 @@ test_that("the stiffness() simulation is the tol_check baseline", {
   # tol_check() compares against x$sim instead of simulating it again
   code <- paste0(code_pk, '$OMEGA 0.1\n$CAPTURE CL')
   mod <- mcode("advice-base", code, solver = TRUE)
-  st <- stiffness(mod, events = dosing, end = 168, times = 100)
+  st <- stiffness(mod, events = dosing, end = 168, add = 100.5)
   again <- do.call(mrgsim, c(list(st$sim@mod), st$args))
   expect_identical(as.data.frame(again), as.data.frame(st$sim))
 })
@@ -330,10 +334,10 @@ test_that("tol_check() findings can be added to solver_advice()", {
 
 test_that("tol_check() on a model matches tol_check() on stiffness()", {
   st <- stiffness(mod_tmdds, events = dosing, end = 168, delta = 2, 
-                  times = 100.5)
+                  add = 100.5)
   a <- tol_check(st, vary = c("rtol", "atol"))
   b <- tol_check(mod_tmdds, events = dosing, end = 168, delta = 2, 
-                 times = 100.5, vary = c("rtol", "atol"))
+                 add = 100.5, vary = c("rtol", "atol"))
   expect_is(b, "mrgtolcheck")
   expect_identical(b, a)
   expect_true(all(b$summary$steps > 0))

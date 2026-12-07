@@ -96,7 +96,11 @@ test_that("linear model gives constant rates and ranks", {
   expect_equal(e1$cmt, c("RESP", "GUT", "CENT"))
   expect_equal(e1$p, rep(1, 3), tolerance = 1e-6)
   expect_equal(nrow(st$eigen), 3 * nrow(st$system))
-  expect_identical(as.data.frame(st), st$system)
+  expect_is(st$system, "tbl_df")
+  expect_is(st$cmt, "tbl_df")
+  expect_is(st$eigen, "tbl_df")
+  expect_identical(as.data.frame(st), as.data.frame(st$system))
+  expect_false(inherits(as.data.frame(st), "tbl_df"))
 })
 
 test_that("results match ode_jacobian() and eigen()", {
@@ -117,10 +121,10 @@ test_that("results match ode_jacobian() and eigen()", {
   }
 })
 
-test_that("times are added to the grid and only those are assessed", {
-  times <- c(1.25, 3, 7.5)
-  st <- stiffness(mod_lin, events = ev(amt = 100), end = 10, times = times)
-  expect_equal(st$system$time, times)
+test_that("every time in the model's grid is assessed", {
+  mod <- update(mod_lin, end = 10, delta = 2.5, add = c(1.25, 7.75))
+  st <- stiffness(mod, events = ev(amt = 100))
+  expect_equal(st$system$time, stime(mod))
 })
 
 test_that("horizon defaults to ii or the last time", {
@@ -202,17 +206,14 @@ test_that("summary", {
   st <- stiffness(mod_lin, events = ev(amt = 100), end = 4)
   sm <- summary(st)
   expect_equal(sm$cmt_rank$cmt, c("RESP", "GUT", "CENT"))
+  expect_is(sm$overall, "tbl_df")
+  expect_is(sm$cmt_rank, "tbl_df")
 })
 
 test_that("bad input is an error", {
   mod_pk <- mcode("stiffness-pk", "$PARAM CL=1, V=20\n$PKMODEL cmt = \"CENT\"")
   expect_error(stiffness(mod_pk), "advan 13")
   expect_error(stiffness(mod_lin, digits = 3), "digits")
-})
-
-test_that("times past the end of the grid are still assessed", {
-  st <- stiffness(mod_lin, events = ev(amt = 100), end = 4, times = 100)
-  expect_equal(st$system$time, 100)
 })
 
 test_that("unrecognized solver_ captures generate a warning", {
