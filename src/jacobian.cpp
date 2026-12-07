@@ -24,7 +24,6 @@
 #include <vector>
 #include "RcppInclude.h"
 #include "odeproblem.h"
-#include "jacobian.h"
 
 /**
  * Forward-difference Jacobian of the model ODE system at state y.
@@ -33,6 +32,19 @@
  * delta_j = pert * max(|y_j|, floor_j). The unperturbed call is made last so
  * that any variables assigned in $ODE are left at their values for y.
  *
+ * Steps:
+ *  1. Size jac to neq x neq and copy y into the work vector yp.
+ *  2. For each compartment j:
+ *     a. Bump yp[j] to y[j] + pert * max(|y[j]|, floor[j]).
+ *     b. Record the step actually taken, delta[j] = yp[j] - y[j]; after
+ *        rounding this can differ slightly from the requested step.
+ *     c. Call $ODE at yp and store the derivatives f(yp) in column j of jac.
+ *     d. Put yp[j] back to y[j], so only one compartment is perturbed at
+ *        a time.
+ *  3. Call $ODE once more at the unperturbed state to get f0 = f(y).
+ *  4. Finish each column: jac(i,j) = (f_i(yp) - f0[i]) / delta[j], so
+ *     jac(i,j) approximates d f_i / d y_j.
+ *
  * @param prob the odeproblem object
  * @param time the time passed to $ODE
  * @param y the state at which to evaluate the Jacobian
@@ -40,19 +52,25 @@
  * @param floor smallest scale for each compartment's step (atol / rtol)
  * @param jac output; resized to neq x neq
  */
-void ode_jacobian(odeproblem& prob, double time,
-                  const std::vector<double>& y, const double pert,
-                  const std::vector<double>& floor, arma::mat& jac) {
+static void ode_jacobian(odeproblem& prob, double time,
+                         const std::vector<double>& y, const double pert,
+                         const std::vector<double>& floor, arma::mat& jac) {
 
   const int neq = prob.neq();
 
   jac.set_size(neq, neq);
 
+  // Perturbed state; starts as a copy of y, one element is bumped at a time
   std::vector<double> yp(y);
+  // Derivatives at the perturbed state
   std::vector<double> fp(neq, 0.0);
+  // Derivatives at the unperturbed state y
   std::vector<double> f0(neq, 0.0);
+  // Actual step taken for each compartment
   std::vector<double> delta(neq, 0.0);
 
+  // Perturb one compartment at a time; store f(yp) in column j of jac and
+  // restore yp[j] before moving to the next compartment
   for(int j = 0; j < neq; ++j) {
     const double yj = y[j];
     yp[j] = yj + pert * std::max(std::fabs(yj), floor[j]);
@@ -67,6 +85,8 @@ void ode_jacobian(odeproblem& prob, double time,
 
   prob.call_derivs(&time, &yp[0], &f0[0]);
 
+  // jac holds f(yp) for each perturbed column; subtract f(y) and divide by
+  // the step to get the forward difference d f_i / d y_j
   for(int j = 0; j < neq; ++j) {
     for(int i = 0; i < neq; ++i) {
       jac(i,j) = (jac(i,j) - f0[i]) / delta[j];
@@ -137,7 +157,9 @@ Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs,
     prob.init_call_record(time);
   }
 
+  // neq x neq Jacobian at the requested state
   arma::mat jac;
+  // Per-compartment floor for the perturbation size
   const std::vector<double> fl = Rcpp::as<std::vector<double>>(floor);
   ode_jacobian(prob, time, prob.Y, pert, fl, jac);
 
@@ -220,20 +242,28 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
   
   // Column layout for the output matrices; names are attached as colnames
   // and used for indexing on the R side
-  enum { S_LMAX, S_LMIN, S_RATIO, S_GROWTH, S_OSC, S_FCMT, S_FP, S_N };
-  enum { C_ROW, C_CMT, C_SELF, C_DRATE, C_DP, C_FP, C_RANK, C_N };
-  enum { E_ROW, E_MODE, E_RE, E_IM, E_CMT, E_P, E_N };
 
+  // System summary: one row per input row (eigenvalue extremes, stiffness
+  // ratio, and the compartment behind the fastest mode)
+  enum { S_LMAX, S_LMIN, S_RATIO, S_GROWTH, S_OSC, S_FCMT, S_FP, S_N };
   Rcpp::NumericMatrix sys(n, S_N);
   std::fill(sys.begin(), sys.end(), NA_REAL);
   Rcpp::colnames(sys) = Rcpp::CharacterVector::create(
     "lambda_max", "lambda_min", "ratio", "growth", "osc", "fast_cmt", "fast_p"
   );
+
+  // Per compartment: one row per input row x compartment (self rate, dominant
+  // mode's rate and share, fastest mode's share, rank by time scale)
+  enum { C_ROW, C_CMT, C_SELF, C_DRATE, C_DP, C_FP, C_RANK, C_N };
   Rcpp::NumericMatrix cmt(n * neq, C_N);
   std::fill(cmt.begin(), cmt.end(), NA_REAL);
   Rcpp::colnames(cmt) = Rcpp::CharacterVector::create(
     "row", "cmt", "self_rate", "dom_rate", "dom_p", "fast_p", "rank"
   );
+
+  // Per mode: one row per input row x eigenvalue, fastest to slowest (real
+  // and imaginary parts, and the compartment that mostly makes up the mode)
+  enum { E_ROW, E_MODE, E_RE, E_IM, E_CMT, E_P, E_N };
   Rcpp::NumericMatrix eig(n * neq, E_N);
   std::fill(eig.begin(), eig.end(), NA_REAL);
   Rcpp::colnames(eig) = Rcpp::CharacterVector::create(
@@ -269,7 +299,9 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
     prob.init_call_record(time[r]);
     
     ode_jacobian(prob, time[r], prob.Y, pert, fl, jac);
-    
+
+    // Fill the index columns and each compartment's self rate (-J[k,k]); done
+    // before the checks below so skipped rows still have them (rest stays NA)
     for(int k = 0; k < neq; ++k) {
       const int row = r * neq + k;
       cmt(row, C_ROW) = r + 1;
@@ -282,10 +314,15 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
     if(!jac.is_finite()) continue;
     if(!arma::eig_gen(eigval, eigvec, jac)) continue;
     
+    // Real part of each eigenvalue (signed; > 0 means growth)
     const arma::vec re = arma::real(eigval);
+    // |real part|: the rate of each mode, used to rank fast vs slow
     const arma::vec are = arma::abs(re);
+    // |imaginary part|: oscillation frequency of each mode
     const arma::vec im = arma::abs(arma::imag(eigval));
+    // Index (in eigval order) of the fastest mode
     const arma::uword fast = are.index_max();
+    
     // Modes from fastest to slowest
     const arma::uvec order = arma::stable_sort_index(are, "descend");
     for(int m = 0; m < neq; ++m) {
@@ -293,7 +330,8 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
       eig(row, E_RE) = re(order(m));
       eig(row, E_IM) = std::imag(eigval(order(m)));
     }
-    
+
+    // System summary; lambda_min and ratio skip modes with |Re| <= zero_tol
     sys(r, S_LMAX) = are(fast);
     const arma::vec nz = are.elem(arma::find(are > zero_tol));
     if(nz.n_elem > 0) {
@@ -335,6 +373,8 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
       cmt(row, C_DP) = pc(dom);
       cmt(row, C_FP) = pc(fast);
     }
+
+    // Rank compartments by dom_rate (1 = fastest; ties share a rank)
     for(int k = 0; k < neq; ++k) {
       const int row = r * neq + k;
       int rank = 1;
