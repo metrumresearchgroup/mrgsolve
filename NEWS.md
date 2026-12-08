@@ -1,4 +1,4 @@
-# mrgsolve (development version)
+# mrgsolve 2.1.1
 
 # mrgsolve 2.1.0
 
