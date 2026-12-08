@@ -157,14 +157,12 @@ test_that("simulated without random effects", {
 })
 
 test_that("only a single individual can be assessed", {
-  expect_error(
-    stiffness(mod_lin, events = ev(amt = 100), nid = 2), "single individual"
+  # `...` goes to update(), which warns about simulation-only arguments
+  expect_warning(
+    stiffness(mod_lin, events = ev(amt = 100), nid = 2), "nid"
   )
-  expect_error(
-    stiffness(mod_lin, idata = data.frame(ID = 1:2)), "`idata` can't be used"
-  )
-  expect_error(
-    stiffness(mod_lin, data = ev_rep(ev(amt = 100), 1)), "`data` can't be used"
+  expect_warning(
+    stiffness(mod_lin, idata = data.frame(ID = 1:2)), "idata"
   )
   expect_error(
     stiffness(mod_lin, events = ev(amt = 100, ID = 1:2)), "more than one ID"
@@ -236,7 +234,13 @@ test_that("summary", {
 test_that("bad input is an error", {
   mod_pk <- mcode("stiffness-pk", "$PARAM CL=1, V=20\n$PKMODEL cmt = \"CENT\"")
   expect_error(stiffness(mod_pk), "advan 13")
-  expect_error(stiffness(mod_lin, digits = 3), "digits")
+})
+
+test_that("stiffness() output is never rounded", {
+  st <- stiffness(update(mod_lin, digits = 2), events = ev(amt = 100), end = 4)
+  expect_equal(st$sim@mod@digits, -1)
+  st <- stiffness(mod_lin, events = ev(amt = 100), end = 4, digits = 2)
+  expect_equal(st$sim@mod@digits, -1)
 })
 
 test_that("unrecognized solver_ captures generate a warning", {

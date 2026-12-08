@@ -77,14 +77,15 @@ add_solverstats <- function(spec, solver = FALSE) {
   spec
 }
 
-# Simulation used by stiffness() and tol_check(): a single individual 
-# dosed with `events`, without random effects, with every compartment and 
-# capture in the output; `dots` are passed to mrgsim(); `caller` names the 
-# function in error messages. 
+# Simulation used by stiffness(), tol_check(), and ode_jacobian(): a single
+# individual dosed with `events`, without random effects, with every
+# compartment and capture in the output and unrounded states; simulation
+# settings (end, delta, add, ...) come from the model; `caller` names the
+# function in error messages.
 # Returns a list with the simulation (`sim`) and the arguments other than 
 # the model that were passed to mrgsim() (`args`), so it can be repeated 
 # with a modified model.
-stiffness_sim <- function(x, events, dots, caller) {
+stiffness_sim <- function(x, events, caller) {
   if(!is.mrgmod(x)) mod_first()
 
   if(x@advan != 13) {
@@ -93,32 +94,20 @@ stiffness_sim <- function(x, events, dots, caller) {
   if(neq(x) == 0) {
     abort("the model has no compartments.")
   }
-
-  if("digits" %in% names(dots)) {
-    abort(paste0("`digits` can't be used with ", caller, "; states must not be rounded."))
-  }
-  pop <- intersect(c("data", "idata", "nid"), names(dots))
-  if(length(pop) > 0) {
-    abort(
-      paste0(caller, " simulates a single individual; use `events` for dosing."),
-      body = setNames(paste0("`", pop, "` can't be used"), rep("x", length(pop)))
-    )
-  }
   if(!is.null(events) && !is.ev(events)) {
     abort("`events` must be an event object; see ev().")
   }
-  dots[["output"]] <- NULL
 
-  xs <- update(x, outvars = c(Cmt(x), x@capture))
+  xs <- update(x, outvars = c(Cmt(x), x@capture), digits = -1)
   xs <- zero_re(xs)
-  dots[["carry_out"]] <- unique(c("evid", cvec_cs(dots[["carry_out"]])))
-  if(!is.null(events)) dots[["events"]] <- events
-  sim <- do.call(mrgsim, c(list(xs), dots))
+  args <- list(carry_out = "evid")
+  if(!is.null(events)) args[["events"]] <- events
+  sim <- do.call(mrgsim, c(list(xs), args))
 
   if(length(unique(sim@data$ID)) > 1) {
     abort(paste0(caller, " simulates a single individual; `events` has more than one ID."))
   }
-  list(sim = sim, args = dots)
+  list(sim = sim, args = args)
 }
 
 #' Assess stiffness in an ODE model
@@ -138,8 +127,8 @@ stiffness_sim <- function(x, events, dots, caller) {
 #' @param x a model object.
 #' @param events an event object (see [ev()]) with dosing for a single
 #' individual.
-#' @param ... other arguments passed to [mrgsim()], such as `end`, `delta`,
-#' or `carry_out`; `data`, `idata`, and `nid` can't be used.
+#' @param ... arguments passed to [update()] to change the model before
+#' simulating, such as `end`, `delta`, `add`, or tolerances.
 #' @param horizon the time span of interest, used to compute the stiffness
 #' `index`; defaults to the largest dosing interval (`ii`) in `events`, or
 #' the last output time.
@@ -164,8 +153,9 @@ stiffness_sim <- function(x, events, dots, caller) {
 #' - `lambda_min`: the slowest non-zero decay rate
 #' - `ratio`: `lambda_max / lambda_min`
 #' - `index`: `lambda_max * horizon`; roughly how many of the fastest time
-#'   constants fit in the horizon; large values (e.g. above 1000) indicate a
-#'   stiff system
+#'   constants fit in the horizon; values above 1000 are taken to indicate a
+#'   stiff system (this is the rule used in the statement made by `print()`
+#'   and [summary.mrgstiff()])
 #' - `growth`: `max(Re(lambda))`; a positive value means some process is
 #'   growing rather than decaying
 #' - `osc`: largest imaginary part; non-zero means oscillating processes
@@ -239,7 +229,8 @@ stiffness_sim <- function(x, events, dots, caller) {
 #' **Output times**. Every observation record in the simulation is assessed,
 #' so the times come from the model's time grid (see [stime()]). To assess
 #' at other times, change the grid with `update(mod, end = , delta = , add =
-#' )` or pass those arguments through `...`.
+#' )` or pass those arguments through `...`. Output is never rounded:
+#' `digits` is ignored.
 #'
 #' **Limitations**. The Jacobian is evaluated from the simulated state at
 #' each output record, outside the simulation. Model state that depends on
@@ -266,7 +257,9 @@ stiffness_sim <- function(x, events, dots, caller) {
 stiffness <- function(x, events = NULL, ..., horizon = NULL,
                       zero_tol = 1e-8, pert = 1e-8) {
 
-  setup <- stiffness_sim(x, events, list(...), "stiffness()")
+  if(!is.mrgmod(x)) mod_first()
+  x <- update(x, ...)
+  setup <- stiffness_sim(x, events, "stiffness()")
   sim <- setup$sim
   args <- setup$args
   cmt <- Cmt(x)
@@ -275,8 +268,10 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   df$ID <- NULL
 
   # Likely typos in solver captures; these would otherwise be ignored
-  unknown <- setdiff(grep("^solver_", x@capture, value = TRUE),
-                     solver_captures$capture)
+  unknown <- setdiff(
+    grep("^solver_", x@capture, value = TRUE),
+    solver_captures$capture
+  )
   if(length(unknown) > 0) {
     warn(c(
       "some captures look like solver statistics but aren't recognized:",
@@ -402,6 +397,17 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   )
 }
 
+# Stiffness index above which the system is called stiff; a rule of thumb
+stiff_index <- 1000
+
+# Statement about the largest stiffness index and whether the system is stiff
+stiff_statement <- function(index) {
+  index <- suppressWarnings(max(index, na.rm = TRUE))
+  if(!is.finite(index)) return("Stiffness could not be determined.")
+  fmt <- format(signif(index, 3), scientific = FALSE)
+  paste0("Largest index: ", fmt, " (", if(index > stiff_index) "stiff" else "not stiff", ")")
+}
+
 # Step size times the solver's eigenvalue estimate above which the
 # non-stiff method is judged to be limited by stability rather than accuracy;
 # a rule of thumb (the Adams stability region is small, so h * lambda
@@ -440,7 +446,8 @@ as.data.frame.mrgstiff <- function(x, row.names = NULL, optional = FALSE, ...) {
 #' @export
 print.mrgstiff <- function(x, n = 6, ...) {
   cat("Model stiffness; horizon:", x$horizon, "\n")
-  cat("Records assessed:", nrow(x$system), "\n\n")
+  cat("Records assessed:", nrow(x$system), "\n")
+  cat(stiff_statement(x$system$index), "\n\n")
   print(head(x$system, n), ...)
   cat("\nAlso: x$cmt (by compartment), x$eigen (eigenvalues)\n")
   invisible(x)
@@ -456,8 +463,10 @@ print.mrgstiff <- function(x, n = 6, ...) {
 #' @param ... not used.
 #'
 #' @return A list with
+#' - `statement`: the largest `index` and whether the system is stiff
+#'   (`index` above 1000)
 #' - `overall`: a one-row tibble with the largest stiffness `index` and
-#'   when it occurs, the median `index`, the largest `growth`, and the
+#'   when it occurs, whether the system is `stiff`, the median `index`, the largest `growth`, and the
 #'   compartment most often involved in the fastest process; when solver
 #'   statistics were captured, also total solver `work`, the time of the
 #'   busiest interval, the fraction of records on the stiff method, and the
@@ -486,6 +495,7 @@ summary.mrgstiff <- function(object, ...) {
     max_growth = max(.data$growth, na.rm = TRUE),
     fast_cmt = most_frequent(.data$fast_cmt, d[["work"]])
   )
+  overall$stiff <- overall$max_index > stiff_index
   if("work" %in% names(d)) {
     overall$total_work <- sum(d$work, na.rm = TRUE)
     overall$time_max_work <- d$time[which.max(d$work)]
@@ -513,7 +523,11 @@ summary.mrgstiff <- function(object, ...) {
   )
   cmt_rank <- arrange(cmt_rank, .data$median_rank)
 
-  ans <- list(overall = overall, cmt_rank = cmt_rank)
+  ans <- list(
+    statement = stiff_statement(d$index), 
+    overall = overall, 
+    cmt_rank = cmt_rank
+  )
   if(!is.null(work)) ans <- c(ans, work)
   ans
 }
@@ -548,8 +562,8 @@ solver_work_summary <- function(d) {
   cmts <- cmts[!is.na(cmts)]
   by_cmt <- tibble(
     cmt = cmts,
-    fast = vapply(cmts, function(x) sum(d$work[d$fast_cmt %in% x]), 1) / total,
-    limiting = vapply(cmts, function(x) sum(d$work[d$limiting_cmt %in% x]), 1) / total
+    fast     = vapply(cmts, \(x) sum(d$work[d$fast_cmt %in% x]), 1) / total,
+    limiting = vapply(cmts, \(x) sum(d$work[d$limiting_cmt %in% x]), 1) / total
   )
   by_cmt <- by_cmt[order(-by_cmt$fast, -by_cmt$limiting), ]
   list(work_by_regime = regime, work_by_cmt = by_cmt)

@@ -14,8 +14,10 @@
 \value{
 A list with
 \itemize{
+\item \code{statement}: the largest \code{index} and whether the system is stiff
+(\code{index} above 1000)
 \item \code{overall}: a one-row tibble with the largest stiffness \code{index} and
-when it occurs, the median \code{index}, the largest \code{growth}, and the
+when it occurs, whether the system is \code{stiff}, the median \code{index}, the largest \code{growth}, and the
 compartment most often involved in the fastest process; when solver
 statistics were captured, also total solver \code{work}, the time of the
 busiest interval, the fraction of records on the stiff method, and the

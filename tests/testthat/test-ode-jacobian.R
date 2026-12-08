@@ -143,7 +143,7 @@ test_that("bad input is an error", {
                "only used when `y` is NULL")
   expect_error(ode_jacobian(mod_mm, y = c(1, 2), end = 2), 
                "only used when `y` is NULL")
-  expect_error(ode_jacobian(mod_mm, time = 1, nid = 2), "single individual")
+  expect_warning(ode_jacobian(mod_mm, time = 1, nid = 2), "nid")
   expect_error(ode_jacobian(mod_mm, time = c(1, 2)), "single number")
   mod_pk <- mcode("jacobian-pk", "$PARAM CL=1, V=20\n$PKMODEL cmt = \"CENT\"")
   expect_error(ode_jacobian(mod_pk), "advan 13")

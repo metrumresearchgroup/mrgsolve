@@ -46,37 +46,14 @@ mod_tmdds <- mcode("advice-tmdd", code_tmdd, solver = TRUE)
 mod_pk <- mcode("advice-pk", code_pk, solver = TRUE)
 dosing <- ev(amt = 100, ii = 24, addl = 6)
 
-# tolerance findings for one tolerance ("rtol", "atol", or "rtol and atol")
-tighter <- function(adv, tol) {
-  adv[adv$topic == "tolerance" & 
-        grepl(paste0("with ", tol, " [0-9.]+x tighter"), adv$finding), ]
-}
-looser <- function(adv, tol) {
-  adv[adv$topic == "tolerance" & 
-        grepl(paste0("with ", tol, " [0-9.]+x looser"), adv$finding), ]
-}
-
 test_that("tol_check varies rtol and atol separately", {
   st <- stiffness(mod_tmdds, events = dosing, end = 168)
   res <- tol_check(st, vary = c("rtol", "atol"))
   expect_is(res, "mrgtolcheck")
-  expect_equal(names(res), c("findings", "summary", "outputs"))
-  expect_is(res$findings, "tbl_df")
+  expect_equal(names(res), c("summary", "outputs"))
   expect_is(res$summary, "tbl_df")
   expect_is(res$outputs, "tbl_df")
-  expect_identical(as.data.frame(res), as.data.frame(res$findings))
-  expect_true(all(res$findings$topic == "tolerance"))
-  adv <- res$findings
-  expect_equal(sum(adv$topic == "tolerance"), 4)
-  for(tol in c("rtol", "atol")) {
-    expect_equal(tighter(adv, tol)$level, "info")
-    expect_match(tighter(adv, tol)$finding, "10x tighter.*solver steps go from")
-    expect_true(is.na(tighter(adv, tol)$suggestion))
-    expect_equal(looser(adv, tol)$level, "info")
-  }
-  # a looser atol saves enough steps to suggest it; a looser rtol doesn't
-  expect_match(looser(adv, "atol")$suggestion, "custom_atol\\(\\)\\) to loosen it")
-  expect_true(is.na(looser(adv, "rtol")$suggestion))
+  expect_identical(as.data.frame(res), as.data.frame(res$summary))
   runs <- res$summary
   expect_equal(runs$vary, c("rtol", "atol", "none", "rtol", "atol"))
   expect_equal(runs$mult, c(0.1, 0.1, 1, 10, 10))
@@ -105,8 +82,8 @@ test_that("tol_check varies rtol and atol separately", {
     c("CENT", "TARGET", "COMPLEX")
   )
   expect_true(all(tab$rel_diff < 1e-3))
-  expect_output(print(res), "x\\$summary")
-  expect_output(print(res), "Tolerance check")
+  expect_output(print(res), "tolerance")
+  expect_identical(capture.output(print(res)), capture.output(print(res$summary)))
 })
 
 test_that("vary chooses which tolerances to check", {
@@ -115,7 +92,6 @@ test_that("vary chooses which tolerances to check", {
   res <- tol_check(st)
   expect_equal(res$summary$vary, c("rtol", "none", "rtol"))
   expect_equal(res$summary$mult, c(0.1, 1, 10))
-  expect_equal(nrow(res$findings), 2)
   # logTol is log10 of the tolerance used on each run
   expect_equal(res$summary$logTol, log10(mod_pk@rtol * c(0.1, 1, 10)))
   expect_equal(unique(res$outputs$logTol), log10(mod_pk@rtol * c(0.1, 10)))
@@ -129,8 +105,6 @@ test_that("vary chooses which tolerances to check", {
   expect_true(is.na(lt[res$summary$vary == "none"]))
   res <- tol_check(st, vary = "both", mult = 0.1)
   expect_equal(res$summary$vary, c("both", "none"))
-  expect_match(tighter(res$findings, "rtol and atol")$suggestion, 
-               "custom_rtol\\(\\) and custom_atol\\(\\)")
   res <- tol_check(st, vary = c("atol", "rtol", "both", "atol"))
   expect_equal(unique(res$summary$vary), c("atol", "rtol", "both", "none"))
   expect_error(tol_check(st, vary = "foo"), "vary")
@@ -141,18 +115,11 @@ test_that("tol_check shows which tolerance isn't adequate", {
   # tiny amounts: atol matters, rtol doesn't
   st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
   res <- tol_check(st, vary = c("rtol", "atol"))
-  adv <- res$findings
-  ta <- tighter(adv, "atol")
-  expect_true(ta$level %in% c("note", "warning"))
-  expect_match(ta$suggestion, "tighten atol.*custom_atol\\(\\)")
-  expect_equal(tighter(adv, "rtol")$level, "info")
   runs <- res$summary
   expect_gt(
     runs$rel_diff[runs$vary == "atol" & runs$mult == 0.1], 
     10 * runs$rel_diff[runs$vary == "rtol" & runs$mult == 0.1]
   )
-  # looser tolerances change the outputs, so no suggestion to loosen
-  expect_true(is.na(looser(adv, "atol")$suggestion))
 })
 
 test_that("mult takes any set of multipliers", {
@@ -164,10 +131,8 @@ test_that("mult takes any set of multipliers", {
     res$summary$tolerance, 
     c("100x tighter", "10x tighter", "current", "100x  looser")
   )
-  expect_equal(sum(res$findings$topic == "tolerance"), 3)
   res <- tol_check(st, mult = 0.1)
   expect_equal(res$summary$mult, c(0.1, 1))
-  expect_equal(nrow(looser(res$findings, "rtol")), 0)
 })
 
 test_that("tol_check is deterministic for models with random effects", {
@@ -199,9 +164,6 @@ test_that("the stiffness() simulation is the tol_check baseline", {
 test_that("tol_check reports when a simulation fails", {
   st <- stiffness(update(mod_tmdds, maxsteps = 160), events = dosing, end = 168)
   res <- suppressMessages(tol_check(st, vary = "both"))
-  tol <- tighter(res$findings, "rtol and atol")
-  expect_equal(tol$level, "warning")
-  expect_match(tol$finding, "rtol and atol 10x tighter failed")
   runs <- res$summary
   expect_false(is.na(runs$error[runs$mult == 0.1]))
   # the looser run still worked
@@ -214,17 +176,6 @@ test_that("mult must be positive numbers", {
   expect_error(tol_check(st, mult = -1), "mult")
   expect_error(tol_check(st, mult = "a"), "mult")
   expect_error(tol_check(st, mult = 1), "other than 1")
-})
-
-test_that("suggestions point to functions rather than giving code", {
-  mod <- update(mod_pk, rtol = 1e-2, atol = 1e-2)
-  st <- stiffness(mod, events = dosing, end = 168)
-  sug <- tol_check(st, vary = c("rtol", "both"))$findings$suggestion
-  sug <- sug[!is.na(sug)]
-  expect_true(length(sug) > 0)
-  expect_match(sug, "update\\(\\)|custom_")
-  expect_false(any(grepl("<-", sug, fixed = TRUE)))
-  expect_false(any(grepl("mod,", sug, fixed = TRUE)))
 })
 
 test_that("tolerance multipliers have readable labels", {
@@ -259,13 +210,9 @@ test_that("tol_check() on a model matches tol_check() on stiffness()", {
 })
 
 test_that("tol_check() on a model takes the same inputs as stiffness()", {
-  expect_error(tol_check(mod_pk, events = ev(amt = 1), nid = 2), 
-               "tol_check\\(\\) simulates a single individual")
-  expect_error(tol_check(mod_pk, idata = data.frame(ID = 1:2)), 
-               "`idata` can't be used")
+  expect_warning(tol_check(mod_pk, events = ev(amt = 1), nid = 2), "nid")
   expect_error(tol_check(mod_pk, events = ev(amt = 1, ID = 1:2)), 
                "more than one ID")
-  expect_error(tol_check(mod_pk, digits = 3), "digits")
   expect_error(tol_check(mod_pk, events = data.frame(amt = 1)), "event object")
   st <- stiffness(mod_pk, events = ev(amt = 100), end = 24)
   expect_error(tol_check(st, end = 48), "only `mult` and `vary`")

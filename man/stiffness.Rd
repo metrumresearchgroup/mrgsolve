@@ -19,8 +19,8 @@ stiffness(
 \item{events}{an event object (see \code{\link[=ev]{ev()}}) with dosing for a single
 individual.}
 
-\item{...}{other arguments passed to \code{\link[=mrgsim]{mrgsim()}}, such as \code{end}, \code{delta},
-or \code{carry_out}; \code{data}, \code{idata}, and \code{nid} can't be used.}
+\item{...}{arguments passed to \code{\link[=update]{update()}} to change the model before
+simulating, such as \code{end}, \code{delta}, \code{add}, or tolerances.}
 
 \item{horizon}{the time span of interest, used to compute the stiffness
 \code{index}; defaults to the largest dosing interval (\code{ii}) in \code{events}, or
@@ -62,8 +62,9 @@ Columns in \code{system}:
 \item \code{lambda_min}: the slowest non-zero decay rate
 \item \code{ratio}: \code{lambda_max / lambda_min}
 \item \code{index}: \code{lambda_max * horizon}; roughly how many of the fastest time
-constants fit in the horizon; large values (e.g. above 1000) indicate a
-stiff system
+constants fit in the horizon; values above 1000 are taken to indicate a
+stiff system (this is the rule used in the statement made by \code{print()}
+and \code{\link[=summary.mrgstiff]{summary.mrgstiff()}})
 \item \code{growth}: \code{max(Re(lambda))}; a positive value means some process is
 growing rather than decaying
 \item \code{osc}: largest imaginary part; non-zero means oscillating processes
@@ -142,7 +143,8 @@ update the model and call \code{stiffness()} again.
 
 \strong{Output times}. Every observation record in the simulation is assessed,
 so the times come from the model's time grid (see \code{\link[=stime]{stime()}}). To assess
-at other times, change the grid with \code{update(mod, end = , delta = , add = )} or pass those arguments through \code{...}.
+at other times, change the grid with \code{update(mod, end = , delta = , add = )} or pass those arguments through \code{...}. Output is never rounded:
+\code{digits} is ignored.
 
 \strong{Limitations}. The Jacobian is evaluated from the simulated state at
 each output record, outside the simulation. Model state that depends on

@@ -38,8 +38,8 @@
 #' default is 0.
 #' @param events an event object (see [ev()]) with dosing for a single
 #' individual; used only when `y` is `NULL`.
-#' @param ... other arguments passed to [mrgsim()] when `y` is `NULL`, as in
-#' [stiffness()]; `data`, `idata`, `nid`, and `digits` can't be used.
+#' @param ... arguments passed to [update()] to change the model before
+#' simulating when `y` is `NULL`, as in [stiffness()].
 #' @param pert perturbation factor; compartment `j` is perturbed by
 #' `pert * max(abs(y[j]), atol[j] / rtol[j])`, where `atol` and `rtol` are
 #' the model's ODE solver tolerances (per compartment when custom
@@ -111,16 +111,19 @@ ode_jacobian <- function(x, y = NULL, time = 0, events = NULL, ...,
     abort("`events` and other simulation arguments are only used when `y` is NULL.")
   }
 
-  if(is.null(y)) {
-    dots <- list(...)
-    if(!any(c("end", "delta") %in% names(dots))) dots[["end"]] <- -1
+  # y not given: simulate the model and take the state at `time`
+  if(is.null(y)) {  
+    x <- update(x, ...)
     # Include time 0 so the simulation starts there even without events
-    dots[["add"]] <- c(dots[["add"]], unique(c(0, time)))
-    sim <- stiffness_sim(x, events, dots, "ode_jacobian()")
+    x <- update(x, add = c(0, time, x@add))
+    sim <- stiffness_sim(x, events, "ode_jacobian()")
     df <- as.data.frame(sim$sim)
     df <- df[df$evid == 0 & abs(df$time - time) < 1e-8, , drop = FALSE]
     y <- unlist(df[1, cmt], use.names = FALSE)
-  } else if(is.data.frame(y)) {
+  } 
+  
+  # y is a data frame: one row, compartments picked out by name
+  if(is.data.frame(y)) {  
     if(nrow(y) != 1) {
       abort("`y` must have exactly one row when passed as a data frame.")
     }
@@ -132,23 +135,26 @@ ode_jacobian <- function(x, y = NULL, time = 0, events = NULL, ...,
       )
     }
     y <- unlist(y[1, cmt], use.names = FALSE)
-  } else {
-    if(!is.numeric(y)) {
-      abort("`y` must be numeric or a data frame.")
+  } 
+  
+  # By now, y must be named numeric vector
+  if(!is.numeric(y) && is_named(y)) {
+    abort("`y` must be numeric or a data frame.")
+  }
+  
+  if(!is.null(names(y))) {
+    miss <- setdiff(cmt, names(y))
+    if(length(miss)) {
+      abort(
+        "`y` is missing compartments.",
+        body = paste0("missing: ", paste0(miss, collapse = ", "))
+      )
     }
-    if(!is.null(names(y))) {
-      miss <- setdiff(cmt, names(y))
-      if(length(miss) > 0) {
-        abort(
-          "`y` is missing compartments.",
-          body = paste0("missing: ", paste0(miss, collapse = ", "))
-        )
-      }
-      y <- y[cmt]
-    }
-    if(length(y) != length(cmt)) {
-      abort("`y` must have one value per compartment.")
-    }
+    y <- y[cmt]
+  }
+
+  if(length(y) != length(cmt)) {
+    abort("`y` must have one value per compartment.")
   }
 
   out <- .Call(

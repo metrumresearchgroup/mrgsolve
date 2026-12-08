@@ -23,8 +23,8 @@ default is 0.}
 \item{events}{an event object (see \code{\link[=ev]{ev()}}) with dosing for a single
 individual; used only when \code{y} is \code{NULL}.}
 
-\item{...}{other arguments passed to \code{\link[=mrgsim]{mrgsim()}} when \code{y} is \code{NULL}, as in
-\code{\link[=stiffness]{stiffness()}}; \code{data}, \code{idata}, \code{nid}, and \code{digits} can't be used.}
+\item{...}{arguments passed to \code{\link[=update]{update()}} to change the model before
+simulating when \code{y} is \code{NULL}, as in \code{\link[=stiffness]{stiffness()}}.}
 
 \item{pert}{perturbation factor; compartment \code{j} is perturbed by
 \code{pert * max(abs(y[j]), atol[j] / rtol[j])}, where \code{atol} and \code{rtol} are
