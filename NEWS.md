@@ -1,4 +1,12 @@
-# mrgsolve (development version)
+# mrgsolve 2.1.1
+
+- `FINAL_ITIME` macro is now available to give the time of the last record 
+  for the current individual; the macro is a reserved word (#1417).
+
+## Bugs Fixed
+
+- Fixed a bug where `self` members (e.g. `self.nid`) were not initialized when 
+  the model functions were called before the simulation started. (#1415)
 
 # mrgsolve 2.1.0
 
