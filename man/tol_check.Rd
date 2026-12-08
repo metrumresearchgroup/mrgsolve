@@ -37,9 +37,7 @@ An object of class \code{mrgtolcheck}, a list with
 \item \code{findings}: a tibble with one row per alternate run and columns
 \code{level} (\code{"warning"}, \code{"note"}, or \code{"info"}), \code{topic} (\code{"tolerance"}),
 \code{finding}, and \code{suggestion} (what to do and which mrgsolve functions do
-it, or \code{NA}); pass the whole result to \code{\link[=solver_advice]{solver_advice()}} as \code{tol} to
-include these with the other findings (or use
-\code{solver_advice(x, tol = TRUE)} for the default settings)
+it, or \code{NA})
 \item \code{summary}: a tibble with one row per run, ordered by \code{mult},
 including the model's own tolerances (\code{vary} \code{"none"}, \code{mult} 1, \code{tolerance} \code{"current"}): which
 tolerance was changed (\code{vary}), the multiplier (\code{mult}) and a readable
@@ -114,14 +112,11 @@ tc
 
 tc$summary
 
-# Include the tolerance findings with the other advice
-solver_advice(st, tol = tc)
-
 # Or start from the model, without assessing stiffness
 tol_check(mod, events = ev(amt = 100, ii = 24, addl = 6), end = 168)
 }
 
 }
 \seealso{
-\code{\link[=solver_advice]{solver_advice()}}, \code{\link[=stiffness]{stiffness()}}
+\code{\link[=stiffness]{stiffness()}}
 }

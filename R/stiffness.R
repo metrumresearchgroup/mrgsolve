@@ -69,8 +69,8 @@ add_solverstats <- function(spec, solver = FALSE) {
   # there; block names are upper case and $POST / $ERROR are already
   # renamed to TABLE by mread()
   tab <- which(names(spec) == "TABLE")
-  if(length(tab) > 0) {
-    spec[[tab[1]]] <- c(spec[[tab[1]]], solverstats_table())
+  if(length(tab)) {
+    spec[[tab[1]]] <- c(solverstats_table(), spec[[tab[1]]])
   } else {
     spec <- c(spec, list(TABLE = solverstats_table()))
   }
@@ -153,7 +153,7 @@ stiffness_sim <- function(x, events, dots, caller) {
 #' - `eigen`: a tibble with one row per eigenvalue per assessed record
 #' - `sim`: the simulated output (`mrgsims` object), without random effects
 #' - `horizon`: the horizon used for `index`
-#' - `args`: the arguments used to simulate (used by [solver_advice()])
+#' - `args`: the arguments used to simulate (used by [tol_check()])
 #'
 #' @details
 #'
@@ -212,7 +212,15 @@ stiffness_sim <- function(x, events, dots, caller) {
 #'   step, i.e. the one limiting the step size
 #' - `h`: the last step size
 #' - `tsw`: time of the last switch between methods
-#' 
+#' - `regime`: what limited the step size over the interval (needs `nst`,
+#'   `meth`, and `hlambda`): `"bdf"` when the stiff method was in use;
+#'   `"stability"` when the non-stiff method was working near its stability
+#'   limit (`hlambda` at least 0.2), so a fast process rather than the
+#'   tolerances set the step size; `"accuracy"` otherwise, so looser
+#'   tolerances would take larger steps. This is a rule of thumb. When most
+#'   work is `"stability"`, tolerances won't help much and `fast_cmt` shows
+#'   where to look in the model.
+#'
 #' The captures are named `solver_nst`, `solver_nje`, `solver_meth`, 
 #' `solver_lambda`, `solver_hlambda`, `solver_lim`, `solver_h`, and 
 #' `solver_tsw`. Models can also capture any of these themselves with
@@ -348,6 +356,11 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
     lim <- system[["limiting_cmt"]]
     system[["limiting_cmt"]] <- ifelse(lim >= 1, cmt[pmax(lim, 1)], NA_character_)
   }
+  if(all(c("meth", "hlambda", "work") %in% names(system))) {
+    system[["regime"]] <- solver_regime(
+      system[["meth"]], system[["hlambda"]], system[["work"]]
+    )
+  }
 
   # Compartment summary: one row per compartment per assessed record (`row`
   # maps back to `rows`); each compartment's own turnover rate (diagonal of
@@ -389,7 +402,25 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   )
 }
 
-# Solver steps taken since the previous record in simulated output with a 
+# Step size times the solver's eigenvalue estimate above which the
+# non-stiff method is judged to be limited by stability rather than accuracy;
+# a rule of thumb (the Adams stability region is small, so h * lambda
+# hovers around 0.3 when it is the limit)
+stability_hlambda <- 0.2
+
+# What limits the step size over the interval ending at each record:
+# "bdf" when the stiff method was in use, "stability" when the non-stiff
+# method is working near its stability limit, "accuracy" otherwise; NA
+# without work to classify
+solver_regime <- function(meth, hlambda, work) {
+  ans <- rep("accuracy", length(meth))
+  ans[!is.na(hlambda) & hlambda >= stability_hlambda] <- "stability"
+  ans[!is.na(meth) & meth == 2] <- "bdf"
+  ans[is.na(work) | work <= 0 | is.na(meth) | meth < 1] <- NA_character_
+  ans
+}
+
+# Solver steps taken since the previous record in simulated output with a
 # solver_nst column; the count restarts at each dose, so a decrease means a 
 # restart and the current count is used
 solver_work <- function(df) {
@@ -432,6 +463,16 @@ print.mrgstiff <- function(x, n = 6, ...) {
 #'   busiest interval, the fraction of records on the stiff method, and the
 #'   compartment most often limiting the step size
 #' - `cmt_rank`: a tibble with each compartment's median rank
+#' - `work_by_regime`: (with solver statistics) a tibble with the solver
+#'   `work` and its share of the total in each `regime`
+#' - `work_by_cmt`: (with solver statistics) a tibble with the share of
+#'   total `work` done in records where the compartment is in the fastest
+#'   process (`fast`) and where it limits the step size (`limiting`)
+#'
+#' The compartment most often limiting the step size (`limiting_cmt` in
+#' `overall`) is weighted by `work`, so intervals where the solver worked
+#' hard count for more than quiet ones. `stability_work` is the share of
+#' work done while the non-stiff method was limited by stability.
 #'
 #' @md
 #' @export
@@ -443,7 +484,7 @@ summary.mrgstiff <- function(object, ...) {
     time_max_index = .data$time[which.max(.data$index)],
     median_index = median(.data$index, na.rm = TRUE),
     max_growth = max(.data$growth, na.rm = TRUE),
-    fast_cmt = most_frequent(.data$fast_cmt)
+    fast_cmt = most_frequent(.data$fast_cmt, d[["work"]])
   )
   if("work" %in% names(d)) {
     overall$total_work <- sum(d$work, na.rm = TRUE)
@@ -453,7 +494,14 @@ summary.mrgstiff <- function(object, ...) {
     overall$frac_stiff <- mean(d$meth == 2)
   }
   if("limiting_cmt" %in% names(d)) {
-    overall$limiting_cmt <- most_frequent(d$limiting_cmt)
+    overall$limiting_cmt <- most_frequent(d$limiting_cmt, d$work)
+  }
+  work <- NULL
+  if("regime" %in% names(d) && any(!is.na(d$regime))) {
+    work <- solver_work_summary(d)
+    overall$stability_work <- sum(0,
+      work$regime$share[work$regime$regime == "stability"]
+    )
   }
 
   cmt_rank <- filter(object$cmt, !is.na(.data$rank))
@@ -465,11 +513,44 @@ summary.mrgstiff <- function(object, ...) {
   )
   cmt_rank <- arrange(cmt_rank, .data$median_rank)
 
-  list(overall = overall, cmt_rank = cmt_rank)
+  ans <- list(overall = overall, cmt_rank = cmt_rank)
+  if(!is.null(work)) ans <- c(ans, work)
+  ans
 }
 
-most_frequent <- function(x) {
-  x <- x[!is.na(x)]
-  if(!length(x)) return(NA_character_)
-  names(which.max(table(x)))
+# Most frequent value of x; with weights, the value with the largest total
+# weight (e.g. solver work, so that a busy interval counts for more than a
+# quiet one)
+most_frequent <- function(x, w = NULL) {
+  if(is.null(w) || all(is.na(w)) || sum(w, na.rm = TRUE) <= 0) {
+    w <- rep(1, length(x))
+  }
+  w[is.na(w)] <- 0
+  keep <- !is.na(x)
+  if(!any(keep)) return(NA_character_)
+  tot <- tapply(w[keep], x[keep], sum)
+  names(tot)[which.max(tot)]
+}
+
+# Where the solver work went: by regime, and by compartment (the fastest
+# process and the step size limiter), as shares of the total work
+solver_work_summary <- function(d) {
+  d <- d[!is.na(d$work) & d$work > 0, , drop = FALSE]
+  total <- sum(d$work)
+  by_regime <- tapply(d$work, d$regime, sum)
+  regime <- tibble(
+    regime = names(by_regime),
+    work = as.numeric(by_regime),
+    share = as.numeric(by_regime) / total
+  )
+  regime <- regime[order(-regime$work), ]
+  cmts <- union(d$fast_cmt, d$limiting_cmt)
+  cmts <- cmts[!is.na(cmts)]
+  by_cmt <- tibble(
+    cmt = cmts,
+    fast = vapply(cmts, function(x) sum(d$work[d$fast_cmt %in% x]), 1) / total,
+    limiting = vapply(cmts, function(x) sum(d$work[d$limiting_cmt %in% x]), 1) / total
+  )
+  by_cmt <- by_cmt[order(-by_cmt$fast, -by_cmt$limiting), ]
+  list(work_by_regime = regime, work_by_cmt = by_cmt)
 }

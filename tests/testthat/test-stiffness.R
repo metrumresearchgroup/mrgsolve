@@ -58,6 +58,7 @@ capture solver_nst = s.nst;
 capture solver_meth = s.meth;
 capture solver_lambda = s.lambda_est;
 capture solver_lim = s.limiting_cmt;
+capture solver_hlambda = s.hlambda;
 '
 
 code_defect <- '
@@ -187,6 +188,28 @@ test_that("solver statistics captured by the model are added", {
   expect_equal(nrow(sm), 1)
   expect_true(all(c("total_work", "frac_stiff", "limiting_cmt") %in% names(sm)))
   expect_equal(sm$fast_cmt, "TARGET")
+  expect_true(all(after$regime == "bdf"))
+  sm <- summary(st)
+  expect_equal(sm$work_by_regime$regime, "bdf")
+  expect_equal(sm$work_by_regime$share, 1)
+  expect_true(all(c("cmt", "fast", "limiting") %in% names(sm$work_by_cmt)))
+  expect_true(all(sm$work_by_cmt$fast <= 1))
+  expect_equal(sm$overall$stability_work, 0)
+})
+
+test_that("regime classification", {
+  expect_equal(
+    mrgsolve:::solver_regime(meth = c(1, 1, 2, 1, 0), hlambda = c(0.01, 0.4, 5, 0.4, 0),
+                  work = c(10, 10, 10, 0, 10)),
+    c("accuracy", "stability", "bdf", NA, NA)
+  )
+})
+
+test_that("most_frequent weights", {
+  expect_equal(mrgsolve:::most_frequent(c("a", "b", "b")), "b")
+  expect_equal(mrgsolve:::most_frequent(c("a", "b", "b"), c(100, 1, 1)), "a")
+  expect_equal(mrgsolve:::most_frequent(c("a", "b"), c(NA, NA)), "a")
+  expect_true(is.na(mrgsolve:::most_frequent(NA_character_)))
 })
 
 test_that("defective Jacobian gives NA participation", {

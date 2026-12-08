@@ -42,85 +42,9 @@ dxdt_GUT = -KA*GUT;
 dxdt_CENT = KA*GUT - (CL/V)*CENT;
 '
 
-mod_tmdd <- mcode("advice-tmdd", code_tmdd)
 mod_tmdds <- mcode("advice-tmdd", code_tmdd, solver = TRUE)
 mod_pk <- mcode("advice-pk", code_pk, solver = TRUE)
 dosing <- ev(amt = 100, ii = 24, addl = 6)
-
-topics <- function(x, level = NULL) {
-  if(!is.null(level)) x <- x[x$level == level, ]
-  x$topic
-}
-
-test_that("result structure", {
-  res <- solver_advice(stiffness(mod_tmdds, events = dosing, end = 168))
-  expect_is(res, "mrgsolveradvice")
-  expect_equal(names(res), "findings")
-  adv <- res$findings
-  expect_is(adv, "tbl_df")
-  expect_identical(as.data.frame(res), as.data.frame(adv))
-  expect_false(inherits(as.data.frame(res), "tbl_df"))
-  expect_equal(names(adv), c("level", "topic", "finding", "suggestion"))
-  expect_true(all(adv$level %in% c("warning", "note", "info")))
-  # sorted by level
-  lev <- match(adv$level, c("warning", "note", "info"))
-  expect_false(is.unsorted(lev))
-  expect_output(print(res), "Solver advice")
-  expect_error(solver_advice(data.frame()), "result of stiffness")
-})
-
-test_that("stiffness and missing solver statistics are reported", {
-  adv <- solver_advice(stiffness(mod_tmdd, events = dosing, end = 168))$findings
-  expect_true(all(c("stiffness", "solver") %in% topics(adv, "info")))
-  expect_match(adv$finding[adv$topic == "stiffness"], "is stiff")
-  expect_false(any(c("maxsteps", "limiting") %in% adv$topic))
-  adv <- solver_advice(stiffness(mod_pk, events = ev(amt = 100), end = 24))$findings
-  expect_match(adv$finding[adv$topic == "stiffness"], "not stiff")
-  expect_false("solver" %in% adv$topic)
-})
-
-test_that("maxsteps margin", {
-  st <- stiffness(mod_tmdds, events = dosing, end = 168)
-  expect_false("maxsteps" %in% solver_advice(st)$findings$topic)
-  st <- stiffness(update(mod_tmdds, maxsteps = 250), events = dosing, end = 168)
-  adv <- solver_advice(st)$findings
-  expect_true("maxsteps" %in% topics(adv, "warning"))
-  expect_match(adv$finding[adv$topic == "maxsteps"], "maxsteps of 1000 or more")
-  expect_match(adv$suggestion[adv$topic == "maxsteps"], "update\\(\\) to increase maxsteps")
-  # the limiting compartment becomes a note when work is flagged
-  expect_true("limiting" %in% topics(adv, "note"))
-  st <- stiffness(update(mod_tmdds, maxsteps = 1000), events = dosing, end = 168)
-  expect_true("maxsteps" %in% topics(solver_advice(st)$findings, "note"))
-})
-
-test_that("compartments where atol dominates", {
-  st <- stiffness(mod_pk, events = ev(amt = 100), end = 24)
-  expect_false("atol" %in% solver_advice(st)$findings$topic)
-  st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
-  adv <- solver_advice(st)$findings
-  at <- adv[adv$topic == "atol", ]
-  expect_equal(nrow(at), 2)
-  expect_match(at$finding[1], "^GUT")
-  expect_match(at$finding[2], "^CENT")
-  expect_match(at$finding[2], "an atol around 6e-10")
-  expect_match(at$suggestion[2], "custom_atol\\(\\)")
-  # no advice to loosen a tolerance it says to tighten
-  lim <- adv[adv$topic == "limiting", ]
-  expect_match(lim$suggestion, "See the atol finding for CENT")
-  # custom tolerances are used
-  tight <- custom_tol(mod_pk, .atol = list(GUT = 1e-14, CENT = 1e-14))
-  st <- stiffness(tight, events = ev(amt = 1e-6), end = 24)
-  expect_false("atol" %in% solver_advice(st)$findings$topic)
-})
-
-test_that("growing processes are a warning", {
-  mod <- mcode("advice-grow", "$PARAM K = 0.1\n$CMT A\n$ODE dxdt_A = K*A;",
-               solver = TRUE)
-  adv <- solver_advice(stiffness(mod, events = ev(amt = 1), end = 10))$findings
-  expect_true("growth" %in% topics(adv, "warning"))
-  # single compartment: no limiting finding
-  expect_false("limiting" %in% adv$topic)
-})
 
 # tolerance findings for one tolerance ("rtol", "atol", or "rtol and atol")
 tighter <- function(adv, tol) {
@@ -134,7 +58,6 @@ looser <- function(adv, tol) {
 
 test_that("tol_check varies rtol and atol separately", {
   st <- stiffness(mod_tmdds, events = dosing, end = 168)
-  expect_false("tolerance" %in% solver_advice(st)$findings$topic)
   res <- tol_check(st, vary = c("rtol", "atol"))
   expect_is(res, "mrgtolcheck")
   expect_equal(names(res), c("findings", "summary", "outputs"))
@@ -294,14 +217,12 @@ test_that("mult must be positive numbers", {
 })
 
 test_that("suggestions point to functions rather than giving code", {
-  st <- stiffness(update(mod_tmdds, maxsteps = 250), events = dosing, end = 168)
-  adv1 <- solver_advice(st, tol = tol_check(st))
-  st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
-  adv2 <- solver_advice(st, tol = tol_check(st))
-  adv3 <- solver_advice(stiffness(mod_tmdd, events = dosing, end = 168))
-  sug <- c(adv1$findings$suggestion, adv2$findings$suggestion,
-           adv3$findings$suggestion)
+  mod <- update(mod_pk, rtol = 1e-2, atol = 1e-2)
+  st <- stiffness(mod, events = dosing, end = 168)
+  sug <- tol_check(st, vary = c("rtol", "both"))$findings$suggestion
   sug <- sug[!is.na(sug)]
+  expect_true(length(sug) > 0)
+  expect_match(sug, "update\\(\\)|custom_")
   expect_false(any(grepl("<-", sug, fixed = TRUE)))
   expect_false(any(grepl("mod,", sug, fixed = TRUE)))
 })
@@ -314,21 +235,7 @@ test_that("tolerance multipliers have readable labels", {
   )
 })
 
-test_that("tol_check() findings can be added to solver_advice()", {
-  st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
-  tc <- tol_check(st)
-  adv <- solver_advice(st)$findings
-  both <- solver_advice(st, tol = tc)$findings
-  expect_equal(nrow(both), nrow(adv) + nrow(tc$findings))
-  expect_setequal(both$finding, c(adv$finding, tc$findings$finding))
-  lev <- match(both$level, c("warning", "note", "info"))
-  expect_false(is.unsorted(lev))
-  expect_error(solver_advice(st, tol = data.frame()), "result of tol_check")
-  expect_error(solver_advice(st, tol = "yes"), "result of tol_check")
-  # TRUE runs tol_check() with its defaults; FALSE and NULL skip it
-  expect_identical(solver_advice(st, tol = TRUE), solver_advice(st, tol = tc))
-  expect_identical(solver_advice(st, tol = FALSE), solver_advice(st))
-  expect_identical(solver_advice(st, tol = NULL), solver_advice(st))
+test_that("tol_check() needs a stiffness() result or a model", {
   expect_error(tol_check(data.frame()), "result of stiffness\\(\\) or a model")
 })
 

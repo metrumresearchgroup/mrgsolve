@@ -15,31 +15,6 @@
 # You should have received a copy of the GNU General Public License
 # along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
 
-# What to do for each kind of finding, and the mrgsolve functions that do it
-advice_pointers <- c(
-  growth = paste(
-    "Solver settings won't help; check the model equations and parameters.",
-    "ode_jacobian() shows the system at a given time and state."
-  ),
-  maxsteps = paste(
-    "Use update() to increase maxsteps, or add output times (e.g. a smaller",
-    "delta) so each interval between records is shorter."
-  ),
-  atol = paste(
-    "Use custom_atol() to set the absolute tolerance for a single",
-    "compartment."
-  ),
-  limiting = paste(
-    "If accuracy in this compartment isn't important, use custom_atol() to",
-    "loosen its absolute tolerance."
-  ),
-  stiffness = "Check the maxsteps and limiting findings for signs of trouble.",
-  solver = paste(
-    "Build the model with solver = TRUE in mread() or mcode(), then rerun",
-    "stiffness()."
-  )
-)
-
 # Pointer for tolerance findings: which tolerance to change, and the 
 # functions that change it
 tol_pointer <- function(direction = c("tighten", "loosen"), vary) {
@@ -101,263 +76,6 @@ print_findings <- function(f, title) {
   }
 }
 
-#' Suggestions for ODE solver settings
-#'
-#' @description
-#' This function is experimental; it may change or be removed at any time
-#' without notice.
-#'
-#' Looks at the results of [stiffness()] and the solver settings of the
-#' model that was simulated, and reports findings with suggested changes to
-#' solver settings. Nothing is changed in the model; suggestions are
-#' starting points to check, for example by simulating with the suggested
-#' settings and comparing the results.
-#'
-#' @param x result from [stiffness()].
-#' @param tol tolerance findings to add to the report: `TRUE` runs
-#' [tol_check()] on `x` with its default settings (2 more simulations);
-#' `FALSE` (the default) or `NULL` skips them; or pass the result of
-#' [tol_check()] for the same [stiffness()] result, e.g. to use other
-#' settings.
-#'
-#' @return An object of class `mrgsolveradvice`, a list with
-#' - `findings`: a tibble with one row per finding and columns `level`
-#'   (`"warning"`, `"note"`, or `"info"`), `topic`, `finding`, and
-#'   `suggestion` (what to do and which mrgsolve functions do it, or `NA`)
-#'
-#' `as.data.frame()` returns `findings` as a plain data frame.
-#'
-#' @details
-#' Findings, and when they are reported:
-#'
-#' - `growth` (warning): `growth > 0` at some time, i.e. some process is
-#'   growing rather than decaying; this usually points to the model or its
-#'   parameters, not to solver settings.
-#' - `maxsteps` (warning / note): the most solver steps taken between two
-#'   output records (`work`) is at least 50% (warning) or 10% (note) of
-#'   `maxsteps`, which limits the number of steps between records.
-#' - `limiting` (note / info): one compartment limits the solver step size
-#'   in at least half of the records (models with more than one
-#'   compartment). If accuracy in that compartment isn't important (e.g. a
-#'   depot or a cumulative compartment), loosening its `atol` can reduce the
-#'   work. This is a note when the `maxsteps` finding is also reported, and
-#'   information otherwise.
-#' - `atol` (note): a compartment's typical amount (the median of its
-#'   amounts within 1000-fold of its peak) is small enough that its `atol` is
-#'   more than 0.1% of it, so the solver controls only absolute, not
-#'   relative, error in that compartment. The suggested `atol` is 0.1% of the
-#'   typical amount.
-#' - `stiffness` (info): whether the system is stiff (largest `index` above
-#'   1000) and, if so, whether the solver is using its stiff method.
-#' - `solver` (info): solver statistics are not available because the model
-#'   wasn't built with `mread(..., solver = TRUE)`; `maxsteps` and `limiting`
-#'   findings need them.
-#' - `tolerance`: findings from [tol_check()], when `tol` is `TRUE` or a
-#'   [tol_check()] result. These come from simulating with tighter and looser tolerances,
-#'   which is the most direct check of whether the current tolerances are
-#'   adequate, and a way to confirm the other suggestions.
-#'
-#' Tolerances come from the model's `rtol` and `atol`, or the custom
-#' per-compartment values when those are in use (see [custom_tol()]).
-#'
-#' Suggestions don't change the model; they point to the functions that
-#' make the change:
-#'
-#' - [update()]: `maxsteps`, and `rtol` / `atol` for all compartments.
-#' - [custom_atol()] and [custom_rtol()]: tolerances for single
-#'   compartments.
-#' - [mread()] or [mcode()] with `solver = TRUE`: solver statistics.
-#' - [ode_jacobian()]: the system at a given time and state, e.g. to look
-#'   into a growing process.
-#'
-#' @examples
-#' \donttest{
-#' # Two-compartment PK model, built with solver statistics
-#' mod <- modlib("pk2cmt", solver = TRUE)
-#'
-#' dose <- ev(amt = 100, ii = 24, addl = 6)
-#'
-#' st <- stiffness(mod, events = dose, end = 168)
-#'
-#' solver_advice(st)
-#'
-#' # Also check tolerances 10x tighter and 10x looser
-#' solver_advice(st, tol = TRUE)
-#'
-#' # Or run the check with other settings and pass it in
-#' tc <- tol_check(st, mult = c(0.01, 100))
-#'
-#' solver_advice(st, tol = tc)
-#'
-#' # Saturable clearance with a small KM makes the system stiff
-#' st <- stiffness(param(mod, VMAX = 10, KM = 0.01), events = dose, end = 168)
-#'
-#' solver_advice(st)
-#' }
-#'
-#' @seealso [stiffness()], [tol_check()]
-#' @md
-#' @export
-solver_advice <- function(x, tol = FALSE) {
-  if(!inherits(x, "mrgstiff")) {
-    abort("`x` must be the result of stiffness().")
-  }
-  if(isTRUE(tol)) {
-    tol <- tol_check(x)
-  } else if(is.null(tol) || isFALSE(tol)) {
-    tol <- NULL
-  } else if(!inherits(tol, "mrgtolcheck")) {
-    abort("`tol` must be `TRUE`, `FALSE`, or the result of tol_check().")
-  }
-  mod <- x$sim@mod
-  s <- x$system
-  cmt <- Cmt(mod)
-  tols <- solver_tolerances(mod)
-  has_solver <- all(c("meth", "work", "limiting_cmt") %in% names(s))
-
-  ans <- list()
-  add <- function(...) ans[[length(ans) + 1]] <<- advice_row(...)
-  fmt <- advice_fmt
-
-  # Growing processes
-  grow <- s[!is.na(s$growth) & s$growth > 0, , drop = FALSE]
-  if(nrow(grow) > 0) {
-    add(
-      "warning", "growth",
-      paste0(
-        "a process is growing (growth > 0) in ", nrow(grow), " of ", nrow(s),
-        " records, between time ", fmt(min(grow$time)), " and ",
-        fmt(max(grow$time)), "; the largest rate is ", fmt(max(grow$growth)),
-        "."
-      ),
-      advice_pointers[["growth"]]
-    )
-  }
-
-  # Steps between records compared with maxsteps
-  if(has_solver && any(!is.na(s$work))) {
-    i <- which.max(s$work)
-    frac <- s$work[i] / mod@maxsteps
-    if(frac >= 0.1) {
-      new_max <- ceiling(2 * max(mod@maxsteps, s$work[i]) / 1000) * 1000
-      add(
-        if(frac >= 0.5) "warning" else "note", "maxsteps",
-        paste0(
-          "the solver took up to ", s$work[i], " steps between records ",
-          "(at time ", fmt(s$time[i]), "), ", round(100 * frac), "% of ",
-          "maxsteps (", mod@maxsteps, "); a maxsteps of ", new_max, 
-          " or more would leave room."
-        ),
-        advice_pointers[["maxsteps"]]
-      )
-    }
-  }
-
-  # Compartments where atol dominates at typical amounts
-  sim <- as.data.frame(x$sim)
-  atol_flagged <- character(0)
-  for(j in seq_along(cmt)) {
-    if(!cmt[j] %in% names(sim)) next
-    y <- abs(sim[[cmt[j]]])
-    y <- y[is.finite(y) & y > 0]
-    if(length(y) == 0) next
-    # typical amount while the compartment matters: within 1000x of its peak
-    y <- y[y >= max(y) * 1e-3]
-    typical <- stats::median(y)
-    if(tols$atol[j] / typical <= 1e-3) next
-    new_atol <- signif(1e-3 * typical, 1)
-    atol_flagged <- c(atol_flagged, cmt[j])
-    add(
-      "note", "atol",
-      paste0(
-        cmt[j], " has typical amounts around ", fmt(typical), "; its atol (",
-        fmt(tols$atol[j]), ") is ", fmt(100 * tols$atol[j] / typical),
-        "% of that, so only absolute error is controlled; an atol around ",
-        fmt(new_atol), " would control error to about 0.1% of that amount."
-      ),
-      advice_pointers[["atol"]]
-    )
-  }
-
-  # Compartment limiting the step size; worth acting on mainly when the 
-  # solver is working hard
-  work_flagged <- length(ans) > 0 && any(vapply(ans, function(a) {
-    a$topic == "maxsteps"
-  }, TRUE))
-  if(has_solver && length(cmt) > 1) {
-    lim <- s$limiting_cmt[!is.na(s$limiting_cmt) & s$meth > 0]
-    if(length(lim) > 0) {
-      share <- sort(table(lim), decreasing = TRUE)
-      top <- names(share)[1]
-      frac <- share[[1]] / length(lim)
-      if(frac >= 0.5) {
-        finding <- paste0(
-          top, " limits the solver step size in ", round(100 * frac),
-          "% of records."
-        )
-        # Don't suggest loosening a tolerance the atol finding says to tighten
-        if(top %in% atol_flagged) {
-          suggestion <- paste0("See the atol finding for ", top, ".")
-        } else {
-          suggestion <- advice_pointers[["limiting"]]
-        }
-        add(if(work_flagged) "note" else "info", "limiting", finding, suggestion)
-      }
-    }
-  }
-
-  # Overall stiffness
-  max_index <- suppressWarnings(max(s$index, na.rm = TRUE))
-  if(is.finite(max_index)) {
-    if(max_index > 1000) {
-      if(has_solver) {
-        frac_stiff <- mean(s$meth[s$meth > 0] == 2)
-        add(
-          "info", "stiffness",
-          paste0(
-            "the system is stiff (largest index ", fmt(max_index),
-            "); the solver used its stiff method in ", round(100 * frac_stiff),
-            "% of records."
-          ),
-          if(frac_stiff >= 0.5) {
-            NA_character_
-          } else {
-            advice_pointers[["stiffness"]]
-          }
-        )
-      } else {
-        add(
-          "info", "stiffness",
-          paste0(
-            "the system is stiff (largest index ", fmt(max_index),
-            "); the solver switches to its stiff method automatically."
-          )
-        )
-      }
-    } else {
-      add(
-        "info", "stiffness",
-        paste0("the system is not stiff (largest index ", fmt(max_index), ").")
-      )
-    }
-  }
-
-  if(!has_solver) {
-    add(
-      "info", "solver",
-      "solver statistics are not available, so solver work and step size limits weren't checked.",
-      advice_pointers[["solver"]]
-    )
-  }
-
-  # Tolerance findings from tol_check()
-  if(!is.null(tol)) {
-    ans <- c(ans, split(tol$findings, seq_len(nrow(tol$findings))))
-  }
-
-  structure(list(findings = bind_findings(ans)), class = "mrgsolveradvice")
-}
-
 #' Check ODE solver tolerances by simulating with alternatives
 #'
 #' @description
@@ -391,9 +109,7 @@ solver_advice <- function(x, tol = FALSE) {
 #' - `findings`: a tibble with one row per alternate run and columns
 #'   `level` (`"warning"`, `"note"`, or `"info"`), `topic` (`"tolerance"`),
 #'   `finding`, and `suggestion` (what to do and which mrgsolve functions do
-#'   it, or `NA`); pass the whole result to [solver_advice()] as `tol` to
-#'   include these with the other findings (or use
-#'   `solver_advice(x, tol = TRUE)` for the default settings)
+#'   it, or `NA`)
 #' - `summary`: a tibble with one row per run, ordered by `mult`,
 #'   including the model's own tolerances (`vary` `"none"`, `mult` 1, `tolerance` `"current"`): which
 #'   tolerance was changed (`vary`), the multiplier (`mult`) and a readable
@@ -453,14 +169,11 @@ solver_advice <- function(x, tol = FALSE) {
 #'
 #' tc$summary
 #'
-#' # Include the tolerance findings with the other advice
-#' solver_advice(st, tol = tc)
-#'
 #' # Or start from the model, without assessing stiffness
 #' tol_check(mod, events = ev(amt = 100, ii = 24, addl = 6), end = 168)
 #' }
 #'
-#' @seealso [solver_advice()], [stiffness()]
+#' @seealso [stiffness()]
 #' @md
 #' @export
 tol_check <- function(x, ...) UseMethod("tol_check")
@@ -546,7 +259,10 @@ tol_findings <- function(checked) {
       add(
         if(r$mult < 1) "warning" else "info", "tolerance",
         paste0("simulating with ", what, " failed: ", r$error),
-        advice_pointers[["maxsteps"]]
+        paste(
+          "Use update() to increase maxsteps, or add output times (e.g. a",
+          "smaller delta) so each interval between records is shorter."
+        )
       )
       next
     }
@@ -693,17 +409,4 @@ tol_compare <- function(x, mult, vary) {
   table <- do.call(rbind, tabs)
   if(!is.null(table)) rownames(table) <- NULL
   list(runs = runs, table = table)
-}
-
-#' @export
-print.mrgsolveradvice <- function(x, ...) {
-  print_findings(x$findings, "Solver advice")
-  invisible(x)
-}
-
-#' @method as.data.frame mrgsolveradvice
-#' @export
-as.data.frame.mrgsolveradvice <- function(x, row.names = NULL, optional = FALSE,
-                                          ...) {
-  as.data.frame(x$findings)
 }

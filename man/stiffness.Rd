@@ -39,7 +39,7 @@ An object of class \code{mrgstiff}, a list with
 \item \code{eigen}: a tibble with one row per eigenvalue per assessed record
 \item \code{sim}: the simulated output (\code{mrgsims} object), without random effects
 \item \code{horizon}: the horizon used for \code{index}
-\item \code{args}: the arguments used to simulate (used by \code{\link[=solver_advice]{solver_advice()}})
+\item \code{args}: the arguments used to simulate (used by \code{\link[=tol_check]{tol_check()}})
 }
 }
 \description{
@@ -115,6 +115,14 @@ every dose)
 step, i.e. the one limiting the step size
 \item \code{h}: the last step size
 \item \code{tsw}: time of the last switch between methods
+\item \code{regime}: what limited the step size over the interval (needs \code{nst},
+\code{meth}, and \code{hlambda}): \code{"bdf"} when the stiff method was in use;
+\code{"stability"} when the non-stiff method was working near its stability
+limit (\code{hlambda} at least 0.2), so a fast process rather than the
+tolerances set the step size; \code{"accuracy"} otherwise, so looser
+tolerances would take larger steps. This is a rule of thumb. When most
+work is \code{"stability"}, tolerances won't help much and \code{fast_cmt} shows
+where to look in the model.
 }
 
 The captures are named \code{solver_nst}, \code{solver_nje}, \code{solver_meth},

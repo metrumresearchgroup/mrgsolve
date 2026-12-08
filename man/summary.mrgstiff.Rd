@@ -21,7 +21,17 @@ statistics were captured, also total solver \code{work}, the time of the
 busiest interval, the fraction of records on the stiff method, and the
 compartment most often limiting the step size
 \item \code{cmt_rank}: a tibble with each compartment's median rank
+\item \code{work_by_regime}: (with solver statistics) a tibble with the solver
+\code{work} and its share of the total in each \code{regime}
+\item \code{work_by_cmt}: (with solver statistics) a tibble with the share of
+total \code{work} done in records where the compartment is in the fastest
+process (\code{fast}) and where it limits the step size (\code{limiting})
 }
+
+The compartment most often limiting the step size (\code{limiting_cmt} in
+\code{overall}) is weighted by \code{work}, so intervals where the solver worked
+hard count for more than quiet ones. \code{stability_work} is the share of
+work done while the non-stiff method was limited by stability.
 }
 \description{
 This function is experimental; it may change or be removed at any time
