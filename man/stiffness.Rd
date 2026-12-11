@@ -10,7 +10,8 @@ stiffness(
   ...,
   horizon = NULL,
   zero_tol = 1e-08,
-  pert = 1e-08
+  pert = 1e-08,
+  jacobian = FALSE
 )
 }
 \arguments{
@@ -29,18 +30,21 @@ the last output time.}
 \item{zero_tol}{eigenvalues with absolute real part at or below this
 value are ignored when finding \code{lambda_min}.}
 
-\item{pert}{perturbation factor passed to \code{\link[=ode_jacobian]{ode_jacobian()}}.}
+\item{pert}{perturbation factor for the finite-difference Jacobian: compartment \code{j}
+is perturbed by \code{pert * max(abs(y[j]), atol[j] / rtol[j])}, where \code{atol}
+and \code{rtol} are the model's ODE solver tolerances (per compartment when
+custom tolerances are set); \code{atol[j] / rtol[j]} is kept between \code{1e-6} and
+\code{1}.}
+
+\item{jacobian}{if \code{TRUE}, add the Jacobian matrix at each record to
+the result as the list-column \code{jacobian}; the default is \code{FALSE}.}
 }
 \value{
-An object of class \code{mrgstiff}, a list with
-\itemize{
-\item \code{system}: a tibble with one row per assessed record (see Details)
-\item \code{cmt}: a tibble with one row per compartment per assessed record
-\item \code{eigen}: a tibble with one row per eigenvalue per assessed record
-\item \code{sim}: the simulated output (\code{mrgsims} object), without random effects
-\item \code{horizon}: the horizon used for \code{index}
-\item \code{args}: the arguments used to simulate (used by \code{\link[=tol_check]{tol_check()}})
-}
+A tibble of class \code{mrgstiff} with one row per assessed record
+(see Details). The list-column \code{eigen} holds the eigenvalues at each
+record. The simulated output (\code{mrgsims} object, without random effects)
+and the horizon used for \code{index} are kept as the attributes \code{sim} and
+\code{horizon}.
 }
 \description{
 This function, its output, and solver statistics (\code{mread(..., solver = TRUE)} and \code{self.solver()}) are experimental;
@@ -56,34 +60,28 @@ which compartments are responsible, not as a rigorous analysis.
 \details{
 Rates are eigenvalues of the Jacobian, in units of 1/time.
 
-Columns in \code{system}:
+Columns in the result:
 \itemize{
 \item \code{lambda_max}: the fastest decay rate, \code{max(abs(Re(lambda)))}
 \item \code{lambda_min}: the slowest non-zero decay rate
 \item \code{ratio}: \code{lambda_max / lambda_min}
 \item \code{index}: \code{lambda_max * horizon}; roughly how many of the fastest time
 constants fit in the horizon; values above 1000 are taken to indicate a
-stiff system (this is the rule used in the statement made by \code{print()}
-and \code{\link[=summary.mrgstiff]{summary.mrgstiff()}})
+stiff system (this is the rule used in the statement made by \code{print()})
 \item \code{growth}: \code{max(Re(lambda))}; a positive value means some process is
 growing rather than decaying
 \item \code{osc}: largest imaginary part; non-zero means oscillating processes
 \item \code{fast_cmt}, \code{fast_p}: the compartment most involved in the fastest
 process, and its share of that process (0 to 1)
+\item \code{jacobian}: (when \code{jacobian = TRUE}) a list-column with the Jacobian
+matrix at the record,
+\code{J[i,j] = d(dxdt_i)/d(y_j)}, estimated by forward differences (see
+\code{pert}); rows and columns are named by compartment
+\item \code{eigen}: a list-column with one tibble per record, one row per
+eigenvalue, ordered fastest to slowest (see below)
 }
 
-Columns in \code{cmt}:
-\itemize{
-\item \code{self_rate}: \code{-J[k,k]}; how fast the compartment turns over if all
-other compartments are held fixed
-\item \code{dom_rate}: the rate of the process the compartment is most involved
-in; this accounts for coupling between compartments
-\item \code{dom_p}: the compartment's share of that process
-\item \code{fast_p}: the compartment's share of the fastest process
-\item \code{rank}: 1 for the fastest compartment (by \code{dom_rate}) at that time
-}
-
-Columns in \code{eigen}:
+Columns in each \code{eigen} tibble:
 \itemize{
 \item \code{mode}: 1 for the fastest process (largest \code{abs(re)}) at that time,
 then slower ones; modes are ordered at each time separately, so the
@@ -95,7 +93,7 @@ processes appear as a pair with \code{im} of opposite sign
 of that process
 }
 
-Participation values (\code{fast_cmt}, \code{fast_p}, \code{dom_rate}, \code{dom_p}, and
+Participation values (\code{fast_cmt}, \code{fast_p}, and
 \code{cmt} and \code{p} in \code{eigen}) are
 \code{NA} when the eigenvectors can't be separated (for example, when two
 processes have exactly the same rate).
@@ -103,7 +101,7 @@ processes have exactly the same rate).
 \strong{Solver statistics}. To see what the ODE solver is doing, build the
 model with \code{mread(..., solver = TRUE)} (or \code{mcode()}). This adds code
 to \verb{$TABLE} that
-captures solver statistics, and \code{stiffness()} adds them to \code{system}:
+captures solver statistics, and \code{stiffness()} adds them to the result:
 \itemize{
 \item \code{nst}: solver steps since the last restart (the solver restarts at
 every dose)
@@ -116,14 +114,6 @@ every dose)
 step, i.e. the one limiting the step size
 \item \code{h}: the last step size
 \item \code{tsw}: time of the last switch between methods
-\item \code{regime}: what limited the step size over the interval (needs \code{nst},
-\code{meth}, and \code{hlambda}): \code{"bdf"} when the stiff method was in use;
-\code{"stability"} when the non-stiff method was working near its stability
-limit (\code{hlambda} at least 0.2), so a fast process rather than the
-tolerances set the step size; \code{"accuracy"} otherwise, so looser
-tolerances would take larger steps. This is a rule of thumb. When most
-work is \code{"stability"}, tolerances won't help much and \code{fast_cmt} shows
-where to look in the model.
 }
 
 The captures are named \code{solver_nst}, \code{solver_nje}, \code{solver_meth},
@@ -159,13 +149,6 @@ st <- stiffness(mod, events = ev(amt = 100), end = 24)
 
 st
 
-summary(st)
+st$eigen[[1]]
 
-head(st$cmt)
-
-head(st$eigen)
-
-}
-\seealso{
-\code{\link[=ode_jacobian]{ode_jacobian()}}
 }

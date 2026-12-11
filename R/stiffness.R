@@ -77,7 +77,7 @@ add_solverstats <- function(spec, solver = FALSE) {
   spec
 }
 
-# Simulation used by stiffness(), tol_check(), and ode_jacobian(): a single
+# Simulation used by stiffness() and tol_check(): a single
 # individual dosed with `events`, without random effects, with every
 # compartment and capture in the output and unrounded states; simulation
 # settings (end, delta, add, ...) come from the model; `caller` names the
@@ -134,44 +134,44 @@ stiffness_sim <- function(x, events, caller) {
 #' the last output time.
 #' @param zero_tol eigenvalues with absolute real part at or below this
 #' value are ignored when finding `lambda_min`.
-#' @param pert perturbation factor passed to [ode_jacobian()].
+#' @param pert perturbation factor for the finite-difference Jacobian: compartment `j`
+#' is perturbed by `pert * max(abs(y[j]), atol[j] / rtol[j])`, where `atol`
+#' and `rtol` are the model's ODE solver tolerances (per compartment when
+#' custom tolerances are set); `atol[j] / rtol[j]` is kept between `1e-6` and
+#' `1`.
+#' @param jacobian if `TRUE`, add the Jacobian matrix at each record to
+#' the result as the list-column `jacobian`; the default is `FALSE`.
 #'
-#' @return An object of class `mrgstiff`, a list with
-#' - `system`: a tibble with one row per assessed record (see Details)
-#' - `cmt`: a tibble with one row per compartment per assessed record
-#' - `eigen`: a tibble with one row per eigenvalue per assessed record
-#' - `sim`: the simulated output (`mrgsims` object), without random effects
-#' - `horizon`: the horizon used for `index`
-#' - `args`: the arguments used to simulate (used by [tol_check()])
+#' @return A tibble of class `mrgstiff` with one row per assessed record
+#' (see Details). The list-column `eigen` holds the eigenvalues at each
+#' record. The simulated output (`mrgsims` object, without random effects)
+#' and the horizon used for `index` are kept as the attributes `sim` and
+#' `horizon`.
 #'
 #' @details
 #'
 #' Rates are eigenvalues of the Jacobian, in units of 1/time.
 #'
-#' Columns in `system`:
+#' Columns in the result:
 #' - `lambda_max`: the fastest decay rate, `max(abs(Re(lambda)))`
 #' - `lambda_min`: the slowest non-zero decay rate
 #' - `ratio`: `lambda_max / lambda_min`
 #' - `index`: `lambda_max * horizon`; roughly how many of the fastest time
 #'   constants fit in the horizon; values above 1000 are taken to indicate a
-#'   stiff system (this is the rule used in the statement made by `print()`
-#'   and [summary.mrgstiff()])
+#'   stiff system (this is the rule used in the statement made by `print()`)
 #' - `growth`: `max(Re(lambda))`; a positive value means some process is
 #'   growing rather than decaying
 #' - `osc`: largest imaginary part; non-zero means oscillating processes
 #' - `fast_cmt`, `fast_p`: the compartment most involved in the fastest
 #'   process, and its share of that process (0 to 1)
+#' - `jacobian`: (when `jacobian = TRUE`) a list-column with the Jacobian
+#'   matrix at the record,
+#'   `J[i,j] = d(dxdt_i)/d(y_j)`, estimated by forward differences (see
+#'   `pert`); rows and columns are named by compartment
+#' - `eigen`: a list-column with one tibble per record, one row per
+#'   eigenvalue, ordered fastest to slowest (see below)
 #'
-#' Columns in `cmt`:
-#' - `self_rate`: `-J[k,k]`; how fast the compartment turns over if all
-#'   other compartments are held fixed
-#' - `dom_rate`: the rate of the process the compartment is most involved
-#'   in; this accounts for coupling between compartments
-#' - `dom_p`: the compartment's share of that process
-#' - `fast_p`: the compartment's share of the fastest process
-#' - `rank`: 1 for the fastest compartment (by `dom_rate`) at that time
-#'
-#' Columns in `eigen`:
+#' Columns in each `eigen` tibble:
 #' - `mode`: 1 for the fastest process (largest `abs(re)`) at that time,
 #'   then slower ones; modes are ordered at each time separately, so the
 #'   same `mode` number can refer to different processes at different times
@@ -181,7 +181,7 @@ stiffness_sim <- function(x, events, caller) {
 #' - `cmt`, `p`: the compartment most involved in the process, and its share
 #'   of that process
 #'
-#' Participation values (`fast_cmt`, `fast_p`, `dom_rate`, `dom_p`, and
+#' Participation values (`fast_cmt`, `fast_p`, and
 #' `cmt` and `p` in `eigen`) are
 #' `NA` when the eigenvectors can't be separated (for example, when two
 #' processes have exactly the same rate).
@@ -189,7 +189,7 @@ stiffness_sim <- function(x, events, caller) {
 #' **Solver statistics**. To see what the ODE solver is doing, build the 
 #' model with `mread(..., solver = TRUE)` (or `mcode()`). This adds code
 #' to `$TABLE` that 
-#' captures solver statistics, and `stiffness()` adds them to `system`:
+#' captures solver statistics, and `stiffness()` adds them to the result:
 #' 
 #' - `nst`: solver steps since the last restart (the solver restarts at 
 #'   every dose)
@@ -202,14 +202,6 @@ stiffness_sim <- function(x, events, caller) {
 #'   step, i.e. the one limiting the step size
 #' - `h`: the last step size
 #' - `tsw`: time of the last switch between methods
-#' - `regime`: what limited the step size over the interval (needs `nst`,
-#'   `meth`, and `hlambda`): `"bdf"` when the stiff method was in use;
-#'   `"stability"` when the non-stiff method was working near its stability
-#'   limit (`hlambda` at least 0.2), so a fast process rather than the
-#'   tolerances set the step size; `"accuracy"` otherwise, so looser
-#'   tolerances would take larger steps. This is a rule of thumb. When most
-#'   work is `"stability"`, tolerances won't help much and `fast_cmt` shows
-#'   where to look in the model.
 #'
 #' The captures are named `solver_nst`, `solver_nje`, `solver_meth`, 
 #' `solver_lambda`, `solver_hlambda`, `solver_lim`, `solver_h`, and 
@@ -245,23 +237,17 @@ stiffness_sim <- function(x, events, caller) {
 #'
 #' st
 #'
-#' summary(st)
+#' st$eigen[[1]]
 #'
-#' head(st$cmt)
-#'
-#' head(st$eigen)
-#'
-#' @seealso [ode_jacobian()]
 #' @md
 #' @export
 stiffness <- function(x, events = NULL, ..., horizon = NULL,
-                      zero_tol = 1e-8, pert = 1e-8) {
+                      zero_tol = 1e-8, pert = 1e-8, jacobian = FALSE) {
 
   if(!is.mrgmod(x)) mod_first()
   x <- update(x, ...)
   setup <- stiffness_sim(x, events, "stiffness()")
   sim <- setup$sim
-  args <- setup$args
   cmt <- Cmt(x)
 
   df <- as.data.frame(sim)
@@ -301,6 +287,17 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   y <- as.matrix(rows[, cmt, drop = FALSE])
   storage.mode(y) <- "double"
 
+  # Smallest scale for each compartment's finite-difference step: atol /
+  # rtol, using the same tolerances as the ODE solver (custom vectors when
+  # itol > 1). Kept at or above 1e-6 so the step doesn't fall below what
+  # double precision can resolve against rates of order 1, and at or below
+  # 1 (the value with default tolerances) so that tightening rtol or
+  # loosening atol never makes the step larger.
+  tol <- solver_tolerances(x)
+  jac_floor <- tol$atol / tol$rtol
+  jac_floor[!(is.finite(jac_floor) & jac_floor > 0)] <- 1
+  jac_floor <- pmin(pmax(jac_floor, 1e-6), 1)
+
   # Returns a list of three numeric matrices with named columns (system,
   # cmt, eigen); compartments are 1-based indices into `cmt` and `row` is
   # a 1-based index into `rows`. Each is turned into a tibble below.
@@ -311,8 +308,9 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
     as.double(rows$time),
     y,
     as.double(pert),
-    jacobian_floor(sim@mod),
+    unname(jac_floor),
     as.double(zero_tol),
+    isTRUE(jacobian),
     PACKAGE = "mrgsolve"
   )
 
@@ -351,35 +349,20 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
     lim <- system[["limiting_cmt"]]
     system[["limiting_cmt"]] <- ifelse(lim >= 1, cmt[pmax(lim, 1)], NA_character_)
   }
-  if(all(c("meth", "hlambda", "work") %in% names(system))) {
-    system[["regime"]] <- solver_regime(
-      system[["meth"]], system[["hlambda"]], system[["work"]]
-    )
+
+  # Jacobian at each assessed record (rows and columns are compartments)
+  if(isTRUE(jacobian)) {
+    system[["jacobian"]] <- lapply(res$jacobian, function(j) {
+      dimnames(j) <- list(cmt, cmt)
+      j
+    })
   }
 
-  # Compartment summary: one row per compartment per assessed record (`row`
-  # maps back to `rows`); each compartment's own turnover rate (diagonal of
-  # the Jacobian), the process it participates in most, its share of the
-  # fastest process, and its rank by speed within the record
-  m <- res$cmt
-  r <- m[, "row"]
-  cmt_df <- tibble(
-    time = rows$time[r],
-    cmt = cmt[m[, "cmt"]],
-    self_rate = m[, "self_rate"],
-    dom_rate = m[, "dom_rate"],
-    dom_p = m[, "dom_p"],
-    fast_p = m[, "fast_p"],
-    rank = as.integer(m[, "rank"])
-  )
-
-  # Eigenvalues: one row per eigenvalue (mode) per assessed record, ordered
-  # fastest to slowest within each record (`mode` 1 is the fastest); real
-  # and imaginary parts plus the compartment most involved in that mode
+  # Eigenvalues: one tibble per assessed record with one row per eigenvalue
+  # (mode), ordered fastest to slowest (`mode` 1 is the fastest); real and
+  # imaginary parts plus the compartment most involved in that mode
   e <- res$eigen
-  r <- e[, "row"]
   eigen_df <- tibble(
-    time = rows$time[r],
     mode = as.integer(e[, "mode"]),
     re = e[, "re"],
     im = e[, "im"],
@@ -387,13 +370,17 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
     cmt = cmt[e[, "cmt"]],
     p = e[, "p"]
   )
+  row <- factor(e[, "row"], levels = seq_len(nrow(rows)))
+  system[["eigen"]] <- unname(split(eigen_df, row))
+
+  # Keep the jacobian column last
+  if(isTRUE(jacobian)) system <- system[, c(setdiff(names(system), "jacobian"), "jacobian")]
 
   structure(
-    list(
-      system = system, cmt = cmt_df, eigen = eigen_df, sim = sim, 
-      horizon = horizon, args = args
-    ),
-    class = "mrgstiff"
+    system, 
+    sim = sim, 
+    horizon = horizon, 
+    class = c("mrgstiff", class(system))
   )
 }
 
@@ -408,24 +395,6 @@ stiff_statement <- function(index) {
   paste0("Largest index: ", fmt, " (", if(index > stiff_index) "stiff" else "not stiff", ")")
 }
 
-# Step size times the solver's eigenvalue estimate above which the
-# non-stiff method is judged to be limited by stability rather than accuracy;
-# a rule of thumb (the Adams stability region is small, so h * lambda
-# hovers around 0.3 when it is the limit)
-stability_hlambda <- 0.2
-
-# What limits the step size over the interval ending at each record:
-# "bdf" when the stiff method was in use, "stability" when the non-stiff
-# method is working near its stability limit, "accuracy" otherwise; NA
-# without work to classify
-solver_regime <- function(meth, hlambda, work) {
-  ans <- rep("accuracy", length(meth))
-  ans[!is.na(hlambda) & hlambda >= stability_hlambda] <- "stability"
-  ans[!is.na(meth) & meth == 2] <- "bdf"
-  ans[is.na(work) | work <= 0 | is.na(meth) | meth < 1] <- NA_character_
-  ans
-}
-
 # Solver steps taken since the previous record in simulated output with a
 # solver_nst column; the count restarts at each dose, so a decrease means a 
 # restart and the current count is used
@@ -437,134 +406,24 @@ solver_work <- function(df) {
   work
 }
 
-#' @method as.data.frame mrgstiff
-#' @export
-as.data.frame.mrgstiff <- function(x, row.names = NULL, optional = FALSE, ...) {
-  as.data.frame(x$system)
-}
-
 #' @export
 print.mrgstiff <- function(x, n = 6, ...) {
-  cat("Model stiffness; horizon:", x$horizon, "\n")
-  cat("Records assessed:", nrow(x$system), "\n")
-  cat(stiff_statement(x$system$index), "\n\n")
-  print(head(x$system, n), ...)
-  cat("\nAlso: x$cmt (by compartment), x$eigen (eigenvalues)\n")
+  cat("Model stiffness; horizon:", attr(x, "horizon"), "\n")
+  cat("Records assessed:", nrow(x), "\n")
+  cat(stiff_statement(x$index), "\n\n")
+  print(as_tibble(head(x, n)), ...)
   invisible(x)
 }
 
-#' Summarize a stiffness assessment
-#'
-#' @description
-#' This function is experimental; it may change or be removed at any time
-#' without notice.
-#'
-#' @param object result from [stiffness()].
-#' @param ... not used.
-#'
-#' @return A list with
-#' - `statement`: the largest `index` and whether the system is stiff
-#'   (`index` above 1000)
-#' - `overall`: a one-row tibble with the largest stiffness `index` and
-#'   when it occurs, whether the system is `stiff`, the median `index`, the largest `growth`, and the
-#'   compartment most often involved in the fastest process; when solver
-#'   statistics were captured, also total solver `work`, the time of the
-#'   busiest interval, the fraction of records on the stiff method, and the
-#'   compartment most often limiting the step size
-#' - `cmt_rank`: a tibble with each compartment's median rank
-#' - `work_by_regime`: (with solver statistics) a tibble with the solver
-#'   `work` and its share of the total in each `regime`
-#' - `work_by_cmt`: (with solver statistics) a tibble with the share of
-#'   total `work` done in records where the compartment is in the fastest
-#'   process (`fast`) and where it limits the step size (`limiting`)
-#'
-#' The compartment most often limiting the step size (`limiting_cmt` in
-#' `overall`) is weighted by `work`, so intervals where the solver worked
-#' hard count for more than quiet ones. `stability_work` is the share of
-#' work done while the non-stiff method was limited by stability.
-#'
-#' @md
-#' @export
-summary.mrgstiff <- function(object, ...) {
-  d <- object$system
-  overall <- summarise(
-    d,
-    max_index = max(.data$index, na.rm = TRUE),
-    time_max_index = .data$time[which.max(.data$index)],
-    median_index = median(.data$index, na.rm = TRUE),
-    max_growth = max(.data$growth, na.rm = TRUE),
-    fast_cmt = most_frequent(.data$fast_cmt, d[["work"]])
-  )
-  overall$stiff <- overall$max_index > stiff_index
-  if("work" %in% names(d)) {
-    overall$total_work <- sum(d$work, na.rm = TRUE)
-    overall$time_max_work <- d$time[which.max(d$work)]
+# atol and rtol for each compartment as used by the ODE solver: the custom 
+# vectors when itol > 1, otherwise the scalar values
+solver_tolerances <- function(x) {
+  n <- neq(x)
+  atol <- rep(x@atol, n)
+  rtol <- rep(x@rtol, n)
+  if(x@itol > 1 && length(x@vec_atol) == n && length(x@vec_rtol) == n) {
+    atol <- x@vec_atol
+    rtol <- x@vec_rtol
   }
-  if("meth" %in% names(d)) {
-    overall$frac_stiff <- mean(d$meth == 2)
-  }
-  if("limiting_cmt" %in% names(d)) {
-    overall$limiting_cmt <- most_frequent(d$limiting_cmt, d$work)
-  }
-  work <- NULL
-  if("regime" %in% names(d) && any(!is.na(d$regime))) {
-    work <- solver_work_summary(d)
-    overall$stability_work <- sum(0,
-      work$regime$share[work$regime$regime == "stability"]
-    )
-  }
-
-  cmt_rank <- filter(object$cmt, !is.na(.data$rank))
-  cmt_rank <- group_by(cmt_rank, cmt = .data$cmt)
-  cmt_rank <- summarise(
-    cmt_rank,
-    median_rank = median(as.double(.data$rank)),
-    .groups = "drop"
-  )
-  cmt_rank <- arrange(cmt_rank, .data$median_rank)
-
-  ans <- list(
-    statement = stiff_statement(d$index), 
-    overall = overall, 
-    cmt_rank = cmt_rank
-  )
-  if(!is.null(work)) ans <- c(ans, work)
-  ans
-}
-
-# Most frequent value of x; with weights, the value with the largest total
-# weight (e.g. solver work, so that a busy interval counts for more than a
-# quiet one)
-most_frequent <- function(x, w = NULL) {
-  if(is.null(w) || all(is.na(w)) || sum(w, na.rm = TRUE) <= 0) {
-    w <- rep(1, length(x))
-  }
-  w[is.na(w)] <- 0
-  keep <- !is.na(x)
-  if(!any(keep)) return(NA_character_)
-  tot <- tapply(w[keep], x[keep], sum)
-  names(tot)[which.max(tot)]
-}
-
-# Where the solver work went: by regime, and by compartment (the fastest
-# process and the step size limiter), as shares of the total work
-solver_work_summary <- function(d) {
-  d <- d[!is.na(d$work) & d$work > 0, , drop = FALSE]
-  total <- sum(d$work)
-  by_regime <- tapply(d$work, d$regime, sum)
-  regime <- tibble(
-    regime = names(by_regime),
-    work = as.numeric(by_regime),
-    share = as.numeric(by_regime) / total
-  )
-  regime <- regime[order(-regime$work), ]
-  cmts <- union(d$fast_cmt, d$limiting_cmt)
-  cmts <- cmts[!is.na(cmts)]
-  by_cmt <- tibble(
-    cmt = cmts,
-    fast     = vapply(cmts, \(x) sum(d$work[d$fast_cmt %in% x]), 1) / total,
-    limiting = vapply(cmts, \(x) sum(d$work[d$limiting_cmt %in% x]), 1) / total
-  )
-  by_cmt <- by_cmt[order(-by_cmt$fast, -by_cmt$limiting), ]
-  list(work_by_regime = regime, work_by_cmt = by_cmt)
+  list(atol = unname(as.double(atol)), rtol = unname(as.double(rtol)))
 }

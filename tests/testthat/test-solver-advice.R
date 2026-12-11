@@ -46,92 +46,63 @@ mod_tmdds <- mcode("advice-tmdd", code_tmdd, solver = TRUE)
 mod_pk <- mcode("advice-pk", code_pk, solver = TRUE)
 dosing <- ev(amt = 100, ii = 24, addl = 6)
 
-test_that("tol_check varies rtol and atol separately", {
-  st <- stiffness(mod_tmdds, events = dosing, end = 168)
-  res <- tol_check(st, vary = c("rtol", "atol"))
+test_that("tol_check summarizes runs at tighter and looser tolerances", {
+  res <- tol_check(mod_tmdds, events = dosing, end = 168)
   expect_is(res, "mrgtolcheck")
   expect_equal(names(res), c("summary", "outputs"))
   expect_is(res$summary, "tbl_df")
   expect_is(res$outputs, "tbl_df")
   expect_identical(as.data.frame(res), as.data.frame(res$summary))
   runs <- res$summary
-  expect_equal(runs$vary, c("rtol", "atol", "none", "rtol", "atol"))
-  expect_equal(runs$mult, c(0.1, 0.1, 1, 10, 10))
-  expect_equal(
-    runs$tolerance, 
-    c("10x tighter", "10x tighter", "current", "10x  looser", "10x  looser")
-  )
+  expect_equal(runs$mult, c(0.1, 1, 10))
   expect_true(all(runs$steps > 0))
-  base <- runs$steps[runs$vary == "none"]
-  for(tol in c("rtol", "atol")) {
-    st_tol <- runs$steps[runs$vary == tol]
-    expect_true(st_tol[1] > base && base > st_tol[2])
-  }
-  expect_true(is.na(runs$rel_diff[runs$vary == "none"]))
+  expect_true(runs$steps[1] > runs$steps[2] && runs$steps[2] > runs$steps[3])
+  expect_true(is.na(runs$rel_diff[runs$mult == 1]))
   expect_true(all(is.na(runs$error)))
   tab <- res$outputs
   expect_equal(
     names(tab), 
-    c("vary", "mult", "tolerance", "logTol", "output", "max_diff", "scale", 
-      "rel_diff", 
-      "time")
+    c("mult", "logTol", "output", "max_diff", "scale", "rel_diff", "time")
   )
-  expect_equal(unique(tab$vary), c("rtol", "atol"))
-  expect_setequal(
-    tab$output[tab$vary == "rtol" & tab$mult == 0.1], 
-    c("CENT", "TARGET", "COMPLEX")
-  )
+  expect_setequal(tab$output[tab$mult == 0.1], c("CENT", "TARGET", "COMPLEX"))
   expect_true(all(tab$rel_diff < 1e-3))
-  expect_output(print(res), "tolerance")
+  expect_output(print(res), "logTol")
   expect_identical(capture.output(print(res)), capture.output(print(res$summary)))
 })
 
-test_that("vary chooses which tolerances to check", {
-  st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
-  # rtol only by default
-  res <- tol_check(st)
-  expect_equal(res$summary$vary, c("rtol", "none", "rtol"))
+test_that("vary chooses which tolerance to change", {
+  args <- list(mod_pk, events = ev(amt = 1e-6), end = 24)
+  # rtol by default
+  res <- do.call(tol_check, args)
   expect_equal(res$summary$mult, c(0.1, 1, 10))
   # logTol is log10 of the tolerance used on each run
   expect_equal(res$summary$logTol, log10(mod_pk@rtol * c(0.1, 1, 10)))
   expect_equal(unique(res$outputs$logTol), log10(mod_pk@rtol * c(0.1, 10)))
-  res <- tol_check(st, vary = "atol", mult = 100)
+  res <- do.call(tol_check, c(args, vary = "atol", mult = 100))
   expect_equal(res$summary$logTol, log10(mod_pk@atol * c(1, 100)))
-  res <- tol_check(st, vary = c("rtol", "atol", "both"), mult = 0.1)
-  lt <- res$summary$logTol
-  expect_equal(lt[res$summary$vary == "rtol"], log10(mod_pk@rtol * 0.1))
-  expect_equal(lt[res$summary$vary == "atol"], log10(mod_pk@atol * 0.1))
-  expect_true(is.na(lt[res$summary$vary == "both"]))
-  expect_true(is.na(lt[res$summary$vary == "none"]))
-  res <- tol_check(st, vary = "both", mult = 0.1)
-  expect_equal(res$summary$vary, c("both", "none"))
-  res <- tol_check(st, vary = c("atol", "rtol", "both", "atol"))
-  expect_equal(unique(res$summary$vary), c("atol", "rtol", "both", "none"))
-  expect_error(tol_check(st, vary = "foo"), "vary")
-  expect_error(tol_check(st, vary = 1), "vary")
+  res <- do.call(tol_check, c(args, vary = "both", mult = 0.1))
+  expect_equal(res$summary$mult, c(0.1, 1))
+  expect_true(all(is.na(res$summary$logTol)))
+  expect_error(do.call(tol_check, c(args, vary = "foo")), "vary")
+  expect_error(do.call(tol_check, c(args, vary = 1)), "vary")
+  expect_error(do.call(tol_check, c(args, list(vary = c("rtol", "atol")))), "vary")
 })
 
 test_that("tol_check shows which tolerance isn't adequate", {
   # tiny amounts: atol matters, rtol doesn't
-  st <- stiffness(mod_pk, events = ev(amt = 1e-6), end = 24)
-  res <- tol_check(st, vary = c("rtol", "atol"))
-  runs <- res$summary
-  expect_gt(
-    runs$rel_diff[runs$vary == "atol" & runs$mult == 0.1], 
-    10 * runs$rel_diff[runs$vary == "rtol" & runs$mult == 0.1]
-  )
+  rel <- function(vary) {
+    res <- tol_check(mod_pk, events = ev(amt = 1e-6), end = 24, vary = vary, 
+                     mult = 0.1)
+    res$summary$rel_diff[res$summary$mult == 0.1]
+  }
+  expect_gt(rel("atol"), 10 * rel("rtol"))
 })
 
 test_that("mult takes any set of multipliers", {
-  st <- stiffness(mod_pk, events = ev(amt = 100), end = 24)
-  res <- tol_check(st, mult = c(100, 0.01, 1, 0.1), 
+  res <- tol_check(mod_pk, events = ev(amt = 100), end = 24, mult = c(100, 0.01, 1, 0.1), 
                        vary = "rtol")
   expect_equal(res$summary$mult, c(0.01, 0.1, 1, 100))
-  expect_equal(
-    res$summary$tolerance, 
-    c("100x tighter", "10x tighter", "current", "100x  looser")
-  )
-  res <- tol_check(st, mult = 0.1)
+  res <- tol_check(mod_pk, events = ev(amt = 100), end = 24, mult = 0.1)
   expect_equal(res$summary$mult, c(0.1, 1))
 })
 
@@ -143,27 +114,16 @@ test_that("tol_check is deterministic for models with random effects", {
   code <- sub("dxdt_GUT = -KA\\*GUT;", "dxdt_GUT = -KAi*GUT;", code)
   code <- sub("KA\\*GUT - ", "KAi*GUT - ", code)
   mod <- mcode("advice-re", code, solver = TRUE)
-  st <- stiffness(mod, events = ev(amt = 100), end = 24)
-  res <- tol_check(st)
+  res <- tol_check(mod, events = ev(amt = 100), end = 24)
   expect_true(all(res$outputs$rel_diff[res$outputs$mult == 0.1] < 1e-5))
   runif(10)
-  res2 <- tol_check(st)
+  res2 <- tol_check(mod, events = ev(amt = 100), end = 24)
   expect_identical(res$outputs, res2$outputs)
   expect_identical(res$summary, res2$summary)
 })
 
-test_that("the stiffness() simulation is the tol_check baseline", {
-  # tol_check() compares against x$sim instead of simulating it again
-  code <- paste0(code_pk, '$OMEGA 0.1\n$CAPTURE CL')
-  mod <- mcode("advice-base", code, solver = TRUE)
-  st <- stiffness(mod, events = dosing, end = 168, add = 100.5)
-  again <- do.call(mrgsim, c(list(st$sim@mod), st$args))
-  expect_identical(as.data.frame(again), as.data.frame(st$sim))
-})
-
 test_that("tol_check reports when a simulation fails", {
-  st <- stiffness(update(mod_tmdds, maxsteps = 160), events = dosing, end = 168)
-  res <- suppressMessages(tol_check(st, vary = "both"))
+  res <- suppressMessages(tol_check(update(mod_tmdds, maxsteps = 160), events = dosing, end = 168, vary = "both"))
   runs <- res$summary
   expect_false(is.na(runs$error[runs$mult == 0.1]))
   # the looser run still worked
@@ -172,32 +132,19 @@ test_that("tol_check reports when a simulation fails", {
 })
 
 test_that("mult must be positive numbers", {
-  st <- stiffness(mod_pk, events = ev(amt = 100), end = 4)
-  expect_error(tol_check(st, mult = -1), "mult")
-  expect_error(tol_check(st, mult = "a"), "mult")
-  expect_error(tol_check(st, mult = 1), "other than 1")
+  expect_error(tol_check(mod_pk, events = ev(amt = 100), end = 4, mult = -1), "mult")
+  expect_error(tol_check(mod_pk, events = ev(amt = 100), end = 4, mult = "a"), "mult")
+  expect_error(tol_check(mod_pk, events = ev(amt = 100), end = 4, mult = 1), "other than 1")
 })
 
-test_that("tolerance multipliers have readable labels", {
-  expect_equal(
-    mrgsolve:::describe_mult(c(0.01, 0.1, 0.5, 1, 1.5, 10, 1000)),
-    c("100x tighter", "10x tighter", "2x tighter", "current", "1.5x  looser",
-      "10x  looser", "1000x  looser")
-  )
+test_that("tol_check() needs a model", {
+  expect_error(tol_check(data.frame()), "must be a model object")
 })
 
-test_that("tol_check() needs a stiffness() result or a model", {
-  expect_error(tol_check(data.frame()), "result of stiffness\\(\\) or a model")
-})
-
-test_that("tol_check() on a model matches tol_check() on stiffness()", {
-  st <- stiffness(mod_tmdds, events = dosing, end = 168, delta = 2, 
-                  add = 100.5)
-  a <- tol_check(st, vary = c("rtol", "atol"))
+test_that("tol_check() on a model", {
   b <- tol_check(mod_tmdds, events = dosing, end = 168, delta = 2, 
-                 add = 100.5, vary = c("rtol", "atol"))
+                 add = 100.5)
   expect_is(b, "mrgtolcheck")
-  expect_identical(b, a)
   expect_true(all(b$summary$steps > 0))
   # random effects are zero, as in stiffness()
   code <- paste0(code_pk, '$OMEGA 1\n$MAIN double KAi = KA * exp(ETA(1));')
@@ -214,6 +161,4 @@ test_that("tol_check() on a model takes the same inputs as stiffness()", {
   expect_error(tol_check(mod_pk, events = ev(amt = 1, ID = 1:2)), 
                "more than one ID")
   expect_error(tol_check(mod_pk, events = data.frame(amt = 1)), "event object")
-  st <- stiffness(mod_pk, events = ev(amt = 100), end = 24)
-  expect_error(tol_check(st, end = 48), "only `mult` and `vary`")
 })

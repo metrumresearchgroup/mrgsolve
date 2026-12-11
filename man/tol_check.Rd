@@ -2,51 +2,40 @@
 % Please edit documentation in R/custom-tol.R
 \name{tol_check}
 \alias{tol_check}
-\alias{tol_check.mrgstiff}
-\alias{tol_check.mrgmod}
 \title{Check ODE solver tolerances by simulating with alternatives}
 \usage{
-tol_check(x, ...)
-
-\method{tol_check}{mrgstiff}(x, ..., mult = c(0.1, 10), vary = "rtol")
-
-\method{tol_check}{mrgmod}(x, events = NULL, ..., mult = c(0.1, 10), vary = "rtol")
+tol_check(x, events = NULL, ..., mult = c(0.1, 10), vary = "rtol")
 }
 \arguments{
-\item{x}{result from \code{\link[=stiffness]{stiffness()}} or a model object.}
+\item{x}{a model object.}
 
-\item{...}{for a model object: arguments passed to \code{\link[=update]{update()}} to change
-the model before simulating, such as \code{end} or \code{delta}, as in
-\code{\link[=stiffness]{stiffness()}}. Not used for a \code{\link[=stiffness]{stiffness()}} result.}
+\item{events}{an event object (see \code{\link[=ev]{ev()}}) with dosing for a single
+individual, as in \code{\link[=stiffness]{stiffness()}}.}
+
+\item{...}{arguments passed to \code{\link[=update]{update()}} to change the model before
+simulating, such as \code{end} or \code{delta}, as in \code{\link[=stiffness]{stiffness()}}.}
 
 \item{mult}{multipliers for the tolerances; values below 1 tighten them
 and values above 1 loosen them. The default checks tolerances 10 times
 tighter and 10 times looser.}
 
-\item{vary}{which tolerances to change: \code{"rtol"}, \code{"atol"}, and / or
-\code{"both"} (\code{rtol} and \code{atol} together). Each value is checked separately
-with each multiplier; the default checks \code{rtol} only. Use
-\code{c("rtol", "atol")} to see which one matters.}
-
-\item{events}{for a model object: an event object (see \code{\link[=ev]{ev()}}) with
-dosing for a single individual, as in \code{\link[=stiffness]{stiffness()}}.}
+\item{vary}{which tolerance to change: \code{"rtol"} (the default), \code{"atol"},
+or \code{"both"} (\code{rtol} and \code{atol} together). Call \code{tol_check()} once for each
+to see which one matters.}
 }
 \value{
 An object of class \code{mrgtolcheck}, a list with
 \itemize{
 \item \code{summary}: a tibble with one row per run, ordered by \code{mult},
-including the model's own tolerances (\code{vary} \code{"none"}, \code{mult} 1, \code{tolerance} \code{"current"}): which
-tolerance was changed (\code{vary}), the multiplier (\code{mult}) and a readable
-version of it (\code{tolerance}, e.g. \code{"10x tighter"}), \code{log10()} of the
-tolerance used on the run (\code{logTol}; \code{NA} when \code{vary} is \code{"both"}, and
-for the model's own tolerances when more than one of \code{"rtol"}, \code{"atol"},
-or \code{"both"} is checked), total solver steps
+including the model's own tolerances (\code{mult} 1): the multiplier
+(\code{mult}), \code{log10()} of the tolerance used on the run (\code{logTol}; \code{NA}
+when \code{vary} is \code{"both"}), total solver steps
 (\code{steps}, when solver statistics are available), the largest relative
 difference from the model's tolerances across all outputs (the largest
 \code{rel_diff} in \code{outputs} for that run) and where it happened, and an
 \code{error} message if the run failed
 \item \code{outputs}: a tibble with one row per output per alternate run:
-\code{vary}, \code{mult}, \code{tolerance}, \code{logTol}, the output name, the largest absolute
+\code{mult}, \code{logTol}, the output name, the largest absolute
 difference from the run with the model's tolerances (\code{max_diff}), the
 output's scale (largest absolute value), the difference relative to
 that scale (\code{rel_diff}), and the \code{time} where the largest difference
@@ -64,21 +53,17 @@ and reports how much the outputs and the solver work change. This shows
 whether the current tolerances are accurate enough, whether they could be
 loosened to simulate faster, and which tolerance matters.
 
-Pass either the result of \code{\link[=stiffness]{stiffness()}}, which reuses its simulation and
-inputs, or a model object with the inputs to simulate, which sets up the
-simulation the same way \code{\link[=stiffness]{stiffness()}} does without assessing stiffness.
+The simulation is set up the same way as in \code{\link[=stiffness]{stiffness()}}.
 }
 \details{
-For a \code{\link[=stiffness]{stiffness()}} result, the run at the model's own tolerances is the
-simulation from \code{\link[=stiffness]{stiffness()}}; for a model object, that run is simulated
-first. The model is then simulated once for each combination of
-tolerance in \code{vary} and multiplier in \code{mult}, so the default makes 2 more
-simulations. Varying \code{rtol} and \code{atol} separately shows which one
-matters: \code{rtol} controls error relative to the amount in each
-compartment, and \code{atol} controls error when amounts are small. Like
-\code{\link[=stiffness]{stiffness()}}, all runs are for a single individual without random
-effects, so differences reflect only the change in tolerances. When the model uses custom per-compartment tolerances
-(see \code{\link[=custom_tol]{custom_tol()}}), those are scaled.
+The run at the model's own tolerances is simulated first. The model is then
+simulated once for each multiplier in \code{mult}, so the default makes 2 more
+simulations. \code{rtol} controls error relative to the amount in each
+compartment, and \code{atol} controls error when amounts are small; checking
+them separately with \code{vary} shows which one matters. Like \code{\link[=stiffness]{stiffness()}},
+all runs are for a single individual without random effects, so
+differences reflect only the change in tolerances. When the model uses
+custom per-compartment tolerances (see \code{\link[=custom_tol]{custom_tol()}}), those are scaled.
 
 Each alternate run is compared with the run at the model's tolerances:
 for each compartment and captured output, the largest difference is
@@ -90,16 +75,11 @@ statistics are available.
 \donttest{
 mod <- modlib("pk2cmt", solver = TRUE)
 
-st <- stiffness(mod, events = ev(amt = 100, ii = 24, addl = 6), end = 168)
-
-tc <- tol_check(st)
+tc <- tol_check(mod, events = ev(amt = 100, ii = 24, addl = 6), end = 168)
 
 tc
 
 tc$summary
-
-# Or start from the model, without assessing stiffness
-tol_check(mod, events = ev(amt = 100, ii = 24, addl = 6), end = 168)
 }
 
 }

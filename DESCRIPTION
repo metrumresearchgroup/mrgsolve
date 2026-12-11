@@ -114,7 +114,6 @@ Collate:
     'mwrite.R'
     'nm-mode.R'
     'nmxml.R'
-    'ode_jacobian.R'
     'param.R'
     'print.R'
     'realize_addl.R'

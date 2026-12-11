@@ -108,9 +108,9 @@ test_that("solver stats are not valid for closed-form models", {
   expect_true(all(is.nan(out$lam)))
 })
 
-test_that("ode_jacobian() runs models that call self.solver()", {
-  J <- ode_jacobian(mod_stiff, y = c(CENT = 10, TARGET = 1, COMPLEX = 1))
-  expect_equal(dim(J), c(3L, 3L))
+test_that("stiffness() runs models that call self.solver()", {
+  st <- stiffness(mod_stiff, events = ev(amt = 100), end = 4, jacobian = TRUE)
+  expect_equal(dim(st$jacobian[[1]]), c(3L, 3L))
 })
 
 code_plain <- '
@@ -130,7 +130,7 @@ test_that("mread(solver = TRUE) adds solver captures", {
   mod <- mcode("solverstats-plain", code_plain)
   mods <- mcode("solverstats-plain", code_plain, solver = TRUE)
   expect_equal(unname(mod@capture), "CP")
-  expect_equal(unname(mods@capture), c("CP", solver_names))
+  expect_equal(unname(mods@capture), c(solver_names, "CP"))
   expect_true(mods@shlib$solverstats)
   expect_false(mod@shlib$solverstats)
   out <- mrgsim_df(mods, events = ev(amt = 100), end = 8)
@@ -171,8 +171,8 @@ test_that("mcode_cache keeps solver and plain builds apart", {
   m4 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc, solver = TRUE)
   expect_equal(unname(m1@capture), "CP")
   expect_equal(unname(m3@capture), "CP")
-  expect_equal(unname(m2@capture), c("CP", solver_names))
-  expect_equal(unname(m4@capture), c("CP", solver_names))
+  expect_equal(unname(m2@capture), c(solver_names, "CP"))
+  expect_equal(unname(m4@capture), c(solver_names, "CP"))
 })
 
 test_that("mread_cache rebuilds when the cached solver flag doesn't match", {
@@ -200,6 +200,6 @@ test_that("stiffness() picks up solver statistics from a solver build", {
   mod <- mcode("solverstats-stiff2", sub("\\$TABLE.*", "", code_stiff), solver = TRUE)
   st <- stiffness(mod, events = ev(amt = 100), end = 24, delta = 4)
   expect_true(all(c("nst", "nje", "meth", "lambda_est", "hlambda", 
-                    "limiting_cmt", "h", "tsw", "work") %in% names(st$system)))
-  expect_true(all(st$system$meth[st$system$time > 0] == 2))
+                    "limiting_cmt", "h", "tsw", "work") %in% names(st)))
+  expect_true(all(st$meth[st$time > 0] == 2))
 })

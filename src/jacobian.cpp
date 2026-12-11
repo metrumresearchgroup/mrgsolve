@@ -95,81 +95,6 @@ static void ode_jacobian(odeproblem& prob, double time,
 }
 
 /**
- * Compute the Jacobian of the model ODE system at a single state.
- *
- * The odeproblem setup follows TOUCH_FUNS(): parameters come from the model
- * object, ETAs are zero, and $MAIN is called before evaluating the Jacobian.
- *
- * @param funs a list of model function pointers
- * @param mod the model object
- * @param y the state; if empty, initial conditions from the model are used
- * @param time the time passed to $MAIN and $ODE
- * @param pert perturbation factor
- * @param floor smallest scale for each compartment's step (atol / rtol)
- * @return list with the Jacobian matrix and the state it was evaluated at
- */
-// [[Rcpp::export]]
-Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs,
-                        const Rcpp::S4 mod,
-                        const Rcpp::NumericVector& y,
-                        const double time,
-                        const double pert,
-                        const Rcpp::NumericVector& floor) {
-
-  Rcpp::Environment envir = mod.slot("envir");
-  Rcpp::S4 paramS4 = mod.slot("param");
-  Rcpp::List lparam = paramS4.slot("data");
-  Rcpp::S4 initS4 = mod.slot("init");
-  Rcpp::List linit = initS4.slot("data");
-  Rcpp::CharacterVector capture = mod.slot("capture");
-
-  Rcpp::NumericVector init(linit.size());
-  for(int i = 0; i < linit.size(); ++i) {
-    init[i] = linit[i];
-  }
-
-  odeproblem prob(lparam, init, funs, capture.size());
-  prob.omega(mod);
-  prob.sigma(mod);
-  prob.set_eta();
-  prob.set_eps();
-  prob.pass_envir(&envir);
-  prob.newind(0);
-
-  const int neq = prob.neq();
-
-  if(y.size() > 0 && y.size() != neq) {
-    Rcpp::stop("[mrgsolve] y must have one value per compartment.");
-  }
-  if(floor.size() != neq) {
-    Rcpp::stop("[mrgsolve] floor must have one value per compartment.");
-  }
-
-  prob.config_call();
-  prob.init_call(time);
-
-  // Put the requested state in place and re-run $MAIN so it sees that state
-  if(y.size() > 0) {
-    for(int i = 0; i < neq; ++i) {
-      prob.y(i, y[i]);
-    }
-    prob.newind(2);
-    prob.init_call_record(time);
-  }
-
-  // neq x neq Jacobian at the requested state
-  arma::mat jac;
-  // Per-compartment floor for the perturbation size
-  const std::vector<double> fl = Rcpp::as<std::vector<double>>(floor);
-  ode_jacobian(prob, time, prob.Y, pert, fl, jac);
-
-  Rcpp::List ans;
-  ans["jacobian"] = Rcpp::wrap(jac);
-  ans["y"] = Rcpp::wrap(prob.Y);
-  return ans;
-}
-
-/**
  * Jacobian eigen-analysis at many states of a single individual.
  * 
  * Builds the odeproblem once with parameters from the model and ETAs at 
@@ -178,12 +103,11 @@ Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs,
  * evaluated at the first row.
  * 
  * System columns: lambda_max, lambda_min, ratio, growth, osc, fast_cmt, 
- * fast_p. Compartment columns: row, cmt, self_rate, dom_rate, dom_p, fast_p, 
- * rank (1 = largest dom_rate in the row; ties get the smaller rank). 
- * Eigenvalue columns: row, mode (1 = largest |Re|), re, im, cmt, p (the 
+ * fast_p. Eigenvalue columns: row, mode (1 = largest |Re|), re, im, cmt, p (the 
  * compartment most involved in the mode and its share). Participation-based 
  * values are NA when the eigenvector matrix is singular (defective 
- * Jacobian).
+ * Jacobian). The Jacobian at each row is
+ * also returned when keep_jac is true.
  * 
  * @param funs a list of model function pointers
  * @param mod the model object
@@ -193,7 +117,9 @@ Rcpp::List ODE_JACOBIAN(const Rcpp::List& funs,
  * @param floor smallest scale for each compartment's step (atol / rtol)
  * @param zero_tol eigenvalues with |Re| at or below this are ignored for 
  * lambda_min
- * @return list with matrices system, cmt, and eigen
+ * @param keep_jac if true, return the Jacobian at each row
+ * @return list with matrices system and eigen, and, when keep_jac is true,
+ * a list of Jacobians (one matrix per row)
  */
 // [[Rcpp::export]]
 Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
@@ -202,7 +128,8 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
                          const Rcpp::NumericMatrix& y,
                          const double pert,
                          const Rcpp::NumericVector& floor,
-                         const double zero_tol) {
+                         const double zero_tol,
+                         const bool keep_jac) {
   
   Rcpp::Environment envir = mod.slot("envir");
   Rcpp::S4 paramS4 = mod.slot("param");
@@ -252,15 +179,6 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
     "lambda_max", "lambda_min", "ratio", "growth", "osc", "fast_cmt", "fast_p"
   );
 
-  // Per compartment: one row per input row x compartment (self rate, dominant
-  // mode's rate and share, fastest mode's share, rank by time scale)
-  enum { C_ROW, C_CMT, C_SELF, C_DRATE, C_DP, C_FP, C_RANK, C_N };
-  Rcpp::NumericMatrix cmt(n * neq, C_N);
-  std::fill(cmt.begin(), cmt.end(), NA_REAL);
-  Rcpp::colnames(cmt) = Rcpp::CharacterVector::create(
-    "row", "cmt", "self_rate", "dom_rate", "dom_p", "fast_p", "rank"
-  );
-
   // Per mode: one row per input row x eigenvalue, fastest to slowest (real
   // and imaginary parts, and the compartment that mostly makes up the mode)
   enum { E_ROW, E_MODE, E_RE, E_IM, E_CMT, E_P, E_N };
@@ -270,6 +188,9 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
     "row", "mode", "re", "im", "cmt", "p"
   );
   
+  // Jacobian at each row
+  Rcpp::List jacs(keep_jac ? n : 0);
+
   // Work objects, reused across rows
   // neq x neq Jacobian at the current row
   arma::mat jac;
@@ -299,14 +220,12 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
     prob.init_call_record(time[r]);
     
     ode_jacobian(prob, time[r], prob.Y, pert, fl, jac);
+    if(keep_jac) jacs[r] = Rcpp::wrap(jac);
 
-    // Fill the index columns and each compartment's self rate (-J[k,k]); done
-    // before the checks below so skipped rows still have them (rest stays NA)
+    // Fill the index columns; done before the checks below so skipped rows
+    // still have them (rest stays NA)
     for(int k = 0; k < neq; ++k) {
       const int row = r * neq + k;
-      cmt(row, C_ROW) = r + 1;
-      cmt(row, C_CMT) = k + 1;
-      cmt(row, C_SELF) = -jac(k,k);
       eig(row, E_ROW) = r + 1;
       eig(row, E_MODE) = k + 1;
     }
@@ -363,31 +282,11 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
       eig(row, E_CMT) = pm.index_max() + 1;
       eig(row, E_P) = pm.max();
     }
-    
-    // Normalized within each compartment
-    for(int k = 0; k < neq; ++k) {
-      const arma::rowvec pc = part.row(k) / arma::accu(part.row(k));
-      const arma::uword dom = pc.index_max();
-      const int row = r * neq + k;
-      cmt(row, C_DRATE) = are(dom);
-      cmt(row, C_DP) = pc(dom);
-      cmt(row, C_FP) = pc(fast);
-    }
-
-    // Rank compartments by dom_rate (1 = fastest; ties share a rank)
-    for(int k = 0; k < neq; ++k) {
-      const int row = r * neq + k;
-      int rank = 1;
-      for(int j = 0; j < neq; ++j) {
-        if(cmt(r * neq + j, C_DRATE) > cmt(row, C_DRATE)) ++rank;
-      }
-      cmt(row, C_RANK) = rank;
-    }
   }
   
   Rcpp::List ans;
   ans["system"] = sys;
-  ans["cmt"] = cmt;
   ans["eigen"] = eig;
+  ans["jacobian"] = jacs;
   return ans;
 }
