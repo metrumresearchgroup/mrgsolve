@@ -47,7 +47,7 @@ and the horizon used for \code{index} are kept as the attributes \code{sim} and
 \code{horizon}.
 }
 \description{
-This function, its output, and solver statistics (\code{mread(..., solver = TRUE)} and \code{self.solver()}) are experimental;
+This function, its output, and solver statistics (\code{mread(..., solverstats = TRUE)} and \code{self.solver()}) are experimental;
 they may change or be removed at any time without notice.
 
 Simulates a single individual, then estimates the Jacobian of the ODE
@@ -99,7 +99,7 @@ Participation values (\code{fast_cmt}, \code{fast_p}, and
 processes have exactly the same rate).
 
 \strong{Solver statistics}. To see what the ODE solver is doing, build the
-model with \code{mread(..., solver = TRUE)} (or \code{mcode()}). This adds code
+model with \code{mread(..., solverstats = TRUE)} (or \code{mcode()}). This adds code
 to \verb{$TABLE} that
 captures solver statistics, and \code{stiffness()} adds them to the result:
 \itemize{

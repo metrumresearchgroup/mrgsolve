@@ -35,25 +35,10 @@ solver_soloc <- function(soloc) {
   ans
 }
 
-# $TABLE code added by mread(solver = TRUE); braces keep solver_stats local
-solverstats_table <- function() {
-  c(
-    "// solver statistics",
-    "{",
-    "mrgsolve::solverstats solver_stats = self.solver();",
-    sprintf(
-      "capture %s = solver_stats.%s;",
-      solver_captures$capture,
-      solver_captures$field
-    ),
-    "}"
-  )
-}
-
 # Add solver statistics code to a parsed model when requested through
-# mread(solver = TRUE)
-add_solverstats <- function(spec, solver = FALSE) {
-  if(!isTRUE(solver)) return(spec)
+# mread(solverstats = TRUE)
+inject_solverstats_code <- function(spec, solverstats = FALSE) {
+  if(!isTRUE(solverstats)) return(spec)
   code <- unlist(spec, use.names = FALSE)
   reserved <- c(solver_captures$capture, "solver_stats")
   used <- reserved[vapply(reserved, function(name) {
@@ -65,19 +50,31 @@ add_solverstats <- function(spec, solver = FALSE) {
       body = setNames(used, rep("x", length(used)))
     )
   }
+  # $TABLE code to capture solver statistics; braces keep solver_stats local
+  stats <- c(
+    "// solver statistics",
+    "{",
+    "mrgsolve::solverstats solver_stats = self.solver();",
+    sprintf(
+      "capture %s = solver_stats.%s;",
+      solver_captures$capture,
+      solver_captures$field
+    ),
+    "}"
+  )
   # Only the first $TABLE block is scanned for captures, so add the code
   # there; block names are upper case and $POST / $ERROR are already
   # renamed to TABLE by mread()
   tab <- which(names(spec) == "TABLE")
   if(length(tab)) {
-    spec[[tab[1]]] <- c(solverstats_table(), spec[[tab[1]]])
+    spec[[tab[1]]] <- c(stats, spec[[tab[1]]])
   } else {
-    spec <- c(spec, list(TABLE = solverstats_table()))
+    spec <- c(spec, list(TABLE = stats))
   }
   spec
 }
 
-# Simulation used by stiffness() and tol_check(): a single
+# Simulation used by stiffness(): a single
 # individual dosed with `events`, without random effects, with every
 # compartment and capture in the output and unrounded states; simulation
 # settings (end, delta, add, ...) come from the model; `caller` names the
@@ -113,7 +110,7 @@ stiffness_sim <- function(x, events, caller) {
 #' Assess stiffness in an ODE model
 #'
 #' @description
-#' This function, its output, and solver statistics (`mread(..., solver =
+#' This function, its output, and solver statistics (`mread(..., solverstats =
 #' TRUE)` and `self.solver()`) are experimental;
 #' they may change or be removed at any time without notice.
 #'
@@ -187,7 +184,7 @@ stiffness_sim <- function(x, events, caller) {
 #' processes have exactly the same rate).
 #'
 #' **Solver statistics**. To see what the ODE solver is doing, build the 
-#' model with `mread(..., solver = TRUE)` (or `mcode()`). This adds code
+#' model with `mread(..., solverstats = TRUE)` (or `mcode()`). This adds code
 #' to `$TABLE` that 
 #' captures solver statistics, and `stiffness()` adds them to the result:
 #' 
@@ -264,7 +261,7 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
       setNames(unknown, rep("x", length(unknown))),
       i = paste0("recognized names: ",
                  paste0(solver_captures$capture, collapse = ", ")),
-      i = "build with `mread(..., solver = TRUE)` to capture all of them."
+      i = "build with `mread(..., solverstats = TRUE)` to capture all of them."
     ))
   }
 
@@ -334,7 +331,7 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   found <- intersect(names(solver_capture_names), names(rows))
   if(length(found) == 0) {
     inform(
-      "for ODE solver statistics, build the model with `mread(..., solver = TRUE)`.",
+      "for ODE solver statistics, build the model with `mread(..., solverstats = TRUE)`.",
       .frequency = "once", 
       .frequency_id = "mrgsolve_stiffness_solver"
     )

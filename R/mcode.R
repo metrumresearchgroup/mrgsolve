@@ -24,7 +24,7 @@
 #' @param model model name.
 #' @param project project directory for the model.
 #' @param code character string specifying a `mrgsolve` model.
-#' @param solver if `TRUE`, capture ODE solver statistics; see [mread()].
+#' @param solverstats if `TRUE`, capture ODE solver statistics; see [mread()].
 #' @param ... passed to [mread()]; see that help topic for other arguments 
 #' that can be set.
 #' 
@@ -62,7 +62,7 @@ mcode <- function(
 #' @export
 mcode_cache <- function(
   model, code, project = getOption("mrgsolve.project", tempdir()), 
-  solver = FALSE, ...) {
-  mread_cache(model, project, code = code, solver = solver, ...)
+  solverstats = FALSE, ...) {
+  mread_cache(model, project, code = code, solverstats = solverstats, ...)
 }
 

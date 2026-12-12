@@ -126,9 +126,9 @@ capture CP = CENT/V;
 solver_names <- c("solver_nst", "solver_nje", "solver_meth", "solver_lambda",
                   "solver_hlambda", "solver_lim", "solver_h", "solver_tsw")
 
-test_that("mread(solver = TRUE) adds solver captures", {
+test_that("mread(solverstats = TRUE) adds solver captures", {
   mod <- mcode("solverstats-plain", code_plain)
-  mods <- mcode("solverstats-plain", code_plain, solver = TRUE)
+  mods <- mcode("solverstats-plain", code_plain, solverstats = TRUE)
   expect_equal(unname(mod@capture), "CP")
   expect_equal(unname(mods@capture), c(solver_names, "CP"))
   expect_true(mods@shlib$solverstats)
@@ -148,7 +148,7 @@ test_that("mread(solver = TRUE) adds solver captures", {
 
 test_that("solverstats works for models without $TABLE", {
   code <- "$PARAM K = 1\n$CMT A\n$ODE dxdt_A = -K*A;"
-  mod <- mcode("solverstats-notable", code, solver = TRUE)
+  mod <- mcode("solverstats-notable", code, solverstats = TRUE)
   expect_equal(unname(mod@capture), solver_names)
   out <- mrgsim_df(mod, events = ev(amt = 1), end = 2)
   expect_true(all(out$solver_nst[out$time > 0] > 0))
@@ -157,7 +157,7 @@ test_that("solverstats works for models without $TABLE", {
 test_that("solverstats is an error when the model uses reserved names", {
   code <- paste0(code_plain, "capture solver_nst = 1;\n")
   expect_error(
-    mcode("solverstats-clash", code, solver = TRUE), 
+    mcode("solverstats-clash", code, solverstats = TRUE), 
     "reserved for solver statistics"
   )
 })
@@ -166,9 +166,9 @@ test_that("mcode_cache keeps solver and plain builds apart", {
   soloc <- tempfile("solverstats-cache-")
   dir.create(soloc)
   m1 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc)
-  m2 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc, solver = TRUE)
+  m2 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc, solverstats = TRUE)
   m3 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc)
-  m4 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc, solver = TRUE)
+  m4 <- mcode_cache("solverstats-cache", code_plain, soloc = soloc, solverstats = TRUE)
   expect_equal(unname(m1@capture), "CP")
   expect_equal(unname(m3@capture), "CP")
   expect_equal(unname(m2@capture), c(solver_names, "CP"))
@@ -178,7 +178,7 @@ test_that("mcode_cache keeps solver and plain builds apart", {
 test_that("mread_cache rebuilds when the cached solver flag doesn't match", {
   soloc <- tempfile("solverstats-flag-")
   dir.create(soloc)
-  m1 <- mcode_cache("solverstats-flag", code_plain, soloc = soloc, solver = TRUE)
+  m1 <- mcode_cache("solverstats-flag", code_plain, soloc = soloc, solverstats = TRUE)
   cache_file <- file.path(dirname(m1@shlib$source), "mrgmod_cache.RDS")
   expect_true(file.exists(cache_file))
   # plant a cached object without the flag in the solver build directory
@@ -186,18 +186,18 @@ test_that("mread_cache rebuilds when the cached solver flag doesn't match", {
   stale@shlib$solverstats <- NULL
   saveRDS(stale, cache_file)
   expect_message(
-    m2 <- mcode_cache("solverstats-flag", code_plain, soloc = soloc, solver = TRUE),
+    m2 <- mcode_cache("solverstats-flag", code_plain, soloc = soloc, solverstats = TRUE),
     "Building"
   )
   expect_true(m2@shlib$solverstats)
   expect_message(
-    mcode_cache("solverstats-flag", code_plain, soloc = soloc, solver = TRUE),
+    mcode_cache("solverstats-flag", code_plain, soloc = soloc, solverstats = TRUE),
     "Loading model from cache"
   )
 })
 
 test_that("stiffness() picks up solver statistics from a solver build", {
-  mod <- mcode("solverstats-stiff2", sub("\\$TABLE.*", "", code_stiff), solver = TRUE)
+  mod <- mcode("solverstats-stiff2", sub("\\$TABLE.*", "", code_stiff), solverstats = TRUE)
   st <- stiffness(mod, events = ev(amt = 100), end = 24, delta = 4)
   expect_true(all(c("nst", "nje", "meth", "lambda_est", "hlambda", 
                     "limiting_cmt", "h", "tsw", "work") %in% names(st)))
