@@ -40,7 +40,7 @@ custom tolerances are set); \code{atol[j] / rtol[j]} is kept between \code{1e-6}
 the result as the list-column \code{jacobian}; the default is \code{FALSE}.}
 }
 \value{
-A tibble of class \code{mrgstiff} with one row per assessed record
+A tibble of class \code{stiffness_tibble} with one row per assessed record
 (see Details). The list-column \code{eigen} holds the eigenvalues at each
 record. The simulated output (\code{mrgsims} object, without random effects)
 and the horizon used for \code{index} are kept as the attributes \code{sim} and
@@ -132,7 +132,7 @@ all \code{ETA}s and \code{EPS}s are zero. To look at another set of parameters,
 update the model and call \code{stiffness()} again.
 
 \strong{Output times}. Every observation record in the simulation is assessed,
-so the times come from the model's time grid (see \code{\link[=stime]{stime()}}). To assess
+so the times come from the model's time grid. To assess
 at other times, change the grid with \code{update(mod, end = , delta = , add = )} or pass those arguments through \code{...}. Output is never rounded:
 \code{digits} is ignored.
 

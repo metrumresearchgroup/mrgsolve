@@ -139,7 +139,7 @@ stiffness_sim <- function(x, events, caller) {
 #' @param jacobian if `TRUE`, add the Jacobian matrix at each record to
 #' the result as the list-column `jacobian`; the default is `FALSE`.
 #'
-#' @return A tibble of class `mrgstiff` with one row per assessed record
+#' @return A tibble of class `stiffness_tibble` with one row per assessed record
 #' (see Details). The list-column `eigen` holds the eigenvalues at each
 #' record. The simulated output (`mrgsims` object, without random effects)
 #' and the horizon used for `index` are kept as the attributes `sim` and
@@ -216,7 +216,7 @@ stiffness_sim <- function(x, events, caller) {
 #' update the model and call `stiffness()` again.
 #'
 #' **Output times**. Every observation record in the simulation is assessed,
-#' so the times come from the model's time grid (see [stime()]). To assess
+#' so the times come from the model's time grid. To assess
 #' at other times, change the grid with `update(mod, end = , delta = , add =
 #' )` or pass those arguments through `...`. Output is never rounded:
 #' `digits` is ignored.
@@ -377,7 +377,7 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
     system, 
     sim = sim, 
     horizon = horizon, 
-    class = c("mrgstiff", class(system))
+    class = c("stiffness_tibble", class(system))
   )
 }
 
@@ -404,7 +404,7 @@ solver_work <- function(df) {
 }
 
 #' @export
-print.mrgstiff <- function(x, n = 6, ...) {
+print.stiffness_tibble <- function(x, n = 6, ...) {
   cat("Model stiffness; horizon:", attr(x, "horizon"), "\n")
   cat("Records assessed:", nrow(x), "\n")
   cat(stiff_statement(x$index), "\n\n")

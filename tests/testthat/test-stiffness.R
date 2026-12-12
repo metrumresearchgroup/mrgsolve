@@ -76,7 +76,7 @@ mod_defect <- mcode("stiffness-defect", code_defect)
 
 test_that("linear model gives constant rates and ranks", {
   st <- stiffness(mod_lin, events = ev(amt = 100), end = 4)
-  expect_is(st, "mrgstiff")
+  expect_is(st, "stiffness_tibble")
   s <- st
   expect_equal(s$lambda_max, rep(2, nrow(s)), tolerance = 1e-6)
   expect_equal(s$lambda_min, rep(0.05, nrow(s)), tolerance = 1e-6)
