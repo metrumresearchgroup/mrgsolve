@@ -238,10 +238,11 @@ test_that("bad input is an error", {
 })
 
 test_that("stiffness() output is never rounded", {
+  ref <- stiffness(mod_lin, events = ev(amt = 100), end = 4)
   st <- stiffness(update(mod_lin, digits = 2), events = ev(amt = 100), end = 4)
-  expect_equal(attr(st, "sim")@mod@digits, -1)
+  expect_identical(attr(st, "sim"), attr(ref, "sim"))
   st <- stiffness(mod_lin, events = ev(amt = 100), end = 4, digits = 2)
-  expect_equal(attr(st, "sim")@mod@digits, -1)
+  expect_identical(attr(st, "sim"), attr(ref, "sim"))
 })
 
 test_that("unrecognized solver_ captures generate a warning", {

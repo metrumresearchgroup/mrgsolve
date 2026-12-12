@@ -74,39 +74,6 @@ inject_solverstats_code <- function(spec, solverstats = FALSE) {
   spec
 }
 
-# Simulation used by stiffness(): a single
-# individual dosed with `events`, without random effects, with every
-# compartment and capture in the output and unrounded states; simulation
-# settings (end, delta, add, ...) come from the model; `caller` names the
-# function in error messages.
-# Returns a list with the simulation (`sim`) and the arguments other than 
-# the model that were passed to mrgsim() (`args`), so it can be repeated 
-# with a modified model.
-stiffness_sim <- function(x, events, caller) {
-  if(!is.mrgmod(x)) mod_first()
-
-  if(x@advan != 13) {
-    abort("the model must be an ODE model (advan 13).")
-  }
-  if(neq(x) == 0) {
-    abort("the model has no compartments.")
-  }
-  if(!is.null(events) && !is.ev(events)) {
-    abort("`events` must be an event object; see ev().")
-  }
-
-  xs <- update(x, outvars = c(Cmt(x), x@capture), digits = -1)
-  xs <- zero_re(xs)
-  args <- list(carry_out = "evid")
-  if(!is.null(events)) args[["events"]] <- events
-  sim <- do.call(mrgsim, c(list(xs), args))
-
-  if(length(unique(sim@data$ID)) > 1) {
-    abort(paste0(caller, " simulates a single individual; `events` has more than one ID."))
-  }
-  list(sim = sim, args = args)
-}
-
 #' Assess stiffness in an ODE model
 #'
 #' @description
@@ -141,7 +108,7 @@ stiffness_sim <- function(x, events, caller) {
 #'
 #' @return A tibble of class `stiffness_tibble` with one row per assessed record
 #' (see Details). The list-column `eigen` holds the eigenvalues at each
-#' record. The simulated output (`mrgsims` object, without random effects)
+#' record. The simulated output (a data frame, without random effects)
 #' and the horizon used for `index` are kept as the attributes `sim` and
 #' `horizon`.
 #'
@@ -243,12 +210,27 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
 
   if(!is.mrgmod(x)) mod_first()
   x <- update(x, ...)
-  setup <- stiffness_sim(x, events, "stiffness()")
-  sim <- setup$sim
+  if(x@advan != 13) {
+    abort("the model must be an ODE model (advan 13).")
+  }
+  if(neq(x) == 0) {
+    abort("the model has no compartments.")
+  }
+  if(!is.null(events) && !is.ev(events)) {
+    abort("`events` must be an event object; see ev().")
+  }
   cmt <- Cmt(x)
 
-  df <- as.data.frame(sim)
-  df$ID <- NULL
+  # Simulate a single individual without random effects, with every
+  # compartment and capture in the output and unrounded states; simulation
+  # settings (end, delta, add, ...) come from the model
+  xsim <- update(x, outvars = c(cmt, x@capture), digits = -1)
+  xsim <- zero_re(xsim)
+  sim <- mrgsim_df(xsim, events = events, carry_out = "evid")
+  if(length(unique(sim$ID)) > 1) {
+    abort("stiffness() simulates a single individual; `events` has more than one ID.")
+  }
+  sim$ID <- NULL
 
   # Likely typos in solver captures; these would otherwise be ignored
   unknown <- setdiff(
@@ -265,12 +247,7 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
     ))
   }
 
-  # Solver work since the previous record (all records, before filtering)
-  if("solver_nst" %in% names(df)) {
-    df$solver_work <- solver_work(df)
-  }
-
-  rows <- df[df$evid == 0, , drop = FALSE]
+  rows <- sim[sim$evid == 0, , drop = FALSE]
   if(nrow(rows) == 0) {
     abort("no observation records to assess.")
   }
@@ -339,8 +316,14 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   for(nm in found) {
     system[[solver_capture_names[[nm]]]] <- rows[[nm]]
   }
-  if("solver_work" %in% names(rows)) {
-    system[["work"]] <- rows[["solver_work"]]
+  # Solver steps taken since the previous record, found from all records and
+  # then limited to observations; the count restarts at each dose, so a
+  # decrease means a restart and the current count is used
+  if("solver_nst" %in% names(sim)) {
+    work <- sim$solver_nst - c(NA_real_, sim$solver_nst[-nrow(sim)])
+    restart <- !is.na(work) & work < 0
+    work[restart] <- sim$solver_nst[restart]
+    system[["work"]] <- work[sim$evid == 0]
   }
   if("limiting_cmt" %in% names(system)) {
     lim <- system[["limiting_cmt"]]
@@ -349,7 +332,7 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
 
   # Jacobian at each assessed record (rows and columns are compartments)
   if(isTRUE(jacobian)) {
-    system[["jacobian"]] <- lapply(res$jacobian, function(j) {
+    system[["jacobian"]] <- lapply(res$jacobian, \(j) {
       dimnames(j) <- list(cmt, cmt)
       j
     })
@@ -371,7 +354,9 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   system[["eigen"]] <- unname(split(eigen_df, row))
 
   # Keep the jacobian column last
-  if(isTRUE(jacobian)) system <- system[, c(setdiff(names(system), "jacobian"), "jacobian")]
+  if(isTRUE(jacobian)) {
+    system <- system[, c(setdiff(names(system), "jacobian"), "jacobian")]
+  }
 
   structure(
     system, 
@@ -381,46 +366,20 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   )
 }
 
-# Stiffness index above which the system is called stiff; a rule of thumb
-stiff_index <- 1000
-
-# Statement about the largest stiffness index and whether the system is stiff
-stiff_statement <- function(index) {
-  index <- suppressWarnings(max(index, na.rm = TRUE))
-  if(!is.finite(index)) return("Stiffness could not be determined.")
-  fmt <- format(signif(index, 3), scientific = FALSE)
-  paste0("Largest index: ", fmt, " (", if(index > stiff_index) "stiff" else "not stiff", ")")
-}
-
-# Solver steps taken since the previous record in simulated output with a
-# solver_nst column; the count restarts at each dose, so a decrease means a 
-# restart and the current count is used
-solver_work <- function(df) {
-  prev <- c(NA_real_, df$solver_nst[-nrow(df)])
-  work <- df$solver_nst - prev
-  restart <- !is.na(work) & work < 0
-  work[restart] <- df$solver_nst[restart]
-  work
-}
-
 #' @export
 print.stiffness_tibble <- function(x, n = 6, ...) {
   cat("Model stiffness; horizon:", attr(x, "horizon"), "\n")
   cat("Records assessed:", nrow(x), "\n")
-  cat(stiff_statement(x$index), "\n\n")
+  # Stiffness index above which the system is called stiff; a rule of thumb
+  stiff_index <- 1000
+  index <- suppressWarnings(max(x$index, na.rm = TRUE))
+  if(is.finite(index)) {
+    fmt <- format(signif(index, 3), scientific = FALSE)
+    verdict <- if(index > stiff_index) "stiff" else "not stiff"
+    cat("Largest index: ", fmt, " (", verdict, ")\n\n", sep = "")
+  } else {
+    cat("Stiffness could not be determined.\n\n")
+  }
   print(as_tibble(head(x, n)), ...)
   invisible(x)
-}
-
-# atol and rtol for each compartment as used by the ODE solver: the custom 
-# vectors when itol > 1, otherwise the scalar values
-solver_tolerances <- function(x) {
-  n <- neq(x)
-  atol <- rep(x@atol, n)
-  rtol <- rep(x@rtol, n)
-  if(x@itol > 1 && length(x@vec_atol) == n && length(x@vec_rtol) == n) {
-    atol <- x@vec_atol
-    rtol <- x@vec_rtol
-  }
-  list(atol = unname(as.double(atol)), rtol = unname(as.double(rtol)))
 }

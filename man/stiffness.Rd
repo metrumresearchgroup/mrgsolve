@@ -42,7 +42,7 @@ the result as the list-column \code{jacobian}; the default is \code{FALSE}.}
 \value{
 A tibble of class \code{stiffness_tibble} with one row per assessed record
 (see Details). The list-column \code{eigen} holds the eigenvalues at each
-record. The simulated output (\code{mrgsims} object, without random effects)
+record. The simulated output (a data frame, without random effects)
 and the horizon used for \code{index} are kept as the attributes \code{sim} and
 \code{horizon}.
 }
