@@ -18,8 +18,8 @@
 #' @import methods
 #' 
 #' @importFrom utils capture.output example str type.convert .DollarNames
-#' @importFrom utils packageVersion assignInMyNamespace read.table
-#' @importFrom stats as.formula setNames rnorm
+#' @importFrom utils packageVersion assignInMyNamespace read.table head
+#' @importFrom stats as.formula setNames rnorm median
 #' @importFrom dplyr filter mutate mutate_at mutate_all distinct first
 #' @importFrom dplyr bind_rows arrange summarise summarise_at mutate_if
 #' @importFrom dplyr intersect select rename do slice pull

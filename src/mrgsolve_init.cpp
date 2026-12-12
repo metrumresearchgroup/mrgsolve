@@ -54,6 +54,7 @@ RcppExport SEXP _mrgsolve_DEVTRAN(SEXP,SEXP,SEXP,SEXP,SEXP);
 RcppExport SEXP _mrgsolve_SUPERMATRIX(SEXP,SEXP);
 RcppExport SEXP _mrgsolve_MAKEMATRIX(SEXP);
 RcppExport SEXP _mrgsolve_TOUCH_FUNS(SEXP,SEXP);
+RcppExport SEXP _mrgsolve_ODE_STIFFNESS(SEXP,SEXP,SEXP,SEXP,SEXP,SEXP,SEXP,SEXP);
 RcppExport SEXP _mrgsolve_EXPAND_EVENTS(SEXP,SEXP,SEXP);
 RcppExport SEXP _mrgsolve_EXPAND_OBSERVATIONS(SEXP,SEXP,SEXP,SEXP);
 RcppExport SEXP _mrgsolve_convert_pow_impl(SEXP,SEXP);
@@ -75,6 +76,7 @@ static R_CallMethodDef callEntryPoints[]  = {
   CALLDEF(_mrgsolve_SUPERMATRIX,2),
   CALLDEF(_mrgsolve_MAKEMATRIX,1),
   CALLDEF(_mrgsolve_TOUCH_FUNS,2),
+  CALLDEF(_mrgsolve_ODE_STIFFNESS,8),
   CALLDEF(_mrgsolve_EXPAND_EVENTS,3),
   CALLDEF(_mrgsolve_EXPAND_OBSERVATIONS,4),
   CALLDEF(_mrgsolve_dcorr,1),

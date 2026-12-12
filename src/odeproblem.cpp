@@ -85,6 +85,8 @@ odeproblem::odeproblem(Rcpp::List param,
   d.SYSTEMOFF = 0;
   d.cmt = 0;
   d.amt = 0;
+  d.solver_ptr = NULL;
+  d.solver_query = NULL;
   
   Do_Init_Calc = true;
   ss_fixed = false;
@@ -197,6 +199,17 @@ void odeproblem::call_derivs(double *t, double *y, double *ydot) {
   for(int i = 0; i < Neq; ++i) {
     ydot[i] = (ydot[i] + R0[i])*On[i];
   }
+}
+
+/**
+ * Make the ODE solver available to model code through
+ * <code>self.solver()</code>; nothing is done per record. Only ODE models
+ * (advan 13) are solved with LSODA.
+ */
+void odeproblem::pass_solver(LSODA* x) {
+  if(Advan != 13 || Neq == 0) return;
+  d.solver_ptr = reinterpret_cast<void*>(x);
+  d.solver_query = &lsoda_solverstats;
 }
 
 void odeproblem::init_derivs(double time) {

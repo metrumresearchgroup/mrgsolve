@@ -24,6 +24,7 @@
 
 #include <vector>
 #include <iostream>
+#include <cmath>
 
 typedef void (*refun)(void*);
 
@@ -69,7 +70,32 @@ struct evdata {
   int addl;
   bool now;
   bool check_unique;
-}; 
+};
+
+/**
+ * @brief ODE solver statistics.
+ *
+ * Returned by <code>self.solver()</code>; values describe the solver at the
+ * current time. Counts are since the solver was last (re)started, which
+ * happens at every dose and every new individual.
+ *
+ */
+struct solverstats {
+  solverstats() : valid(false), nst(0), nfe(0), nje(0), meth(0),
+  limiting_cmt(0), tsw(NAN), h(NAN), lambda_est(NAN), hlambda(NAN) {}
+  bool valid; ///< true when the model is solved with the ODE solver
+  int nst; ///< number of steps
+  int nfe; ///< number of ODE function evaluations
+  int nje; ///< number of Jacobian evaluations (stiff method only)
+  int meth; ///< method on the last step: 1 = Adams (non-stiff), 2 = BDF (stiff)
+  int limiting_cmt; ///< compartment with largest weighted local error on the last step (1-based; 0 if none)
+  double tsw; ///< time of the last method switch
+  double h; ///< step size on the last step
+  double lambda_est; ///< solver estimate of the largest eigenvalue magnitude
+  double hlambda; ///< h * lambda_est
+};
+
+typedef void (*solverfun)(void*, solverstats&);
 
 // Some functions for reporting values during a
 // simulation run
@@ -122,7 +148,12 @@ public:
   void push(mrgsolve::evdata x);
   double mtime(double time_);///< creates evdata object for simple model event time
   double tad();///< calculates time after dose
-}; 
+  mrgsolve::solverstats solver();///< ODE solver statistics at the current time
+  // Keep new data members at the end so that models compiled against
+  // earlier headers see the same layout for the members above
+  void* solver_ptr; ///< ODE solver object; set by mrgsolve
+  mrgsolve::solverfun solver_query; ///< fills solverstats from solver_ptr
+};
 
 //! vector of doubles
 typedef std::vector<double> dvec;

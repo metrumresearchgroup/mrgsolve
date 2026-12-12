@@ -148,7 +148,8 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   prob.pass_envir(&envir);
   const unsigned int neq = prob.neq();
   LSODA solver(neq, mod);
-  
+  prob.pass_solver(&solver);
+
   recstack a(NID);
   
   unsigned int obscount = 0;
@@ -409,6 +410,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
     prob.rown(crow);
     
     prob.reset_newid(id);
+    solver.new_id();
     if(used_mtimehx) mtimehx.clear();  
     
     if(i==0) {

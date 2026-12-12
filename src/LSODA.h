@@ -15,6 +15,7 @@
 #include <cmath>
 #include <memory>
 #include <vector>
+#include "mrgsolv.h"
 class odeproblem;
 typedef odeproblem*  dtype;
 
@@ -134,6 +135,9 @@ public:
                   const vector<double> &w);
     
     static bool abs_compare(double a, double b);
+
+    void stats(mrgsolve::solverstats& ans) const;
+    void new_id();
     // WAS PRIVATE    
     // const size_t neq;
     int kflag=0, jstart=0;
@@ -186,5 +190,7 @@ private:
     // public:
     //     dtype param = nullptr;
 };
+
+void lsoda_solverstats(void* solver, mrgsolve::solverstats& ans);
 
 #endif /* end of include guard: LSODE_H */

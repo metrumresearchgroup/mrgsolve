@@ -59,6 +59,11 @@ NULL
 #' @param capture a character vector or comma-separated string of additional 
 #' model variables to capture; these variables will be added to the capture 
 #' list for the current call to `mread()` only.
+#' @param solverstats if `TRUE`, add code to `$TABLE` that captures ODE solver
+#' statistics (see [stiffness()]). The model is built in a separate
+#' directory under `soloc`, so a build with and a build without solver
+#' statistics can be used in the same session. This argument is
+#' experimental; it may change or be removed at any time without notice.
 #' @param ... passed to [mrgsolve::update()]; also arguments passed
 #' to `mread()` from `mread_cache()`.
 #' 
@@ -151,14 +156,18 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
                   quiet = getOption("mrgsolve_mread_quiet", FALSE),
                   check.bounds = FALSE, warn = TRUE, 
                   soloc = getOption("mrgsolve.soloc", tempdir()),
-                  capture = NULL,
+                  capture = NULL, solverstats = FALSE,
                   preclean = FALSE, recover = FALSE, ...) {
-  
+
   if(!identical(basename(model), as.character(model))) {
     project <- dirname(model)
     model <- basename(model)
   }
-  
+
+  # Solver statistics builds go in their own directory
+  solverstats <- isTRUE(solverstats)
+  if(solverstats) soloc <- solver_soloc(soloc)
+
   quiet <- isTRUE(quiet)
   
   warn <- isTRUE(warn)
@@ -205,6 +214,9 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   ENV <- handle_ENV(spec[["ENV"]], build[["project"]])
   if("SET" %in% names(spec)) spec[["SET"]] <- ""
   if("ENV" %in% names(spec)) spec[["ENV"]] <- ""
+  
+  ## Code and captures for solver statistics (solverstats = TRUE)
+  spec <- inject_solverstats_code(spec, solverstats)
   
   # mread parse env ----
   mread.env <- parse_env(
@@ -437,6 +449,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   x@shlib[["source"]] <- file.path(build[["soloc"]],build[["compfile"]])
   x@shlib[["md5"]] <- build[["md5"]]
   x@shlib[["call_event"]] <- "EVENT" %in% names(spec)
+  x@shlib[["solverstats"]] <- solverstats
 
   # build----
   # In soloc directory
@@ -616,23 +629,26 @@ mread_cache <- function(model = NULL,
                         code = NULL, 
                         soloc = getOption("mrgsolve.soloc", tempdir()), 
                         quiet = FALSE, 
-                        preclean = FALSE, 
-                        capture = NULL, ...) {
-  
+                        preclean = FALSE,
+                        capture = NULL, solverstats = FALSE, ...) {
+
   if (!identical(basename(model), as.character(model))) {
     project <- dirname(model)
     model <- basename(model)
   }
-  
+
   if(is.character(capture)) preclean <- TRUE
-  
-  build <- new_build(file, model, project, soloc, code, preclean) 
+
+  # Solver statistics builds are cached in their own directory
+  build_soloc <- if(isTRUE(solverstats)) solver_soloc(soloc) else soloc
+
+  build <- new_build(file, model, project, build_soloc, code, preclean)
   
   cache_file <- file.path(build$soloc, "mrgmod_cache.RDS")
   
   ## If the cache file doesn't exist, build and return
   te <- file.exists(cache_file) & !preclean
-  t0 <- t1 <- t2 <- t3 <- t4 <- FALSE
+  t0 <- t1 <- t2 <- t3 <- t4 <- t5 <- FALSE
   
   if(te) {
     x <- readRDS(cache_file)
@@ -642,9 +658,10 @@ mread_cache <- function(model = NULL,
     }
     t3 <- file.exists(sodll(x))
     t4 <- length(x@shlib[["include"]])==0
+    t5 <- identical(isTRUE(x@shlib[["solverstats"]]), isTRUE(solverstats))
   }
   
-  if(all(t0,t1,t2,t3,t4,te)) {
+  if(all(t0,t1,t2,t3,t4,t5,te)) {
     if(!quiet) message("Loading model from cache.")
     loadso(x)
     return(update(x,...,strict=FALSE))
@@ -652,7 +669,7 @@ mread_cache <- function(model = NULL,
   
   x <- mread(
     build$model, project, soloc=soloc, quiet=quiet, 
-    file = basename(build$modfile), capture = capture, ...
+    file = basename(build$modfile), capture = capture, solverstats = solverstats, ...
   )
   
   saveRDS(x,file=cache_file)
