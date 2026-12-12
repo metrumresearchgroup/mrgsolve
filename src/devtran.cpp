@@ -524,6 +524,20 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
         }
       }
       
+      // locf: advance using the covariates from the previous record, then copy
+      // the covariates for this record so that F, ALAG, D, and R (read from
+      // $MAIN below) come from the record being processed
+      if(!nocb) {
+        prob.advance(tfrom,tto,solver);
+        if(dat.any_copy && this_rec->from_data()) {
+          // will call lsoda_init
+          dat.copy_parameters(this_rec->pos(), &prob);
+          if(!this_rec->is_lagged()) {
+            prob.init_call_record(tto);
+          }
+        }
+      }
+      
       // Some non-observation event happening
       // Note that F needs to get updated at every dose including addl
       // but rate is fixed to the parent rate and we only verify infusions 
@@ -650,17 +664,8 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
         }
       } // is_dose
       
-      prob.advance(tfrom,tto,solver);
-      
-      if(!nocb && dat.any_copy) {
-        if(this_rec->from_data()) {
-          // will call lsoda_init
-          dat.copy_parameters(this_rec->pos(), &prob);
-          if(!this_rec->is_lagged()) {
-            prob.init_call_record(tto);
-            this_rec->fn(prob.fbio(this_rec->cmtn()));
-          }
-        }
+      if(nocb) {
+        prob.advance(tfrom,tto,solver);
       }
       
       if(this_rec->evid() != 2) {

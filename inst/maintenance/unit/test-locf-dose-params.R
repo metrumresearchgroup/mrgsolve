@@ -1,0 +1,184 @@
+# Copyright (C) 2013 - 2026  Metrum Research Group
+#
+# This file is part of mrgsolve.
+#
+# mrgsolve is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 2 of the License, or
+# (at your option) any later version.
+#
+# mrgsolve is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
+
+# F, ALAG, D, and R come from the dose's own data set row in both nocb = TRUE
+# and nocb = FALSE (see inst/maintenance/plans/locf-update.md).
+#
+# The oracle is independent of either mode: the model is linear and CL, V, KA
+# are constant, so the expected profile is the superposition of single-dose
+# simulations, each run with only that dose row's values.
+
+library(testthat)
+library(mrgsolve)
+Sys.setenv(R_TESTS="")
+options("mrgsolve_mread_quiet"=TRUE)
+
+code <- '
+$PARAM CL = 5, V = 50, KA = 0.15, FV = 1, LAGV = 0, DURV = 0, RATEV = 0, JUNK = 0
+$CMT GUT CENT
+$PKMODEL ncmt = 1, depot = TRUE
+$MAIN
+F_GUT = FV;
+ALAG_GUT = LAGV;
+D_GUT = DURV;
+R_GUT = RATEV;
+'
+
+mod <- mcode("test-locf-dose-params", code, quiet = TRUE)
+
+dose_time <- c(0, 24, 48, 72)
+
+# Adjacent rows always differ so a stale (previous-row) value never matches
+vals <- list(
+  FV    = c(0.5, 1.0, 0.25, 0.75),
+  FV0   = c(0.5, 0, 1.0, 0.25),
+  LAGV  = c(1, 3, 0.5, 2),
+  DURV  = c(2, 6, 3, 8),
+  RATEV = c(250, 100, 400, 150)
+)
+
+# Observation times never coincide with dose times or dose time + lag
+obs <- sort(c(seq(0.37, 110, by = 1.9), 5.123, 29.77, 52.71, 77.31))
+
+# `target` is the dose parameter under test; the rest are neutral. `lag`
+# sets ALAG for targets other than LAGV.
+make_pars <- function(target, lag = "none") {
+  p <- list(FV = 1, LAGV = 0, DURV = 0, RATEV = 0)
+  p <- lapply(p, rep, length(dose_time))
+  tcol <- if(target == "FV0") "FV" else target
+  p[[tcol]] <- vals[[target]]
+  if(target != "LAGV") {
+    p$LAGV <- switch(lag, none = rep(0, 4), constant = rep(1.5, 4), varying = vals$LAGV)
+  }
+  p
+}
+
+make_data <- function(p, rows = seq_along(dose_time), dense = FALSE) {
+  rate <- if(any(p$DURV > 0)) -2 else if(any(p$RATEV > 0)) -1 else 0
+  d <- data.frame(
+    ID = 1, time = dose_time[rows], evid = 1, cmt = 1, amt = 1000, rate = rate,
+    FV = p$FV[rows], LAGV = p$LAGV[rows], DURV = p$DURV[rows],
+    RATEV = p$RATEV[rows], JUNK = 0
+  )
+  if(dense) {
+    # Observation rows between doses carry wild dose-parameter values that
+    # must not leak into any dose
+    ob <- data.frame(
+      ID = 1, time = dose_time + 12, evid = 0, cmt = 1, amt = 0, rate = 0,
+      FV = 9, LAGV = 9, DURV = 9, RATEV = 9, JUNK = 1
+    )
+    d <- rbind(d, ob)
+    d <- d[order(d$time, -d$evid), ]
+  }
+  d
+}
+
+sim <- function(d, nocb) {
+  o <- mrgsim_df(mod, data = d, nocb = nocb, recsort = 3, end = -1,
+                 add = obs, obsaug = TRUE)
+  o <- o[o$time %in% obs, c("time", "GUT", "CENT")]
+  rownames(o) <- NULL
+  o
+}
+
+oracle <- function(p) {
+  total <- NULL
+  for(r in seq_along(dose_time)) {
+    o <- sim(make_data(p, rows = r), nocb = TRUE)
+    if(is.null(total)) {
+      total <- o
+    } else {
+      total$GUT <- total$GUT + o$GUT
+      total$CENT <- total$CENT + o$CENT
+    }
+  }
+  total
+}
+
+expect_own_row <- function(p, dense, info) {
+  ref <- oracle(p)
+  d <- make_data(p, dense = dense)
+  for(nocb in c(TRUE, FALSE)) {
+    o <- sim(d, nocb)
+    expect_identical(o$time, ref$time, info = info)
+    expect_equal(o$GUT, ref$GUT, tolerance = 1e-8, info = paste(info, "nocb", nocb))
+    expect_equal(o$CENT, ref$CENT, tolerance = 1e-8, info = paste(info, "nocb", nocb))
+  }
+}
+
+test_that("F, ALAG, D, R come from the dose record in nocb and locf", {
+  cases <- expand.grid(
+    target = c("FV", "FV0", "LAGV", "DURV", "RATEV"),
+    lag = c("none", "constant", "varying"),
+    dense = c(FALSE, TRUE),
+    stringsAsFactors = FALSE
+  )
+  # LAGV is its own lag; the lag argument is meaningless for it
+  cases <- cases[!(cases$target == "LAGV" & cases$lag != "varying"), ]
+  for(i in seq_len(nrow(cases))) {
+    with(cases[i, ], {
+      p <- make_pars(target, lag)
+      expect_own_row(p, dense, info = paste(target, lag, dense))
+    })
+  }
+})
+
+test_that("ADDL doses use the parent dose record in nocb and locf", {
+  d1 <- data.frame(ID = 1, time = 0, evid = 1, cmt = 1, amt = 1000, rate = 0,
+                   addl = 3, ii = 24, FV = 0.5, LAGV = 2, DURV = 0, RATEV = 0,
+                   JUNK = 0)
+  d2 <- d1[rep(1, 4), ]
+  d2$time <- seq(0, 72, 24)
+  d2$addl <- 0
+  d2$ii <- 0
+  ref <- sim(d2, nocb = TRUE)
+  for(nocb in c(TRUE, FALSE)) {
+    expect_equal(sim(d1, nocb), ref, tolerance = 1e-8)
+  }
+})
+
+test_that("steady state doses with lag: locf matches nocb", {
+  p <- make_pars("LAGV")
+  d <- make_data(p)
+  d$ss <- 1
+  d$ii <- 12
+  d$amt <- 100
+  d$FV <- c(0.5, 1, 0.25, 0.75)
+  ref <- sim(d, nocb = TRUE)
+  expect_equal(sim(d, nocb = FALSE), ref, tolerance = 1e-8)
+})
+
+test_that("covariates for PK parameters still advance by locf / nocb", {
+  # CL changes on the dose rows; the advance must still use the previous
+  # record's CL under locf and the next record's CL under nocb
+  m <- mcode("test-locf-cl", '
+$PARAM CL = 1, V = 10, KA = 1, FV = 1
+$CMT GUT CENT
+$PKMODEL ncmt = 1, depot = TRUE
+$MAIN F_GUT = FV;
+', quiet = TRUE)
+  d <- data.frame(ID = 1, time = c(0, 10), evid = 1, cmt = 2, amt = 100,
+                  CL = c(1, 4), FV = 1)
+  at <- function(nocb) {
+    mrgsim_df(m, data = d, nocb = nocb, recsort = 3, end = -1,
+              add = 9.99, obsaug = TRUE)
+  }
+  pre <- function(o) o$CENT[o$time == 9.99]
+  # Before the second dose: locf advances with CL = 1, nocb with CL = 4
+  expect_equal(pre(at(FALSE)), 100 * exp(-1 * 9.99 / 10), tolerance = 1e-6)
+  expect_equal(pre(at(TRUE)),  100 * exp(-4 * 9.99 / 10), tolerance = 1e-6)
+})
