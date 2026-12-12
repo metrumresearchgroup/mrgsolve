@@ -224,3 +224,107 @@ test_that("observation record with cmt = 0 after a dose does not crash locf", {
     expect_equal(nrow(out), 4)
   }
 })
+
+# All four dose parameters varying together, both dosing compartments,
+# several subjects ---------------------------------------------------------
+#
+# A dose can't use a modeled duration and a modeled rate at once, so rows
+# alternate between D-type (modeled duration, rate = -2) and R-type (modeled
+# rate, rate = -1). Across the rows F, ALAG, D, and R all vary. Each subject
+# gets the same values cyclically shifted so subjects differ and adjacent rows
+# always differ.
+
+code_all <- '
+$PLUGIN N_CMT
+$PARAM CL = 5, V = 50, KA = 0.15, FV = 1, LAGV = 0, DURV = 0, RATEV = 0
+$CMT GUT CENT
+$PKMODEL ncmt = 1, depot = TRUE
+$MAIN
+F_GUT = FV;    F_CENT = FV;
+ALAG_GUT = LAGV; ALAG_CENT = LAGV;
+D_GUT = DURV;  D_CENT = DURV;
+R_GUT = RATEV; R_CENT = RATEV;
+'
+
+mod_all <- mcode("test-locf-dose-params-all", code_all, quiet = TRUE)
+
+all_vals <- list(
+  FV    = c(0.5, 1.0, 0.25, 0.75),
+  LAGV  = c(1, 3, 0.5, 2),
+  DURV  = c(2, 6, 3, 8),
+  RATEV = c(250, 100, 400, 150),
+  kind  = c("D", "R", "D", "R")
+)
+
+shift <- function(x, k) x[(seq_along(x) - 1 + k) %% length(x) + 1]
+
+make_all_data <- function(cmt, ids = 1:3, dense = FALSE) {
+  d <- do.call(rbind, lapply(ids, function(id) {
+    k <- id - 1
+    kind <- shift(all_vals$kind, k)
+    data.frame(
+      ID = id, time = dose_time, evid = 1, cmt = rep_len(cmt, 4), amt = 1000,
+      rate = ifelse(kind == "D", -2, -1),
+      FV = shift(all_vals$FV, k), LAGV = shift(all_vals$LAGV, k),
+      DURV = ifelse(kind == "D", shift(all_vals$DURV, k), 0),
+      RATEV = ifelse(kind == "R", shift(all_vals$RATEV, k), 0)
+    )
+  }))
+  if(dense) {
+    ob <- do.call(rbind, lapply(ids, function(id) {
+      data.frame(ID = id, time = dose_time + 12, evid = 0, cmt = 1, amt = 0,
+                 rate = 0, FV = 9, LAGV = 9, DURV = 9, RATEV = 9)
+    }))
+    d <- rbind(d, ob)
+    d <- d[order(d$ID, d$time, -d$evid), ]
+  }
+  d
+}
+
+sim_all <- function(d, nocb) {
+  o <- mrgsim_df(mod_all, data = d, nocb = nocb, recsort = 3, end = -1,
+                 add = obs, obsaug = TRUE)
+  o <- o[o$time %in% obs, c("ID", "time", "GUT", "CENT")]
+  rownames(o) <- NULL
+  o
+}
+
+# Sum of single-dose simulations, by subject
+oracle_all <- function(d) {
+  doses <- d[d$evid == 1, ]
+  total <- NULL
+  for(i in seq_len(nrow(doses))) {
+    o <- sim_all(doses[i, ], nocb = TRUE)
+    if(is.null(total)) {
+      total <- o
+    } else {
+      key <- paste(o$ID, o$time)
+      total <- rbind(total, o)
+      total <- aggregate(cbind(GUT, CENT) ~ ID + time, data = total, FUN = sum)
+    }
+  }
+  total <- total[order(total$ID, total$time), ]
+  rownames(total) <- NULL
+  total
+}
+
+test_that("F, ALAG, D, R all varying, several subjects, GUT and CENT doses", {
+  for(cmt in list(1, 2, c(1, 2, 2, 1))) {
+    for(dense in c(FALSE, TRUE)) {
+      d <- make_all_data(cmt, dense = dense)
+      ref <- oracle_all(d)
+      info <- paste("cmt", paste(cmt, collapse = ","), "dense", dense)
+      for(nocb in c(TRUE, FALSE)) {
+        o <- sim_all(d, nocb)
+        o <- o[order(o$ID, o$time), ]
+        rownames(o) <- NULL
+        expect_identical(o$ID, ref$ID, info = info)
+        expect_identical(o$time, ref$time, info = info)
+        expect_equal(o$GUT, ref$GUT, tolerance = 1e-8,
+                     info = paste(info, "nocb", nocb))
+        expect_equal(o$CENT, ref$CENT, tolerance = 1e-8,
+                     info = paste(info, "nocb", nocb))
+      }
+    }
+  }
+})
