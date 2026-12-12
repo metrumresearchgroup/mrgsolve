@@ -30,7 +30,7 @@ options("mrgsolve_mread_quiet"=TRUE)
 code <- '
 $PARAM CL = 5, V = 50, KA = 0.15, FV = 1, LAGV = 0, DURV = 0, RATEV = 0, JUNK = 0
 $CMT GUT CENT
-$PKMODEL ncmt = 1, depot = TRUE
+$PKMODEL advan = 2
 $MAIN
 F_GUT = FV;
 ALAG_GUT = LAGV;
@@ -199,7 +199,7 @@ test_that("covariates for PK parameters still advance by locf / nocb", {
   m <- mcode("test-locf-cl", '
 $PARAM CL = 1, V = 10, KA = 1, FV = 1
 $CMT GUT CENT
-$PKMODEL ncmt = 1, depot = TRUE
+$PKMODEL advan = 2
 $MAIN F_GUT = FV;
 ', quiet = TRUE)
   d <- data.frame(ID = 1, time = c(0, 10), evid = 1, cmt = 2, amt = 100,
@@ -238,7 +238,7 @@ code_all <- '
 $PLUGIN N_CMT
 $PARAM CL = 5, V = 50, KA = 0.15, FV = 1, LAGV = 0, DURV = 0, RATEV = 0
 $CMT GUT CENT
-$PKMODEL ncmt = 1, depot = TRUE
+$PKMODEL advan = 2
 $MAIN
 F_GUT = FV;    F_CENT = FV;
 ALAG_GUT = LAGV; ALAG_CENT = LAGV;
