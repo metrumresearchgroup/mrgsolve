@@ -379,3 +379,58 @@ test_that("ADDL and ss with D, R, F, ALAG varying across subjects", {
     }
   }
 })
+
+# Observation and dose records at the same time ------------------------------
+#
+# Layout used by wrappers (e.g. campsis): observation rows at every time,
+# including the dose times, as a separate row either before or after the dose
+# row. The dose takes F and ALAG from its own row whichever order the rows are
+# in and whatever the observation row carries. Output is compared record for
+# record (rows share a time), against one single-dose run per dose with the
+# same row layout.
+
+same_time_data <- function(order, obs_value, doses = 1:3) {
+  t_obs <- 0:72
+  occ_F <- c(0.5, 1.0, 0.25)
+  occ_LAG <- c(1, 3, 0.5)
+  dose_at <- c(0, 24, 48)
+  rows <- lapply(t_obs, function(t) {
+    k <- findInterval(t, dose_at)
+    prev <- max(findInterval(t - 1e-6, dose_at), 1)
+    ov <- if(obs_value == "own") k else if(obs_value == "previous") prev else 0
+    ob <- data.frame(ID = 1, time = t, evid = 0, cmt = 1, amt = 0,
+                     FV = if(ov == 0) 9 else occ_F[ov],
+                     LAGV = if(ov == 0) 9 else occ_LAG[ov],
+                     DURV = 0, RATEV = 0, rate = 0)
+    dr <- NULL
+    if(t %in% dose_at[doses]) {
+      dr <- data.frame(ID = 1, time = t, evid = 1, cmt = 1, amt = 1000,
+                       FV = occ_F[k], LAGV = occ_LAG[k], DURV = 0, RATEV = 0,
+                       rate = 0)
+    }
+    if(order == "obs_first") rbind(ob, dr) else rbind(dr, ob)
+  })
+  do.call(rbind, rows)
+}
+
+test_that("observation and dose records at the same time", {
+  for(order in c("obs_first", "dose_first")) {
+    for(obs_value in c("own", "previous", "wild")) {
+      info <- paste(order, obs_value)
+      # Single-dose references share the layout so records line up
+      refs <- lapply(1:3, function(k) {
+        d <- same_time_data(order, obs_value, doses = k)
+        o <- mrgsim_df(mod, data = d, nocb = TRUE, obsonly = TRUE)
+        o$CENT
+      })
+      ref <- Reduce(`+`, refs)
+      d <- same_time_data(order, obs_value)
+      for(nocb in c(TRUE, FALSE)) {
+        o <- mrgsim_df(mod, data = d, nocb = nocb, obsonly = TRUE)
+        expect_equal(nrow(o), sum(d$evid == 0), info = info)
+        expect_equal(o$CENT, ref, tolerance = 1e-8,
+                     info = paste(info, "nocb", nocb))
+      }
+    }
+  }
+})
