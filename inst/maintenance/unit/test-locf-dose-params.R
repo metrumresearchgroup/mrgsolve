@@ -328,3 +328,54 @@ test_that("F, ALAG, D, R all varying, several subjects, GUT and CENT doses", {
     }
   }
 })
+
+# ADDL and steady state with D and R varying across subjects ----------------
+#
+# `addl` and `ss` doses repeat a dose record, so there is no per-record oracle
+# like above. Reference: each subject simulated alone with nocb = TRUE (which
+# uses the dose record's own values). The multi-subject run in either mode must
+# match, which also checks that nothing leaks between subjects. `ii` is long
+# enough that infusion duration + lag fits within it, and addl doses finish
+# before the next data row.
+
+dose_rows <- function(id, rows, cmt, extra) {
+  k <- id - 1
+  kind <- shift(all_vals$kind, k)[rows]
+  d <- data.frame(
+    ID = id, time = dose_time[rows], evid = 1, cmt = cmt, amt = 1000,
+    rate = ifelse(kind == "D", -2, -1),
+    FV = shift(all_vals$FV, k)[rows], LAGV = shift(all_vals$LAGV, k)[rows],
+    DURV = ifelse(kind == "D", shift(all_vals$DURV, k)[rows], 0),
+    RATEV = ifelse(kind == "R", shift(all_vals$RATEV, k)[rows], 0)
+  )
+  for(n in names(extra)) d[[n]] <- extra[[n]]
+  d
+}
+
+repeat_cases <- list(
+  addl_one_row  = list(rows = 1,      extra = list(addl = 3, ii = 24)),
+  addl_two_rows = list(rows = 1:2,    extra = list(addl = 1, ii = 12)),
+  ss_one_row    = list(rows = 1,      extra = list(ss = 1, ii = 24)),
+  ss_two_rows   = list(rows = c(1, 3), extra = list(ss = 1, ii = 24)),
+  ss_with_addl  = list(rows = 1,      extra = list(ss = 1, ii = 24, addl = 2))
+)
+
+test_that("ADDL and ss with D, R, F, ALAG varying across subjects", {
+  for(cmt in c(1, 2)) {
+    for(nm in names(repeat_cases)) {
+      cs <- repeat_cases[[nm]]
+      d <- do.call(rbind, lapply(1:3, dose_rows, rows = cs$rows, cmt = cmt,
+                                 extra = cs$extra))
+      ref <- do.call(rbind, lapply(1:3, function(i) {
+        sim_all(d[d$ID == i, ], nocb = TRUE)
+      }))
+      for(nocb in c(TRUE, FALSE)) {
+        o <- sim_all(d, nocb)
+        info <- paste(nm, "cmt", cmt, "nocb", nocb)
+        expect_identical(o$time, ref$time, info = info)
+        expect_equal(o$GUT, ref$GUT, tolerance = 1e-8, info = info)
+        expect_equal(o$CENT, ref$CENT, tolerance = 1e-8, info = info)
+      }
+    }
+  }
+})
