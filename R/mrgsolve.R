@@ -495,8 +495,20 @@ mrgsim_nid <- function(x, nid, events = ev(), ...) {
 #' (possibly) not hold if the lag time changes prior to the last dose in the 
 #' `addl` sequence.  This known limitation shouldn't affect `tad` calculation 
 #' in most common dosing lag time implementations.  
-#' @param nocb if `TRUE`, use next observation carry backward method; 
-#' otherwise, use `locf`.  
+#' @param nocb if `TRUE`, use next observation carry backward method;
+#' otherwise, use `locf` (last observation carry forward).  With `nocb`, the
+#' covariates on the record the system is advancing _to_ are used to advance
+#' it; with `locf`, the covariates on the current record are used to advance
+#' the system to the next record.  In both cases, the modeled bioavailability
+#' (`F`), lag time (`ALAG`), duration (`D`), and rate (`R`) for a dose come from
+#' the covariates on the dose record itself.  With `locf` and a data set that
+#' has parameter columns, `$MAIN` is evaluated twice for each data set record:
+#' once with the previous record's covariates to advance the system and again
+#' after the covariates on the record are copied, so that dose-related
+#' parameters and the `$EVENT` and `$TABLE` blocks reflect the record.
+#' `$MAIN` code with side effects (counters, random draws) can therefore run
+#' more than once per record; `$EVENT` and `$TABLE` are evaluated once per
+#' record.
 #' @param skip_init_calc don't use `$MAIN` to calculate initial conditions.
 #' @param ss_n maximum number of iterations for determining steady state for 
 #' the PK system; a warning will be issued if steady state is not achieved 

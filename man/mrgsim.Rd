@@ -119,7 +119,19 @@ always be true if the lag time doesn't change over time.  But it might
 in most common dosing lag time implementations.}
 
 \item{nocb}{if \code{TRUE}, use next observation carry backward method;
-otherwise, use \code{locf}.}
+otherwise, use \code{locf} (last observation carry forward).  With \code{nocb}, the
+covariates on the record the system is advancing \emph{to} are used to advance
+it; with \code{locf}, the covariates on the current record are used to advance
+the system to the next record.  In both cases, the modeled bioavailability
+(\code{F}), lag time (\code{ALAG}), duration (\code{D}), and rate (\code{R}) for a dose come from
+the covariates on the dose record itself.  With \code{locf} and a data set that
+has parameter columns, \verb{$MAIN} is evaluated twice for each data set record:
+once with the previous record's covariates to advance the system and again
+after the covariates on the record are copied, so that dose-related
+parameters and the \verb{$EVENT} and \verb{$TABLE} blocks reflect the record.
+\verb{$MAIN} code with side effects (counters, random draws) can therefore run
+more than once per record; \verb{$EVENT} and \verb{$TABLE} are evaluated once per
+record.}
 
 \item{skip_init_calc}{don't use \verb{$MAIN} to calculate initial conditions.}
 
