@@ -151,15 +151,46 @@ test_that("ADDL doses use the parent dose record in nocb and locf", {
   }
 })
 
+# With sparse data and constant PK parameters, nocb and locf must agree
+# when dose parameters come from the dose record
+sparse_data <- function(time, evid = 1, cmt = 1, ...) {
+  d <- data.frame(ID = 1, time = time, evid = evid, cmt = cmt, amt = 1000,
+                  rate = 0, addl = 0, ii = 0, ss = 0, FV = 1, LAGV = 0,
+                  DURV = 0, RATEV = 0, JUNK = 0)
+  args <- list(...)
+  for(n in names(args)) d[[n]] <- args[[n]]
+  d
+}
+
+expect_modes_agree <- function(d, info) {
+  expect_equal(sim(d, nocb = FALSE), sim(d, nocb = TRUE), tolerance = 1e-8,
+               info = info)
+}
+
 test_that("steady state doses with lag: locf matches nocb", {
-  p <- make_pars("LAGV")
-  d <- make_data(p)
-  d$ss <- 1
-  d$ii <- 12
-  d$amt <- 100
-  d$FV <- c(0.5, 1, 0.25, 0.75)
-  ref <- sim(d, nocb = TRUE)
-  expect_equal(sim(d, nocb = FALSE), ref, tolerance = 1e-8)
+  d <- sparse_data(c(0, 48), ss = 1, ii = 12, amt = 100,
+                   FV = c(0.5, 1), LAGV = c(1, 3))
+  expect_modes_agree(d, "ss bolus")
+  d$rate <- -2
+  d$DURV <- c(2, 5)
+  expect_modes_agree(d, "ss infusion")
+})
+
+test_that("infusions with lag and addl: locf matches nocb", {
+  d <- sparse_data(c(0, 40), addl = 2, ii = 8, rate = -2,
+                   FV = c(0.5, 1), LAGV = c(1, 3), DURV = c(2, 5))
+  expect_modes_agree(d, "infusion addl")
+})
+
+test_that("evid 4 with lag: locf matches nocb", {
+  d <- sparse_data(c(0, 30), evid = c(1, 4), FV = c(0.5, 1), LAGV = c(1, 3))
+  expect_modes_agree(d, "evid 4")
+})
+
+test_that("zero F dose turning a compartment on: locf matches nocb", {
+  d <- sparse_data(c(0, 24, 48), evid = c(2, 1, 1), cmt = c(-1, 1, 1),
+                   FV = c(1, 0, 1), LAGV = c(0, 1, 2))
+  expect_modes_agree(d, "F = 0 on off compartment")
 })
 
 test_that("covariates for PK parameters still advance by locf / nocb", {
