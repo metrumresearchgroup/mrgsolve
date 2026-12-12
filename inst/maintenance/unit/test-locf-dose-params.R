@@ -213,3 +213,14 @@ $MAIN F_GUT = FV;
   expect_equal(pre(at(FALSE)), 100 * exp(-1 * 9.99 / 10), tolerance = 1e-6)
   expect_equal(pre(at(TRUE)),  100 * exp(-4 * 9.99 / 10), tolerance = 1e-6)
 })
+
+test_that("observation record with cmt = 0 after a dose does not crash locf", {
+  # Used to read F[-1] (cmtn() as unsigned) under nocb = FALSE
+  d <- data.frame(ID = 1, time = c(0, 12, 24, 36), evid = c(1, 0, 1, 0),
+                  cmt = c(1, 0, 1, 0), amt = c(1000, 0, 1000, 0),
+                  FV = c(0.5, 9, 1, 9))
+  for(nocb in c(TRUE, FALSE)) {
+    out <- mrgsim_df(mod, data = d, nocb = nocb)
+    expect_equal(nrow(out), 4)
+  }
+})
