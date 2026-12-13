@@ -16,11 +16,17 @@
 # along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
 
 # F, ALAG, D, and R come from the dose's own data set row in both nocb = TRUE
-# and nocb = FALSE (see inst/maintenance/plans/locf-update.md).
+# and nocb = FALSE.
 #
 # The oracle is independent of either mode: the model is linear and CL, V, KA
 # are constant, so the expected profile is the superposition of single-dose
 # simulations, each run with only that dose row's values.
+#
+# After the oracle is generated, we simulate a regular data set under 
+# locf or nocb and compare. 
+#
+
+
 
 library(testthat)
 library(mrgsolve)
@@ -28,7 +34,9 @@ Sys.setenv(R_TESTS="")
 options("mrgsolve_mread_quiet"=TRUE)
 
 code <- '
-$PARAM CL = 5, V = 50, KA = 0.15, FV = 1, LAGV = 0, DURV = 0, RATEV = 0, JUNK = 0
+$PARAM 
+CL = 5, V = 50, KA = 0.15, FV = 1, LAGV = 0
+DURV = 0, RATEV = 0, JUNK = 0
 $CMT GUT CENT
 $PKMODEL advan = 2
 $MAIN
@@ -54,32 +62,58 @@ vals <- list(
 # Observation times never coincide with dose times or dose time + lag
 obs <- sort(c(seq(0.37, 110, by = 1.9), 5.123, 29.77, 52.71, 77.31))
 
+# Make the per-dose values of FV, LAGV, DURV, and RATEV for one test case.
 # `target` is the dose parameter under test; the rest are neutral. `lag`
 # sets ALAG for targets other than LAGV.
-make_pars <- function(target, lag = "none") {
+make_pars <-function(target, lag = "none") {
   p <- list(FV = 1, LAGV = 0, DURV = 0, RATEV = 0)
   p <- lapply(p, rep, length(dose_time))
   tcol <- if(target == "FV0") "FV" else target
   p[[tcol]] <- vals[[target]]
   if(target != "LAGV") {
-    p$LAGV <- switch(lag, none = rep(0, 4), constant = rep(1.5, 4), varying = vals$LAGV)
+    p$LAGV <- switch(
+      lag, 
+      none = rep(0, 4), 
+      constant = rep(1.5, 4), 
+      varying = vals$LAGV
+    )
   }
   p
 }
 
+# Make a one-subject dosing data set from the values in `p`. `rows` picks which
+# doses to include; `dense = TRUE` adds observation rows between doses with
+# junk dose-parameter values.
 make_data <- function(p, rows = seq_along(dose_time), dense = FALSE) {
   rate <- if(any(p$DURV > 0)) -2 else if(any(p$RATEV > 0)) -1 else 0
   d <- data.frame(
-    ID = 1, time = dose_time[rows], evid = 1, cmt = 1, amt = 1000, rate = rate,
-    FV = p$FV[rows], LAGV = p$LAGV[rows], DURV = p$DURV[rows],
-    RATEV = p$RATEV[rows], JUNK = 0
+    ID = 1, 
+    time = dose_time[rows], 
+    evid = 1, 
+    cmt = 1, 
+    amt = 1000, 
+    rate = rate,
+    FV = p$FV[rows], 
+    LAGV = p$LAGV[rows], 
+    DURV = p$DURV[rows],
+    RATEV = p$RATEV[rows], 
+    JUNK = 0
   )
   if(dense) {
     # Observation rows between doses carry wild dose-parameter values that
     # must not leak into any dose
     ob <- data.frame(
-      ID = 1, time = dose_time + 12, evid = 0, cmt = 1, amt = 0, rate = 0,
-      FV = 9, LAGV = 9, DURV = 9, RATEV = 9, JUNK = 1
+      ID = 1, 
+      time = dose_time + 12, 
+      evid = 0, 
+      cmt = 1, 
+      amt = 0, 
+      rate = 0,
+      FV = 9, 
+      LAGV = 9,
+      DURV = 9, 
+      RATEV = 9, 
+      JUNK = 1
     )
     d <- rbind(d, ob)
     d <- d[order(d$time, -d$evid), ]
@@ -88,13 +122,25 @@ make_data <- function(p, rows = seq_along(dose_time), dense = FALSE) {
 }
 
 sim <- function(d, nocb) {
-  o <- mrgsim_df(mod, data = d, nocb = nocb, recsort = 3, end = -1,
-                 add = obs, obsaug = TRUE)
+  o <- mrgsim_df(
+    mod, 
+    data = d, 
+    nocb = nocb, 
+    recsort = 3, 
+    end = -1,
+    add = obs, 
+    obsaug = TRUE
+  )
   o <- o[o$time %in% obs, c("time", "GUT", "CENT")]
   rownames(o) <- NULL
   o
 }
 
+# Sum of single-dose simulations, using the dose parameter values in `p`
+#  1. For each dose time, make a data set with only that dose row
+#  2. Simulate it alone
+#  3. Add its GUT and CENT to the running total (superposition, since the
+#     model is linear); rows line up because every run uses the same `obs` times
 oracle <- function(p) {
   total <- NULL
   for(r in seq_along(dose_time)) {
@@ -109,6 +155,8 @@ oracle <- function(p) {
   total
 }
 
+# Expect each dose to use the values from its own row: simulate all doses
+# together under both `nocb` settings and compare each to `oracle(p)`
 expect_own_row <- function(p, dense, info) {
   ref <- oracle(p)
   d <- make_data(p, dense = dense)
@@ -137,10 +185,23 @@ test_that("F, ALAG, D, R come from the dose record in nocb and locf", {
   }
 })
 
-test_that("ADDL doses use the parent dose record in nocb and locf", {
-  d1 <- data.frame(ID = 1, time = 0, evid = 1, cmt = 1, amt = 1000, rate = 0,
-                   addl = 3, ii = 24, FV = 0.5, LAGV = 2, DURV = 0, RATEV = 0,
-                   JUNK = 0)
+test_that("lagged ADDL doses use parent F and ALAG in nocb and locf", {
+  # This isn't true for non-lagged doses
+  d1 <- data.frame(
+    ID = 1, 
+    time = 0, 
+    evid = 1, 
+    cmt = 1, 
+    amt = 1000, 
+    rate = 0,
+    addl = 3, 
+    ii = 24, 
+    FV = 0.5, 
+    LAGV = 2,
+    DURV = 0, 
+    RATEV = 0,
+    JUNK = 0
+  )
   d2 <- d1[rep(1, 4), ]
   d2$time <- seq(0, 72, 24)
   d2$addl <- 0
@@ -154,9 +215,22 @@ test_that("ADDL doses use the parent dose record in nocb and locf", {
 # With sparse data and constant PK parameters, nocb and locf must agree
 # when dose parameters come from the dose record
 sparse_data <- function(time, evid = 1, cmt = 1, ...) {
-  d <- data.frame(ID = 1, time = time, evid = evid, cmt = cmt, amt = 1000,
-                  rate = 0, addl = 0, ii = 0, ss = 0, FV = 1, LAGV = 0,
-                  DURV = 0, RATEV = 0, JUNK = 0)
+  d <- data.frame(
+    ID = 1, 
+    time = time, 
+    evid = evid, 
+    cmt = cmt, 
+    amt = 1000,
+    rate = 0,
+    addl = 0, 
+    ii = 0, 
+    ss = 0, 
+    FV = 1, 
+    LAGV = 0,
+    DURV = 0, 
+    RATEV = 0, 
+    JUNK = 0
+  )
   args <- list(...)
   for(n in names(args)) d[[n]] <- args[[n]]
   d
@@ -168,8 +242,14 @@ expect_modes_agree <- function(d, info) {
 }
 
 test_that("steady state doses with lag: locf matches nocb", {
-  d <- sparse_data(c(0, 48), ss = 1, ii = 12, amt = 100,
-                   FV = c(0.5, 1), LAGV = c(1, 3))
+  d <- sparse_data(
+    c(0, 48), 
+    ss = 1, 
+    ii = 12, 
+    amt = 100,
+    FV = c(0.5, 1), 
+    LAGV = c(1, 3)
+  )
   expect_modes_agree(d, "ss bolus")
   d$rate <- -2
   d$DURV <- c(2, 5)
@@ -177,19 +257,36 @@ test_that("steady state doses with lag: locf matches nocb", {
 })
 
 test_that("infusions with lag and addl: locf matches nocb", {
-  d <- sparse_data(c(0, 40), addl = 2, ii = 8, rate = -2,
-                   FV = c(0.5, 1), LAGV = c(1, 3), DURV = c(2, 5))
+  d <- sparse_data(
+    c(0, 40), 
+    addl = 2, 
+    ii = 8, 
+    rate = -2,
+    FV = c(0.5, 1), 
+    LAGV = c(1, 3), 
+    DURV = c(2, 5)
+  )
   expect_modes_agree(d, "infusion addl")
 })
 
 test_that("evid 4 with lag: locf matches nocb", {
-  d <- sparse_data(c(0, 30), evid = c(1, 4), FV = c(0.5, 1), LAGV = c(1, 3))
+  d <- sparse_data(
+    c(0, 30), 
+    evid = c(1, 4), 
+    FV = c(0.5, 1), 
+    LAGV = c(1, 3)
+  )
   expect_modes_agree(d, "evid 4")
 })
 
 test_that("zero F dose turning a compartment on: locf matches nocb", {
-  d <- sparse_data(c(0, 24, 48), evid = c(2, 1, 1), cmt = c(-1, 1, 1),
-                   FV = c(1, 0, 1), LAGV = c(0, 1, 2))
+  d <- sparse_data(
+    c(0, 24, 48), 
+    evid = c(2, 1, 1), 
+    cmt = c(-1, 1, 1),
+    FV = c(1, 0, 1), 
+    LAGV = c(0, 1, 2)
+  )
   expect_modes_agree(d, "F = 0 on off compartment")
 })
 
@@ -197,13 +294,20 @@ test_that("covariates for PK parameters still advance by locf / nocb", {
   # CL changes on the dose rows; the advance must still use the previous
   # record's CL under locf and the next record's CL under nocb
   m <- mcode("test-locf-cl", '
-$PARAM CL = 1, V = 10, KA = 1, FV = 1
-$CMT GUT CENT
-$PKMODEL advan = 2
-$MAIN F_GUT = FV;
-', quiet = TRUE)
-  d <- data.frame(ID = 1, time = c(0, 10), evid = 1, cmt = 2, amt = 100,
-                  CL = c(1, 4), FV = 1)
+  $PARAM CL = 1, V = 10, KA = 1, FV = 1
+  $CMT GUT CENT
+  $PKMODEL advan = 2
+  $MAIN F_GUT = FV;
+  ', quiet = TRUE)
+  d <- data.frame(
+    ID = 1, 
+    time = c(0, 10), 
+    evid = 1, 
+    cmt = 2, 
+    amt = 100,
+    CL = c(1, 4), 
+    FV = 1
+  )
   at <- function(nocb) {
     mrgsim_df(m, data = d, nocb = nocb, recsort = 3, end = -1,
               add = 9.99, obsaug = TRUE)
@@ -216,9 +320,15 @@ $MAIN F_GUT = FV;
 
 test_that("observation record with cmt = 0 after a dose does not crash locf", {
   # Used to read F[-1] (cmtn() as unsigned) under nocb = FALSE
-  d <- data.frame(ID = 1, time = c(0, 12, 24, 36), evid = c(1, 0, 1, 0),
-                  cmt = c(1, 0, 1, 0), amt = c(1000, 0, 1000, 0),
-                  FV = c(0.5, 9, 1, 9))
+  # This is fixed with the changes in #1421
+  d <- data.frame(
+    ID = 1, 
+    time = c(0, 12, 24, 36), 
+    evid = c(1, 0, 1, 0),
+    cmt = c(1, 0, 1, 0), 
+    amt = c(1000, 0, 1000, 0),
+    FV = c(0.5, 9, 1, 9)
+  )
   for(nocb in c(TRUE, FALSE)) {
     out <- mrgsim_df(mod, data = d, nocb = nocb)
     expect_equal(nrow(out), 4)
@@ -256,25 +366,46 @@ all_vals <- list(
   kind  = c("D", "R", "D", "R")
 )
 
+# Rotate `x` left by `k`, wrapping around: shift(1:4, 1) is 2, 3, 4, 1
 shift <- function(x, k) x[(seq_along(x) - 1 + k) %% length(x) + 1]
 
+# One dose row per `dose_time` for each subject in `ids`, dosing into `cmt`
+# (recycled over the four doses). `dense = TRUE` adds observation rows between
+# doses with junk dose-parameter values.
 make_all_data <- function(cmt, ids = 1:3, dense = FALSE) {
-  d <- do.call(rbind, lapply(ids, function(id) {
+  doses <- lapply(ids, function(id) {
     k <- id - 1
     kind <- shift(all_vals$kind, k)
     data.frame(
-      ID = id, time = dose_time, evid = 1, cmt = rep_len(cmt, 4), amt = 1000,
+      ID = id, 
+      time = dose_time, 
+      evid = 1, 
+      cmt = rep_len(cmt, 4), 
+      amt = 1000,
       rate = ifelse(kind == "D", -2, -1),
-      FV = shift(all_vals$FV, k), LAGV = shift(all_vals$LAGV, k),
+      FV = shift(all_vals$FV, k), 
+      LAGV = shift(all_vals$LAGV, k),
       DURV = ifelse(kind == "D", shift(all_vals$DURV, k), 0),
       RATEV = ifelse(kind == "R", shift(all_vals$RATEV, k), 0)
     )
-  }))
+  })
+  d <- do.call(rbind, doses)
+
   if(dense) {
-    ob <- do.call(rbind, lapply(ids, function(id) {
-      data.frame(ID = id, time = dose_time + 12, evid = 0, cmt = 1, amt = 0,
-                 rate = 0, FV = 9, LAGV = 9, DURV = 9, RATEV = 9)
-    }))
+    ob <- lapply(ids, function(id) {
+      data.frame(
+        ID = id, 
+        time = dose_time + 12, 
+        evid = 0, cmt = 1, 
+        amt = 0,
+        rate = 0, 
+        FV = 9, 
+        LAGV = 9, 
+        DURV = 9, 
+        RATEV = 9
+      )
+    })
+    ob <- do.call(rbind, ob)
     d <- rbind(d, ob)
     d <- d[order(d$ID, d$time, -d$evid), ]
   }
@@ -282,14 +413,21 @@ make_all_data <- function(cmt, ids = 1:3, dense = FALSE) {
 }
 
 sim_all <- function(d, nocb) {
-  o <- mrgsim_df(mod_all, data = d, nocb = nocb, recsort = 3, end = -1,
-                 add = obs, obsaug = TRUE)
+  o <- mrgsim_df(
+    mod_all, data = d, nocb = nocb, recsort = 3, end = -1,
+    add = obs, obsaug = TRUE
+  )
   o <- o[o$time %in% obs, c("ID", "time", "GUT", "CENT")]
   rownames(o) <- NULL
   o
 }
 
 # Sum of single-dose simulations, by subject
+#  1. Keep the dose rows of `d`, dropping any observation rows
+#  2. Simulate each dose row alone
+#  3. Stack each result on the running total and sum GUT and CENT by ID and
+#     time (superposition, since the model is linear)
+#  4. Sort by ID and time
 oracle_all <- function(d) {
   doses <- d[d$evid == 1, ]
   total <- NULL
@@ -342,9 +480,14 @@ dose_rows <- function(id, rows, cmt, extra) {
   k <- id - 1
   kind <- shift(all_vals$kind, k)[rows]
   d <- data.frame(
-    ID = id, time = dose_time[rows], evid = 1, cmt = cmt, amt = 1000,
+    ID = id, 
+    time = dose_time[rows], 
+    evid = 1,
+     cmt = cmt, 
+     amt = 1000,
     rate = ifelse(kind == "D", -2, -1),
-    FV = shift(all_vals$FV, k)[rows], LAGV = shift(all_vals$LAGV, k)[rows],
+    FV = shift(all_vals$FV, k)[rows], 
+    LAGV = shift(all_vals$LAGV, k)[rows],
     DURV = ifelse(kind == "D", shift(all_vals$DURV, k)[rows], 0),
     RATEV = ifelse(kind == "R", shift(all_vals$RATEV, k)[rows], 0)
   )
@@ -352,23 +495,27 @@ dose_rows <- function(id, rows, cmt, extra) {
   d
 }
 
+# Scenarios for the test below. `rows` picks which dose rows each subject gets
+# and `extra` adds the columns that make them repeat (`addl`, `ss`, `ii`).
+# Every dose here has a nonzero lag time.
 repeat_cases <- list(
-  addl_one_row  = list(rows = 1,      extra = list(addl = 3, ii = 24)),
-  addl_two_rows = list(rows = 1:2,    extra = list(addl = 1, ii = 12)),
-  ss_one_row    = list(rows = 1,      extra = list(ss = 1, ii = 24)),
+  addl_one_row  = list(rows = 1,       extra = list(addl = 3, ii = 24)),
+  addl_two_rows = list(rows = 1:2,     extra = list(addl = 1, ii = 12)),
+  ss_one_row    = list(rows = 1,       extra = list(ss = 1, ii = 24)),
   ss_two_rows   = list(rows = c(1, 3), extra = list(ss = 1, ii = 24)),
-  ss_with_addl  = list(rows = 1,      extra = list(ss = 1, ii = 24, addl = 2))
+  ss_with_addl  = list(rows = 1,       extra = list(ss = 1, ii = 24, addl = 2))
 )
 
 test_that("ADDL and ss with D, R, F, ALAG varying across subjects", {
   for(cmt in c(1, 2)) {
     for(nm in names(repeat_cases)) {
       cs <- repeat_cases[[nm]]
-      d <- do.call(rbind, lapply(1:3, dose_rows, rows = cs$rows, cmt = cmt,
-                                 extra = cs$extra))
-      ref <- do.call(rbind, lapply(1:3, function(i) {
+      d <- lapply(1:3, dose_rows, rows = cs$rows, cmt = cmt, extra = cs$extra)
+      d <- do.call(rbind, d)
+      ref <- lapply(1:3, \(i) {
         sim_all(d[d$ID == i, ], nocb = TRUE)
-      }))
+      })
+      ref <- do.call(rbind, ref)
       for(nocb in c(TRUE, FALSE)) {
         o <- sim_all(d, nocb)
         info <- paste(nm, "cmt", cmt, "nocb", nocb)
@@ -398,15 +545,32 @@ same_time_data <- function(order, obs_value, doses = 1:3) {
     k <- findInterval(t, dose_at)
     prev <- max(findInterval(t - 1e-6, dose_at), 1)
     ov <- if(obs_value == "own") k else if(obs_value == "previous") prev else 0
-    ob <- data.frame(ID = 1, time = t, evid = 0, cmt = 1, amt = 0,
-                     FV = if(ov == 0) 9 else occ_F[ov],
-                     LAGV = if(ov == 0) 9 else occ_LAG[ov],
-                     DURV = 0, RATEV = 0, rate = 0)
+    ob <- data.frame(
+      ID = 1, 
+      time = t, 
+      evid = 0, 
+      cmt = 1, 
+      amt = 0,
+      FV = if(ov == 0) 9 else occ_F[ov],
+      LAGV = if(ov == 0) 9 else occ_LAG[ov],
+      DURV = 0, 
+      RATEV = 0, 
+      rate = 0
+    )
     dr <- NULL
     if(t %in% dose_at[doses]) {
-      dr <- data.frame(ID = 1, time = t, evid = 1, cmt = 1, amt = 1000,
-                       FV = occ_F[k], LAGV = occ_LAG[k], DURV = 0, RATEV = 0,
-                       rate = 0)
+      dr <- data.frame(
+        ID = 1, 
+        time = t, 
+        evid = 1, 
+        cmt = 1, 
+        amt = 1000,
+        FV = occ_F[k], 
+        LAGV = occ_LAG[k], 
+        DURV = 0, 
+        RATEV = 0,
+        rate = 0
+      )
     }
     if(order == "obs_first") rbind(ob, dr) else rbind(dr, ob)
   })
