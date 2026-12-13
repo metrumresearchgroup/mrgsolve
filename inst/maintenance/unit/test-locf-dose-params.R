@@ -373,7 +373,7 @@ shift <- function(x, k) x[(seq_along(x) - 1 + k) %% length(x) + 1]
 # (recycled over the four doses). `dense = TRUE` adds observation rows between
 # doses with junk dose-parameter values.
 make_all_data <- function(cmt, ids = 1:3, dense = FALSE) {
-  doses <- lapply(ids, function(id) {
+  doses <- lapply(ids, \(id) {
     k <- id - 1
     kind <- shift(all_vals$kind, k)
     data.frame(
@@ -392,7 +392,7 @@ make_all_data <- function(cmt, ids = 1:3, dense = FALSE) {
   d <- do.call(rbind, doses)
 
   if(dense) {
-    ob <- lapply(ids, function(id) {
+    ob <- lapply(ids, \(id) {
       data.frame(
         ID = id, 
         time = dose_time + 12, 
@@ -509,6 +509,9 @@ repeat_cases <- list(
 test_that("ADDL and ss with D, R, F, ALAG varying across subjects", {
   for(cmt in c(1, 2)) {
     for(nm in names(repeat_cases)) {
+      # Loops: `cmt` doses into GUT or CENT; `nm` picks the repeat scenario
+      # (addl, ss, or both); `nocb`, below, checks that nocb and locf both
+      # match each subject simulated alone
       cs <- repeat_cases[[nm]]
       d <- lapply(1:3, dose_rows, rows = cs$rows, cmt = cmt, extra = cs$extra)
       d <- do.call(rbind, d)
@@ -551,7 +554,7 @@ same_time_data <- function(order, obs_value, doses = 1:3) {
       evid = 0, 
       cmt = 1, 
       amt = 0,
-      FV = if(ov == 0) 9 else occ_F[ov],
+      FV = if(ov == 0)   9 else occ_F[ov],
       LAGV = if(ov == 0) 9 else occ_LAG[ov],
       DURV = 0, 
       RATEV = 0, 
