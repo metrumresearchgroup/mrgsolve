@@ -156,33 +156,99 @@ oracle <- function(p) {
 }
 
 # Expect each dose to use the values from its own row: simulate all doses
-# together under both `nocb` settings and compare each to `oracle(p)`
-expect_own_row <- function(p, dense, info) {
+# together under one `nocb` setting and compare to `oracle(p)`, where `p` holds
+# the per-dose values for `target` (with ALAG set by `lag` unless the target is
+# LAGV, which is its own lag)
+expect_own_row <- function(target, lag, nocb, dense) {
+  p <- make_pars(target, lag)
   ref <- oracle(p)
-  d <- make_data(p, dense = dense)
-  for(nocb in c(TRUE, FALSE)) {
-    o <- sim(d, nocb)
-    expect_identical(o$time, ref$time, info = info)
-    expect_equal(o$GUT, ref$GUT, tolerance = 1e-8, info = paste(info, "nocb", nocb))
-    expect_equal(o$CENT, ref$CENT, tolerance = 1e-8, info = paste(info, "nocb", nocb))
-  }
+  o <- sim(make_data(p, dense = dense), nocb)
+  info <- paste(target, lag, "dense", dense, "nocb", nocb)
+  expect_identical(o$time, ref$time, info = info)
+  expect_equal(o$GUT, ref$GUT, tolerance = 1e-8, info = info)
+  expect_equal(o$CENT, ref$CENT, tolerance = 1e-8, info = info)
 }
 
-test_that("F, ALAG, D, R come from the dose record in nocb and locf", {
-  cases <- expand.grid(
-    target = c("FV", "FV0", "LAGV", "DURV", "RATEV"),
-    lag = c("none", "constant", "varying"),
-    dense = c(FALSE, TRUE),
-    stringsAsFactors = FALSE
-  )
-  # LAGV is its own lag; the lag argument is meaningless for it
-  cases <- cases[!(cases$target == "LAGV" & cases$lag != "varying"), ]
-  for(i in seq_len(nrow(cases))) {
-    with(cases[i, ], {
-      p <- make_pars(target, lag)
-      expect_own_row(p, dense, info = paste(target, lag, dense))
-    })
-  }
+test_that("F comes from the dose record: nocb", {
+  expect_own_row("FV", lag = "none", nocb = TRUE, dense = FALSE)
+  expect_own_row("FV", lag = "none", nocb = TRUE, dense = TRUE)
+  expect_own_row("FV", lag = "constant", nocb = TRUE, dense = FALSE)
+  expect_own_row("FV", lag = "constant", nocb = TRUE, dense = TRUE)
+  expect_own_row("FV", lag = "varying", nocb = TRUE, dense = FALSE)
+  expect_own_row("FV", lag = "varying", nocb = TRUE, dense = TRUE)
+})
+
+test_that("F comes from the dose record: locf", {
+  expect_own_row("FV", lag = "none", nocb = FALSE, dense = FALSE)
+  expect_own_row("FV", lag = "none", nocb = FALSE, dense = TRUE)
+  expect_own_row("FV", lag = "constant", nocb = FALSE, dense = FALSE)
+  expect_own_row("FV", lag = "constant", nocb = FALSE, dense = TRUE)
+  expect_own_row("FV", lag = "varying", nocb = FALSE, dense = FALSE)
+  expect_own_row("FV", lag = "varying", nocb = FALSE, dense = TRUE)
+})
+
+test_that("F = 0 on one dose comes from the dose record: nocb", {
+  expect_own_row("FV0", lag = "none", nocb = TRUE, dense = FALSE)
+  expect_own_row("FV0", lag = "none", nocb = TRUE, dense = TRUE)
+  expect_own_row("FV0", lag = "constant", nocb = TRUE, dense = FALSE)
+  expect_own_row("FV0", lag = "constant", nocb = TRUE, dense = TRUE)
+  expect_own_row("FV0", lag = "varying", nocb = TRUE, dense = FALSE)
+  expect_own_row("FV0", lag = "varying", nocb = TRUE, dense = TRUE)
+})
+
+test_that("F = 0 on one dose comes from the dose record: locf", {
+  expect_own_row("FV0", lag = "none", nocb = FALSE, dense = FALSE)
+  expect_own_row("FV0", lag = "none", nocb = FALSE, dense = TRUE)
+  expect_own_row("FV0", lag = "constant", nocb = FALSE, dense = FALSE)
+  expect_own_row("FV0", lag = "constant", nocb = FALSE, dense = TRUE)
+  expect_own_row("FV0", lag = "varying", nocb = FALSE, dense = FALSE)
+  expect_own_row("FV0", lag = "varying", nocb = FALSE, dense = TRUE)
+})
+
+test_that("ALAG comes from the dose record: nocb", {
+  expect_own_row("LAGV", lag = "varying", nocb = TRUE, dense = FALSE)
+  expect_own_row("LAGV", lag = "varying", nocb = TRUE, dense = TRUE)
+})
+
+test_that("ALAG comes from the dose record: locf", {
+  expect_own_row("LAGV", lag = "varying", nocb = FALSE, dense = FALSE)
+  expect_own_row("LAGV", lag = "varying", nocb = FALSE, dense = TRUE)
+})
+
+test_that("D comes from the dose record: nocb", {
+  expect_own_row("DURV", lag = "none", nocb = TRUE, dense = FALSE)
+  expect_own_row("DURV", lag = "none", nocb = TRUE, dense = TRUE)
+  expect_own_row("DURV", lag = "constant", nocb = TRUE, dense = FALSE)
+  expect_own_row("DURV", lag = "constant", nocb = TRUE, dense = TRUE)
+  expect_own_row("DURV", lag = "varying", nocb = TRUE, dense = FALSE)
+  expect_own_row("DURV", lag = "varying", nocb = TRUE, dense = TRUE)
+})
+
+test_that("D comes from the dose record: locf", {
+  expect_own_row("DURV", lag = "none", nocb = FALSE, dense = FALSE)
+  expect_own_row("DURV", lag = "none", nocb = FALSE, dense = TRUE)
+  expect_own_row("DURV", lag = "constant", nocb = FALSE, dense = FALSE)
+  expect_own_row("DURV", lag = "constant", nocb = FALSE, dense = TRUE)
+  expect_own_row("DURV", lag = "varying", nocb = FALSE, dense = FALSE)
+  expect_own_row("DURV", lag = "varying", nocb = FALSE, dense = TRUE)
+})
+
+test_that("R comes from the dose record: nocb", {
+  expect_own_row("RATEV", lag = "none", nocb = TRUE, dense = FALSE)
+  expect_own_row("RATEV", lag = "none", nocb = TRUE, dense = TRUE)
+  expect_own_row("RATEV", lag = "constant", nocb = TRUE, dense = FALSE)
+  expect_own_row("RATEV", lag = "constant", nocb = TRUE, dense = TRUE)
+  expect_own_row("RATEV", lag = "varying", nocb = TRUE, dense = FALSE)
+  expect_own_row("RATEV", lag = "varying", nocb = TRUE, dense = TRUE)
+})
+
+test_that("R comes from the dose record: locf", {
+  expect_own_row("RATEV", lag = "none", nocb = FALSE, dense = FALSE)
+  expect_own_row("RATEV", lag = "none", nocb = FALSE, dense = TRUE)
+  expect_own_row("RATEV", lag = "constant", nocb = FALSE, dense = FALSE)
+  expect_own_row("RATEV", lag = "constant", nocb = FALSE, dense = TRUE)
+  expect_own_row("RATEV", lag = "varying", nocb = FALSE, dense = FALSE)
+  expect_own_row("RATEV", lag = "varying", nocb = FALSE, dense = TRUE)
 })
 
 test_that("lagged ADDL doses use parent F and ALAG in nocb and locf", {
@@ -237,8 +303,9 @@ sparse_data <- function(time, evid = 1, cmt = 1, ...) {
 }
 
 expect_modes_agree <- function(d, info) {
-  expect_equal(sim(d, nocb = FALSE), sim(d, nocb = TRUE), tolerance = 1e-8,
-               info = info)
+  nocb <- sim(d, nocb = TRUE)
+  locf <- sim(d, nocb = FALSE)
+  expect_equal(locf, nocb, tolerance = 1e-8, info = info)
 }
 
 test_that("steady state doses with lag: locf matches nocb", {
@@ -309,8 +376,8 @@ test_that("covariates for PK parameters still advance by locf / nocb", {
     FV = 1
   )
   at <- function(nocb) {
-    mrgsim_df(m, data = d, nocb = nocb, recsort = 3, end = -1,
-              add = 9.99, obsaug = TRUE)
+    mm <- update(m, add = 9.99, end = -1)
+    mrgsim_df(mm, data = d, nocb = nocb, recsort = 3, obsaug = TRUE)
   }
   pre <- function(o) o$CENT[o$time == 9.99]
   # Before the second dose: locf advances with CL = 1, nocb with CL = 4
@@ -329,10 +396,10 @@ test_that("observation record with cmt = 0 after a dose does not crash locf", {
     amt = c(1000, 0, 1000, 0),
     FV = c(0.5, 9, 1, 9)
   )
-  for(nocb in c(TRUE, FALSE)) {
-    out <- mrgsim_df(mod, data = d, nocb = nocb)
-    expect_equal(nrow(out), 4)
-  }
+  nocb <- mrgsim_df(mod, data = d, nocb = TRUE)
+  expect_equal(nrow(nocb), 4)
+  locf <- mrgsim_df(mod, data = d, nocb = FALSE)
+  expect_equal(nrow(locf), 4)
 })
 
 # All four dose parameters varying together, both dosing compartments,
