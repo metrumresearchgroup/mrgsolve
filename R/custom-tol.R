@@ -121,6 +121,19 @@ check_itol <- function(x) {
   abort("`itol` must be either 1 or 4.", body = c(x = x@itol))
 }
 
+# atol and rtol for each compartment as used by the ODE solver: the custom 
+# vectors when itol > 1, otherwise the scalar values
+solver_tolerances <- function(x) {
+  n <- neq(x)
+  atol <- rep(x@atol, n)
+  rtol <- rep(x@rtol, n)
+  if(x@itol > 1 && length(x@vec_atol) == n && length(x@vec_rtol) == n) {
+    atol <- x@vec_atol
+    rtol <- x@vec_rtol
+  }
+  list(atol = unname(as.double(atol)), rtol = unname(as.double(rtol)))
+}
+
 #' Customize tolerances for specific compartments
 #' 
 #' These functions update the relative or absolute tolerance values

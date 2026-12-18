@@ -11,6 +11,7 @@ mcode_cache(
   model,
   code,
   project = getOption("mrgsolve.project", tempdir()),
+  solverstats = FALSE,
   ...
 )
 }
@@ -23,6 +24,8 @@ mcode_cache(
 
 \item{...}{passed to \code{\link[=mread]{mread()}}; see that help topic for other arguments
 that can be set.}
+
+\item{solverstats}{if \code{TRUE}, capture ODE solver statistics; see \code{\link[=mread]{mread()}}.}
 }
 \description{
 This is a convenience function that ultimately calls \code{\link[=mread]{mread()}}.

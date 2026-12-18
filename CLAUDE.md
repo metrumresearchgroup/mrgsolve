@@ -22,6 +22,8 @@ make house        # Rebuild internal model library (inst/base/)
 make clean        # Remove build artifacts
 ```
 
+When trying something new (testing changes, running examples), always run `make all` first (`make doc` + `make build` + `make install`). `make install` alone installs the existing tarball without rebuilding it, so it silently loads a stale version of the package.
+
 Run a single test file:
 ```r
 testthat::test_file("tests/testthat/test-foo.R")
