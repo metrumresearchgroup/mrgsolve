@@ -11,7 +11,8 @@ stiffness(
   horizon = NULL,
   zero_tol = 1e-08,
   pert = 1e-08,
-  jacobian = FALSE
+  jacobian = FALSE,
+  nocb = TRUE
 )
 }
 \arguments{
@@ -38,6 +39,11 @@ custom tolerances are set); \code{atol[j] / rtol[j]} is kept between \code{1e-6}
 
 \item{jacobian}{if \code{TRUE}, add the Jacobian matrix at each record to
 the result as the list-column \code{jacobian}; the default is \code{FALSE}.}
+
+\item{nocb}{passed to \code{\link[=mrgsim]{mrgsim()}}; determines whether parameters that vary
+in \code{events} are carried backward (\code{TRUE}) or forward (\code{FALSE}) to records
+between data records. Use the same value as in the simulation being
+assessed.}
 }
 \value{
 A tibble of class \code{stiffness_tibble} with one row per assessed record

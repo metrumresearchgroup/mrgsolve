@@ -259,3 +259,51 @@ capture solver_nst = self.solver().nst;
   expect_true("nst" %in% names(st))
   expect_false("solver_steps" %in% names(st))
 })
+
+test_that("parameters in events are set at each assessed record", {
+  code <- '
+$PARAM KA = 3, CL = 1, V = 10, COV = 10
+$CMT GUT CENT
+$MAIN double k = CL/V * COV/10;
+$ODE
+dxdt_GUT = -KA*GUT;
+dxdt_CENT = KA*GUT - k*CENT;
+'
+  mod <- mcode("stiffness-events-param", code)
+  mod <- update(mod, end = 240, delta = 24)
+  e <- realize_addl(ev(amt = 100, ii = 24, addl = 9), as.ev = TRUE)
+  e <- dplyr::mutate(e, COV = ifelse(time > 96, 100, 10))
+  st <- stiffness(mod, events = e)
+  # slowest rate is k = CL/V * COV/10: 0.1 for COV = 10, 1 for COV = 100
+  expect_equal(st$lambda_min, ifelse(st$time > 96, 1, 0.1))
+  expect_equal(st$lambda_max, rep(3, nrow(st)))
+  # without the column, the model value is used throughout
+  st0 <- stiffness(mod, events = dplyr::select(e, -COV))
+  expect_equal(st0$lambda_min, rep(0.1, nrow(st0)))
+  # a column in events that isn't a parameter is ignored
+  e <- dplyr::mutate(e, other = 1)
+  expect_equal(stiffness(mod, events = e)$lambda_min, st$lambda_min)
+})
+
+test_that("nocb determines which parameter values are used between doses", {
+  code <- '
+$PARAM KA = 3, CL = 1, V = 10, COV = 10
+$CMT GUT CENT
+$MAIN double k = CL/V * COV/10;
+$ODE
+dxdt_GUT = -KA*GUT;
+dxdt_CENT = KA*GUT - k*CENT;
+'
+  mod <- mcode("stiffness-events-nocb", code)
+  mod <- update(mod, end = 48, delta = 12)
+  e <- dplyr::mutate(ev(amt = 100, time = c(0, 24, 48)), COV = c(10, 100, 1000))
+  # lambda_min is min(k, KA) with k = 0.1 * COV / 10
+  expect_equal(
+    stiffness(mod, events = e)$lambda_min, 
+    c(0.1, 1, 1, 3, 3)
+  )
+  expect_equal(
+    stiffness(mod, events = e, nocb = FALSE)$lambda_min, 
+    c(0.1, 0.1, 0.1, 1, 1)
+  )
+})

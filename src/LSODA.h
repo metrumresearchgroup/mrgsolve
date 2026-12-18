@@ -137,7 +137,7 @@ public:
     static bool abs_compare(double a, double b);
 
     void stats(mrgsolve::solverstats& ans) const;
-    void new_id();
+    void reset_stats();
     // WAS PRIVATE    
     // const size_t neq;
     int kflag=0, jstart=0;

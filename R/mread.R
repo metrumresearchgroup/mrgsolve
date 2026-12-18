@@ -216,7 +216,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   if("ENV" %in% names(spec)) spec[["ENV"]] <- ""
   
   ## Code and captures for solver statistics (solverstats = TRUE)
-  spec <- inject_solverstats_code(spec, solverstats)
+  if(solverstats) spec <- inject_solverstats_code(spec)
   
   # mread parse env ----
   mread.env <- parse_env(

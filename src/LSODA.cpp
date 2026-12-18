@@ -91,7 +91,7 @@ void LSODA::stats(mrgsolve::solverstats& ans) const {
  * state. Each member is re-initialized by lsoda() / stoda() before it is
  * read, so this does not change the solution.
  */
-void LSODA::new_id() {
+void LSODA::reset_stats() {
   nst = 0;
   nfe = 0;
   nje = 0;

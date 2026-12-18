@@ -118,6 +118,10 @@ static void ode_jacobian(odeproblem& prob, double time,
  * @param zero_tol eigenvalues with |Re| at or below this are ignored for 
  * lambda_min
  * @param keep_jac if true, return the Jacobian at each row
+ * @param pvals parameter values for each row (one column per name in 
+ * pnames); set before $MAIN is called at the row. Zero columns when 
+ * parameters don't change from the model values.
+ * @param pnames names of the parameters in pvals
  * @return list with matrices system and eigen, and, when keep_jac is true,
  * a list of Jacobians (one matrix per row)
  */
@@ -129,7 +133,9 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
                          const double pert,
                          const Rcpp::NumericVector& floor,
                          const double zero_tol,
-                         const bool keep_jac) {
+                         const bool keep_jac,
+                         const Rcpp::NumericMatrix& pvals,
+                         const Rcpp::CharacterVector& pnames) {
   
   Rcpp::Environment envir = mod.slot("envir");
   Rcpp::S4 paramS4 = mod.slot("param");
@@ -138,6 +144,20 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
   Rcpp::List linit = initS4.slot("data");
   Rcpp::CharacterVector capture = mod.slot("capture");
   
+  // Position in the model's parameter list for each column of pvals
+  Rcpp::CharacterVector lpnames = lparam.names();
+  std::vector<int> ppos(pnames.size());
+  for(int j = 0; j < pnames.size(); ++j) {
+    const std::string pname = Rcpp::as<std::string>(pnames[j]);
+    ppos[j] = -1;
+    for(int k = 0; k < lpnames.size(); ++k) {
+      if(Rcpp::as<std::string>(lpnames[k]) == pname) ppos[j] = k;
+    }
+    if(ppos[j] < 0) {
+      Rcpp::stop("[mrgsolve] parameter not found: %s", pname);
+    }
+  }
+
   Rcpp::NumericVector init(linit.size());
   for(int i = 0; i < linit.size(); ++i) { 
     init[i] = linit[i];
@@ -162,6 +182,12 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
   }
   if(y.ncol() != neq) {
     Rcpp::stop("[mrgsolve] y must have one column per compartment.");  
+  }
+  if(pvals.ncol() != pnames.size()) {
+    Rcpp::stop("[mrgsolve] pvals must have one column per parameter name.");
+  }
+  if(pvals.ncol() > 0 && pvals.nrow() != n) {
+    Rcpp::stop("[mrgsolve] pvals must have one row per time.");
   }
   if(floor.size() != neq) {
     Rcpp::stop("[mrgsolve] floor must have one value per compartment.");  
@@ -206,13 +232,23 @@ Rcpp::List ODE_STIFFNESS(const Rcpp::List& funs,
   // Per-compartment floor for the perturbation size
   const std::vector<double> fl = Rcpp::as<std::vector<double>>(floor);
   
+  // Set parameters from the data at row r, as DEVTRAN does when it 
+  // reaches a record
+  auto set_params = [&](const int r) {
+    for(size_t j = 0; j < ppos.size(); ++j) {
+      prob.param(ppos[j], pvals(r, j));
+    }
+  };
+
   prob.config_call();
+  set_params(0);
   prob.init_call(time[0]);
   
   for(int r = 0; r < n; ++r) {
     
     if(r % 256 == 0) Rcpp::checkUserInterrupt();
     
+    set_params(r);
     prob.newind(2);
     for(int i = 0; i < neq; ++i) {
       prob.y(i, y(r,i));  

@@ -37,8 +37,7 @@ solver_soloc <- function(soloc) {
 
 # Add solver statistics code to a parsed model when requested through
 # mread(solverstats = TRUE)
-inject_solverstats_code <- function(spec, solverstats = FALSE) {
-  if(!isTRUE(solverstats)) return(spec)
+inject_solverstats_code <- function(spec) {
   code <- unlist(spec, use.names = FALSE)
   reserved <- c(solver_captures$capture, "solver_stats")
   used <- reserved[vapply(reserved, function(name) {
@@ -69,7 +68,8 @@ inject_solverstats_code <- function(spec, solverstats = FALSE) {
   if(length(tab)) {
     spec[[tab[1]]] <- c(stats, spec[[tab[1]]])
   } else {
-    spec <- c(spec, list(TABLE = stats))
+    # assign rather than c() so attributes on spec are kept
+    spec[["TABLE"]] <- stats
   }
   spec
 }
@@ -105,6 +105,10 @@ inject_solverstats_code <- function(spec, solverstats = FALSE) {
 #' `1`.
 #' @param jacobian if `TRUE`, add the Jacobian matrix at each record to
 #' the result as the list-column `jacobian`; the default is `FALSE`.
+#' @param nocb passed to [mrgsim()]; determines whether parameters that vary
+#' in `events` are carried backward (`TRUE`) or forward (`FALSE`) to records 
+#' between data records. Use the same value as in the simulation being 
+#' assessed.
 #'
 #' @return A tibble of class `stiffness_tibble` with one row per assessed record
 #' (see Details). The list-column `eigen` holds the eigenvalues at each
@@ -206,7 +210,8 @@ inject_solverstats_code <- function(spec, solverstats = FALSE) {
 #' @md
 #' @export
 stiffness <- function(x, events = NULL, ..., horizon = NULL,
-                      zero_tol = 1e-8, pert = 1e-8, jacobian = FALSE) {
+                      zero_tol = 1e-8, pert = 1e-8, jacobian = FALSE,
+                      nocb = TRUE) {
 
   if(!is.mrgmod(x)) mod_first()
   x <- update(x, ...)
@@ -221,12 +226,18 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
   }
   cmt <- Cmt(x)
 
+  # Parameters in the events (time-varying values): carried into the output
+  # and set at each assessed record as the simulation does
+  pars <- as.character(intersect(Pars(x), names(events)))
+
   # Simulate a single individual without random effects, with every
   # compartment and capture in the output and unrounded states; simulation
   # settings (end, delta, add, ...) come from the model
   xsim <- update(x, outvars = c(cmt, x@capture), digits = -1)
   xsim <- zero_re(xsim)
-  sim <- mrgsim_df(xsim, events = events, carry_out = "evid")
+  sim <- mrgsim_df(
+    xsim, events = events, nocb = nocb, carry_out = c("evid", pars)
+  )
   if(length(unique(sim$ID)) > 1) {
     abort("stiffness() simulates a single individual; `events` has more than one ID.")
   }
@@ -260,6 +271,8 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
 
   y <- as.matrix(rows[, cmt, drop = FALSE])
   storage.mode(y) <- "double"
+  pvals <- as.matrix(rows[, pars, drop = FALSE])
+  storage.mode(pvals) <- "double"
 
   # Smallest scale for each compartment's finite-difference step: atol /
   # rtol, using the same tolerances as the ODE solver (custom vectors when
@@ -285,6 +298,8 @@ stiffness <- function(x, events = NULL, ..., horizon = NULL,
     unname(jac_floor),
     as.double(zero_tol),
     isTRUE(jacobian),
+    pvals,
+    pars,
     PACKAGE = "mrgsolve"
   )
 
