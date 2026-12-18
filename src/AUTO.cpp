@@ -35,13 +35,13 @@ const double LSODA_COST = 1.5;
 const double MARGIN = 1.2;
 
 // Restarts with the current solver before a change is considered
-const long MIN_SPANS = 3;
+const long MIN_SPANS = 1;
 
 // Restarts that make up a trial
 const long TRIAL_SPANS = 3;
 
 // Steps with tsit5 before its step statistics are trusted
-const long DWELL = 20;
+const long DWELL = 10;
 
 // Restarts to wait after the first failed trial; doubles each time, capped
 const long BACKOFF_START = 10;
