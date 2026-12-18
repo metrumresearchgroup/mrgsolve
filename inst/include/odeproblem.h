@@ -35,6 +35,7 @@
 // 
 
 class odeproblem;
+class TSIT5;
 
 //! vector of <code>datarecord</code> objects for one <code>ID</code>
 typedef std::deque<rec_ptr> reclist;
@@ -107,7 +108,13 @@ public:
   ~odeproblem(){};
 
   void do_init_calc(bool answer) {Do_Init_Calc = answer;}
-  void advance(double tfrom, double tto, LSODA& solver);
+  /// @param land if true, the solver ends a step exactly at tto (use when
+  /// the system state is about to be changed); only used by tsit5
+  void advance(double tfrom, double tto, LSODA& solver, bool land = true);
+  void tsit5(TSIT5* solver) {Tsit5 = solver;}
+  int solver() {return Solver;}
+  /// re-initialize the solver for a new individual
+  void solver_newid();
   void call_derivs(double *t, double *y, double *ydot);
   void init(int pos, double value){Init_value[pos] = value;}
   double init(int pos){return Init_value[pos];}
@@ -256,6 +263,8 @@ public:
   databox d; ///< various data passed to model functions
   
   int Advan;  ///< simulation mode: 1/2/3/4 (PK models) or 13 (odes)
+  int Solver; ///< ode solver for advan 13: 0 = lsoda, 1 = tsit5
+  TSIT5* Tsit5; ///< not owned; set by DEVTRAN when Solver is 1
   std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
   std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation
   

@@ -26,6 +26,7 @@
 #include "RcppInclude.h"
 #include "odeproblem.h"
 #include "mrgsolve.h"
+#include "TSIT5.h"
 
 static Rcpp::NumericMatrix OMEGADEF(1,1);
 static arma::mat OMGADEF(1,1,arma::fill::zeros);
@@ -57,6 +58,8 @@ odeproblem::odeproblem(Rcpp::List param,
   Istate = 1;
   
   Advan = 13;
+  Solver = 0;
+  Tsit5 = nullptr;
   
   Param.assign(Npar,0.0);
   Y.assign(Neq,0.0);
@@ -344,6 +347,7 @@ void odeproblem::reset_newid(const double id_) {
   
   d.SYSTEMOFF=0;
   this->lsoda_init();
+  this->solver_newid();
   d.id = id_;
 }
 
@@ -377,7 +381,11 @@ void odeproblem::off(const unsigned short int eq_n) {
   this->y(eq_n,0.0);
 }
 
-void odeproblem::advance(double tfrom, double tto, LSODA& solver) {
+void odeproblem::solver_newid() {
+  if(Tsit5 != nullptr) Tsit5->reset();
+}
+
+void odeproblem::advance(double tfrom, double tto, LSODA& solver, bool land) {
   
   if(Neq == 0) return;
   
@@ -403,6 +411,16 @@ void odeproblem::advance(double tfrom, double tto, LSODA& solver) {
     }
     // If Advan isn't 13, it needs to be 0/1/2/3/4/11/12
     Rcpp::stop("[mrgsolve] advan has invalid value.");
+  }
+  
+  if(Solver == 1) {
+    Tsit5->update(main_derivs, Y, tfrom, tto, &Istate, land, this);
+    if(Istate < 0) {
+      negative_istate_tsit5(Istate, Tsit5->Maxsteps, Tsit5->Rtol, Tsit5->Atol, 
+                            Tsit5->itol);
+    }
+    this->init_derivs(tto);
+    return;
   }
   
   solver.lsoda_update(main_derivs,Neq,Y,Yout,&tfrom,tto,&Istate,this);
@@ -931,6 +949,10 @@ void odeproblem::copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod) {
   Atol = Rcpp::as<double>(mod.slot("atol"));
   ssRtol = Rcpp::as<double>(mod.slot("ss_rtol"));
   ssAtol = Rcpp::as<double>(mod.slot("ss_atol"));
+  Solver = 0;
+  if(mod.hasSlot("solver")) {
+    Solver = (Rcpp::as<std::string>(mod.slot("solver")) == "tsit5") ? 1 : 0;
+  }
   if(Advan==13) {
     ssRtol = std::max(ssRtol,Rtol);
     ssAtol = std::max(ssAtol,Atol);

@@ -106,6 +106,9 @@ print_mrgmod <- function(x,verbose=FALSE,...) {
   solvertxt <- paste(names(solvertxt), unlist(solvertxt), sep=": ")
   solvertxt <- list(solvertxt[1:3])
   solvertxt <- sapply(solvertxt, function(i) paste(i, collapse= " "))
+  if(.hasSlot(x, "solver") && !identical(x@solver, "lsoda")) {
+    solvertxt <- paste(solvertxt, "solver:", x@solver)
+  }
   solvertxt <- paste0(print.solver.header, solvertxt)
   
   proj <- normalizePath(project(x), mustWork=FALSE,

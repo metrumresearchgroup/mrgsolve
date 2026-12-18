@@ -23,11 +23,13 @@
 
 #include <deque>
 #include <string>
+#include <memory>
 #include "mrgsolve.h"
 #include "odeproblem.h"
 #include "dataobject.h"
 #include "RcppInclude.h"
 #include "LSODA.h"
+#include "TSIT5.h"
 
 #define CRUMP(a) throw Rcpp::exception(a,false)
 #define REP(a)   Rcpp::Rcout << #a << std::endl;
@@ -148,6 +150,11 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   prob.pass_envir(&envir);
   const unsigned int neq = prob.neq();
   LSODA solver(neq, mod);
+  std::unique_ptr<TSIT5> tsit5;
+  if(prob.solver() == 1) {
+    tsit5.reset(new TSIT5(neq, mod));
+    prob.tsit5(tsit5.get());
+  }
   
   recstack a(NID);
   
@@ -650,7 +657,9 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
         }
       } // is_dose
       
-      prob.advance(tfrom,tto,solver);
+      // Only tsit5 uses land: a step past tto is wasted if the state is 
+      // about to be changed by an event
+      prob.advance(tfrom, tto, solver, this_rec->is_event());
       
       if(!nocb && dat.any_copy) {
         if(this_rec->from_data()) {

@@ -115,6 +115,35 @@ void negative_istate(int istate, int maxsteps, double rtol, double atol, int ito
 }
 
 
+void negative_istate_tsit5(int istate, int maxsteps, double rtol, double atol, int itol) {
+  
+  Rcpp::Rcerr << std::endl << "[mrgsolve] tsit5 returned with negative istate: " << istate << std::endl;
+  
+  switch (istate) {
+  case -1:
+    Rcpp::Rcerr << "  excess work done on this call; check the model or increase maxsteps." << std::endl;
+    Rcpp::Rcerr << "  current value of maxsteps: " << maxsteps << std::endl;
+    Rcpp::Rcerr << "  if the model is stiff, use solver = \"lsoda\"." << std::endl << std::endl;
+    break;
+  case -2:
+    Rcpp::Rcerr << "  step size became too small; the model may be stiff (use solver = \"lsoda\")" << std::endl;
+    Rcpp::Rcerr << "  or the tolerances are too small." << std::endl;
+    if(itol == 1) {
+      Rcpp::Rcerr << "  current value of rtol / atol: " << rtol << " / " << atol << std::endl << std::endl;
+    } else {
+      Rcpp::Rcerr << "  itol > 1, indicating compartment-specific tolerances are in use." << std::endl << std::endl;
+    }
+    break;
+  case -10:
+    Rcpp::Rcerr << "  non-finite value (NaN or Inf) in derivatives or state." << std::endl << std::endl;
+    break;
+  default:
+    break;
+  }
+  throw Rcpp::exception("simulation terminated.",false);
+}
+
+
 /** 
  * Simulate from a multivariate normal distribution with mean 0.
  * 

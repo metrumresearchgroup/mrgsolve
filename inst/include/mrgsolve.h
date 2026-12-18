@@ -28,6 +28,9 @@ extern "C"{DL_FUNC tofun(SEXP a);}
 // Send report to console when istate returns negative after dlsoda call
 void negative_istate(int istate, int maxsteps, double rtol, double atol, int itol);
 
+// Same, for the tsit5 solver
+void negative_istate_tsit5(int istate, int maxsteps, double rtol, double atol, int itol);
+
 arma::mat MVGAUSS(Rcpp::NumericMatrix& OMEGA_, int n);
 
 arma::mat MVGAUSS(arma::mat& OMEGA_,int n);

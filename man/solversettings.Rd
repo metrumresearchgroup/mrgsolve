@@ -35,6 +35,13 @@ here will result in longer run times.
 \item \code{rtol} - the relative solver tolerances; decrease this 
 number when you want a more precise solution.  However be aware 
 that more precision here will result in longer run times.
+\item \code{solver} - \code{"lsoda"} (default) or \code{"tsit5"}, an 
+explicit Runge-Kutta 5(4) method for non-stiff models; \code{tsit5} can 
+be faster at moderate tolerances (e.g. 1E-5) but will be slow or fail on 
+stiff models. \code{hmax}, \code{hmin}, \code{maxsteps}, \code{atol} and 
+\code{rtol} are used by both solvers; \code{ixpr} and \code{mxhnil} 
+are only used by \code{lsoda}. Results will agree with \code{lsoda} to 
+about the tolerance, not exactly.
 }
 }
 \seealso{
