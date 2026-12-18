@@ -50,6 +50,7 @@ test_that("solver slot defaults to lsoda and can be updated", {
   expect_identical(mod@solver, "tsit5")
   expect_error(update(mod_pkpd, solver = "foo"), "solver must be")
   expect_error(update(mod_pkpd, solver = c("lsoda", "tsit5")), "solver must be")
+  expect_identical(update(mod_pkpd, solver = "rodas5p")@solver, "rodas5p")
   expect_match(capture.output(show(mod)), "solver: tsit5", all = FALSE)
   expect_false(any(grepl("solver: lsoda", capture.output(show(mod_pkpd)))))
 })
@@ -179,7 +180,7 @@ test_that("tsit5 reports failures", {
   expect_s3_class(x$result, "try-error")
   expect_match(as.character(x$result), "simulation terminated")
   expect_match(x$message, "tsit5 returned with negative istate: -1")
-  expect_match(x$message, "solver = \"lsoda\"", fixed = TRUE)
+  expect_match(x$message, "solver = \"rodas5p\" or \"lsoda\"", fixed = TRUE)
   
   # The stiff model is fine with lsoda
   out <- mrgsim(update(stiff, maxsteps = 5000), init = list(A = 1), end = 10)
@@ -204,4 +205,29 @@ test_that("tsit5 is ignored when the model uses a closed form solution", {
   a <- mrgsim(pk, events = e, output = "df")
   b <- mrgsim(update(pk, solver = "tsit5"), events = e, output = "df")
   expect_identical(a, b)
+})
+
+test_that("values computed in $ODE reflect the state at each record", {
+  # init_derivs() runs the model after every advance so that $GLOBAL values 
+  # set in $ODE are current in $TABLE; tsit5 reuses its last stage for this 
+  # when a step lands on the record time and calls the model otherwise
+  mod <- mcode("tsit5-global", '
+  $PARAM CL = 1.1, V = 20, KA = 1.3
+  $CMT GUT CENT
+  $GLOBAL
+  double cpg = 0;
+  $ODE
+  cpg = CENT / V;
+  dxdt_GUT = -KA * GUT;
+  dxdt_CENT = KA * GUT - (CL / V) * CENT;
+  $TABLE
+  capture CPG = cpg;
+  capture CPT = CENT / V;
+  ', quiet = TRUE)
+  e <- ev(amt = 100, ii = 12, addl = 3)
+  for(solver in c("lsoda", "tsit5")) {
+    out <- mrgsim(update(mod, solver = solver), events = e, end = 48, 
+                  delta = 0.5, output = "df")
+    expect_equal(out$CPG, out$CPT, info = solver)
+  }
 })

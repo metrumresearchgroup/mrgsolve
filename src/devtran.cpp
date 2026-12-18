@@ -30,6 +30,7 @@
 #include "RcppInclude.h"
 #include "LSODA.h"
 #include "TSIT5.h"
+#include "RODAS5P.h"
 
 #define CRUMP(a) throw Rcpp::exception(a,false)
 #define REP(a)   Rcpp::Rcout << #a << std::endl;
@@ -151,9 +152,14 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   const unsigned int neq = prob.neq();
   LSODA solver(neq, mod);
   std::unique_ptr<TSIT5> tsit5;
+  std::unique_ptr<RODAS5P> rodas5p;
   if(prob.solver() == 1) {
     tsit5.reset(new TSIT5(neq, mod));
     prob.tsit5(tsit5.get());
+  }
+  if(prob.solver() == 2) {
+    rodas5p.reset(new RODAS5P(neq, mod));
+    prob.rodas5p(rodas5p.get());
   }
   
   recstack a(NID);

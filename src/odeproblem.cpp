@@ -27,6 +27,7 @@
 #include "odeproblem.h"
 #include "mrgsolve.h"
 #include "TSIT5.h"
+#include "RODAS5P.h"
 
 static Rcpp::NumericMatrix OMEGADEF(1,1);
 static arma::mat OMGADEF(1,1,arma::fill::zeros);
@@ -60,6 +61,7 @@ odeproblem::odeproblem(Rcpp::List param,
   Advan = 13;
   Solver = 0;
   Tsit5 = nullptr;
+  Rodas5p = nullptr;
   
   Param.assign(Npar,0.0);
   Y.assign(Neq,0.0);
@@ -383,6 +385,7 @@ void odeproblem::off(const unsigned short int eq_n) {
 
 void odeproblem::solver_newid() {
   if(Tsit5 != nullptr) Tsit5->reset();
+  if(Rodas5p != nullptr) Rodas5p->reset();
 }
 
 void odeproblem::advance(double tfrom, double tto, LSODA& solver, bool land) {
@@ -413,13 +416,29 @@ void odeproblem::advance(double tfrom, double tto, LSODA& solver, bool land) {
     Rcpp::stop("[mrgsolve] advan has invalid value.");
   }
   
+  if(Solver == 2) {
+    Rodas5p->update(main_derivs, Y, tfrom, tto, &Istate, land, this);
+    if(Istate < 0) {
+      negative_istate_solver("rodas5p", Istate, Rodas5p->Maxsteps, 
+                             Rodas5p->Rtol, Rodas5p->Atol, Rodas5p->itol);
+    }
+    this->init_derivs(tto);
+    return;
+  }
+  
   if(Solver == 1) {
     Tsit5->update(main_derivs, Y, tfrom, tto, &Istate, land, this);
     if(Istate < 0) {
-      negative_istate_tsit5(Istate, Tsit5->Maxsteps, Tsit5->Rtol, Tsit5->Atol, 
-                            Tsit5->itol);
+      negative_istate_solver("tsit5", Istate, Tsit5->Maxsteps, Tsit5->Rtol, 
+                             Tsit5->Atol, Tsit5->itol);
     }
-    this->init_derivs(tto);
+    if(Tsit5->landed()) {
+      // The last stage of the step is f(tto, Y), exactly what init_derivs
+      // computes, so skip the extra call to the model
+      std::copy(Tsit5->derivs(), Tsit5->derivs() + Neq, Yout.begin() + 1);
+    } else {
+      this->init_derivs(tto);
+    }
     return;
   }
   
@@ -951,7 +970,8 @@ void odeproblem::copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod) {
   ssAtol = Rcpp::as<double>(mod.slot("ss_atol"));
   Solver = 0;
   if(mod.hasSlot("solver")) {
-    Solver = (Rcpp::as<std::string>(mod.slot("solver")) == "tsit5") ? 1 : 0;
+    const std::string solver = Rcpp::as<std::string>(mod.slot("solver"));
+    Solver = (solver == "tsit5") ? 1 : ((solver == "rodas5p") ? 2 : 0);
   }
   if(Advan==13) {
     ssRtol = std::max(ssRtol,Rtol);

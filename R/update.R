@@ -54,7 +54,7 @@ setAs("NULL", "character", function(from) character(0))
 #' \item hmin - see \code{HMIN} in \code{\link{solversettings}}
 #' \item hmax - see \code{HMAX} in \code{\link{solversettings}}
 #' \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
-#' \item solver - \code{"lsoda"} or \code{"tsit5"}; see \code{\link{solversettings}}
+#' \item solver - \code{"lsoda"}, \code{"tsit5"}, or \code{"rodas5p"}; see \code{\link{solversettings}}
 #' \item start, end, delta, add
 #' \item tscale
 #' \item request
@@ -130,8 +130,8 @@ setMethod("update", "mrgmod", function(object, ..., merge=TRUE, open=FALSE,
   if("solver" %in% a) {
     solver <- args[["solver"]]
     if(!(is.character(solver) && length(solver) == 1 && 
-         solver %in% c("lsoda", "tsit5"))) {
-      stop("solver must be \"lsoda\" or \"tsit5\".", call. = FALSE)
+         solver %in% c("lsoda", "tsit5", "rodas5p"))) {
+      stop("solver must be \"lsoda\", \"tsit5\", or \"rodas5p\".", call. = FALSE)
     }
   }
   if(length(valid.in) > 0) {

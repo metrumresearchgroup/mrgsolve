@@ -51,7 +51,7 @@ TSIT5::TSIT5(int neq, const Rcpp::S4& mod) {
   }
 
   t = 0.0; tn = 0.0; hlast = 0.0; hnext = 0.0; qold = 1e-4;
-  have_step = false; fsal_pending = false;
+  have_step = false; fsal_pending = false; landed_ = false;
   nst = 0; nrej = 0; nfe = 0;
 }
 
@@ -121,6 +121,7 @@ void TSIT5::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
                    dtype data) {
 
   if(n < 1 || tfrom == tout) return;
+  landed_ = false;
 
   // Restart if told to or if the state was changed behind our back
   if(*istate == 1 || !have_step ||
@@ -153,6 +154,7 @@ void TSIT5::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
         interp(tout, y.data());
       } else {
         std::copy(yc, yc + n, y.begin());
+        landed_ = true;
       }
       std::copy(y.begin(), y.end(), ylast.begin());
       return;

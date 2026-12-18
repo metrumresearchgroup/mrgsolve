@@ -1,8 +1,9 @@
 # mrgsolve (development version)
 
 - Added the `solver` model setting; `solver = "tsit5"` selects an explicit 
-  Runge-Kutta 5(4) solver (Tsitouras) for non-stiff models as an alternative to 
-  `"lsoda"`, the default. See `?solversettings`.
+  Runge-Kutta 5(4) solver (Tsitouras) for non-stiff models and 
+  `solver = "rodas5p"` selects a Rosenbrock 5(4) solver (Rodas5P) for stiff 
+  models, as alternatives to `"lsoda"`, the default. See `?solversettings`.
 
 # mrgsolve 2.1.0
 

@@ -214,11 +214,16 @@ NULL
 #' \item \code{rtol} - the relative solver tolerances; decrease this 
 #' number when you want a more precise solution.  However be aware 
 #' that more precision here will result in longer run times.
-#' \item \code{solver} - \code{"lsoda"} (default) or \code{"tsit5"}, an 
-#' explicit Runge-Kutta 5(4) method for non-stiff models; \code{tsit5} can 
-#' be faster at moderate tolerances (e.g. 1E-5) but will be slow or fail on 
-#' stiff models. \code{hmax}, \code{hmin}, \code{maxsteps}, \code{atol} and 
-#' \code{rtol} are used by both solvers; \code{ixpr} and \code{mxhnil} 
+#' \item \code{solver} - \code{"lsoda"} (default), \code{"tsit5"}, or 
+#' \code{"rodas5p"}. \code{tsit5} is an explicit Runge-Kutta 5(4) method for 
+#' non-stiff models; it can be faster than \code{lsoda} at moderate 
+#' tolerances (e.g. 1E-5) but is slow or fails on stiff models. 
+#' \code{rodas5p} is an L-stable Rosenbrock 5(4) method for stiff models; it 
+#' is much faster than \code{lsoda} on stiff models that are dosed 
+#' frequently, uses a finite difference Jacobian at every step, and is usually
+#' slower on non-stiff or mildly stiff models. A named solver is never 
+#' switched. \code{hmax}, \code{hmin}, \code{maxsteps}, \code{atol} and 
+#' \code{rtol} are used by all solvers; \code{ixpr} and \code{mxhnil} 
 #' are only used by \code{lsoda}. Results will agree with \code{lsoda} to 
 #' about the tolerance, not exactly.
 #' }

@@ -49,6 +49,11 @@ public:
   void update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y, double tfrom,
               double tout, int* istate, bool land, dtype data);
 
+  /// True if the last call to update() returned the state at the end of an 
+  /// accepted step (not an interpolated state); then derivs() is f(tout, y) 
+  bool landed() const {return landed_;}
+  const double* derivs() const {return k7;}
+  
   /// Start of a new individual: forget the step size
   void reset() {hnext = 0.0; have_step = false;}
 
@@ -75,6 +80,7 @@ private:
   double qold;
   bool have_step;
   bool fsal_pending;
+  bool landed_;
 
   double init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data);
   void interp(double tout, double* y) const;

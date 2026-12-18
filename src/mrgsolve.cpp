@@ -115,19 +115,28 @@ void negative_istate(int istate, int maxsteps, double rtol, double atol, int ito
 }
 
 
-void negative_istate_tsit5(int istate, int maxsteps, double rtol, double atol, int itol) {
+void negative_istate_solver(const char* solver, int istate, int maxsteps, double rtol, double atol, int itol) {
   
-  Rcpp::Rcerr << std::endl << "[mrgsolve] tsit5 returned with negative istate: " << istate << std::endl;
+  const bool explicit_rk = std::string(solver) == "tsit5";
+  
+  Rcpp::Rcerr << std::endl << "[mrgsolve] " << solver << " returned with negative istate: " << istate << std::endl;
   
   switch (istate) {
   case -1:
     Rcpp::Rcerr << "  excess work done on this call; check the model or increase maxsteps." << std::endl;
     Rcpp::Rcerr << "  current value of maxsteps: " << maxsteps << std::endl;
-    Rcpp::Rcerr << "  if the model is stiff, use solver = \"lsoda\"." << std::endl << std::endl;
+    if(explicit_rk) {
+      Rcpp::Rcerr << "  if the model is stiff, use solver = \"rodas5p\" or \"lsoda\"." << std::endl;
+    }
+    Rcpp::Rcerr << std::endl;
     break;
   case -2:
-    Rcpp::Rcerr << "  step size became too small; the model may be stiff (use solver = \"lsoda\")" << std::endl;
-    Rcpp::Rcerr << "  or the tolerances are too small." << std::endl;
+    if(explicit_rk) {
+      Rcpp::Rcerr << "  step size became too small; the model may be stiff (use solver = \"rodas5p\" or \"lsoda\")" << std::endl;
+      Rcpp::Rcerr << "  or the tolerances are too small." << std::endl;
+    } else {
+      Rcpp::Rcerr << "  step size became too small; reduce the accuracy requested or try solver = \"lsoda\"." << std::endl;
+    }
     if(itol == 1) {
       Rcpp::Rcerr << "  current value of rtol / atol: " << rtol << " / " << atol << std::endl << std::endl;
     } else {
@@ -136,6 +145,9 @@ void negative_istate_tsit5(int istate, int maxsteps, double rtol, double atol, i
     break;
   case -10:
     Rcpp::Rcerr << "  non-finite value (NaN or Inf) in derivatives or state." << std::endl << std::endl;
+    break;
+  case -11:
+    Rcpp::Rcerr << "  the iteration matrix is singular (check the model's derivatives)." << std::endl << std::endl;
     break;
   default:
     break;
