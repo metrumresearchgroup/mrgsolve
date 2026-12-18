@@ -215,9 +215,14 @@ NULL
 #' number when you want a more precise solution.  However be aware 
 #' that more precision here will result in longer run times.
 #' \item \code{solver} - \code{"lsoda"} (default), \code{"tsit5"}, or 
-#' \code{"auto"}. \code{tsit5} is an explicit Runge-Kutta 5(4) method for 
-#' non-stiff models; it can be faster than \code{lsoda} at moderate 
-#' tolerances (e.g. 1E-5) but is slow or fails on stiff models. \code{auto} 
+#' \code{"vern7"}, or \code{"auto"}. \code{tsit5} is an explicit Runge-Kutta 
+#' 5(4) method for non-stiff models; it can be faster than \code{lsoda} at 
+#' moderate tolerances (e.g. 1E-5) but is slow or fails on stiff models. 
+#' \code{vern7} is an explicit 7(6) method, also for non-stiff models only; at 
+#' the same tolerance it is much more accurate than \code{tsit5}, and it is 
+#' faster when output times are sparse compared with the step size (its dense 
+#' output costs extra derivative evaluations, so with output at very many 
+#' times it is no faster than \code{tsit5}). \code{auto} 
 #' starts with \code{tsit5} and compares it with \code{lsoda} when 
 #' \code{tsit5} is running at its stability limit, keeping whichever does 
 #' less work over a few doses; it also hands an interval to the other solver 

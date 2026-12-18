@@ -28,6 +28,7 @@
 #include "mrgsolve.h"
 #include "TSIT5.h"
 #include "AUTO.h"
+#include "VERN7.h"
 
 static Rcpp::NumericMatrix OMEGADEF(1,1);
 static arma::mat OMGADEF(1,1,arma::fill::zeros);
@@ -62,6 +63,7 @@ odeproblem::odeproblem(Rcpp::List param,
   Solver = 0;
   Tsit5 = nullptr;
   Auto = nullptr;
+  Vern7 = nullptr;
   
   Param.assign(Npar,0.0);
   Y.assign(Neq,0.0);
@@ -388,6 +390,7 @@ void odeproblem::solver_newid() {
     Auto->reset();
   } else {
     if(Tsit5 != nullptr) Tsit5->reset();
+    if(Vern7 != nullptr) Vern7->reset();
   }
 }
 
@@ -423,6 +426,16 @@ void odeproblem::advance(double tfrom, double tto, LSODA& solver, bool land) {
     Auto->update(main_derivs, Y, Yout, tfrom, tto, &Istate, land, this);
     if(Istate < 0) {
       negative_istate(Istate, solver.Maxsteps, solver.Rtol, solver.Atol, solver.itol);
+    }
+    this->init_derivs(tto);
+    return;
+  }
+  
+  if(Solver == 3) {
+    Vern7->update(main_derivs, Y, tfrom, tto, &Istate, land, this);
+    if(Istate < 0) {
+      negative_istate_solver("vern7", Istate, Vern7->Maxsteps, Vern7->Rtol, 
+                             Vern7->Atol, Vern7->itol);
     }
     this->init_derivs(tto);
     return;
@@ -973,7 +986,7 @@ void odeproblem::copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod) {
   Solver = 0;
   if(mod.hasSlot("solver")) {
     const std::string solver = Rcpp::as<std::string>(mod.slot("solver"));
-    Solver = (solver == "tsit5") ? 1 : ((solver == "auto") ? 2 : 0);
+    Solver = (solver == "tsit5") ? 1 : ((solver == "auto") ? 2 : ((solver == "vern7") ? 3 : 0));
   }
   if(Advan==13) {
     ssRtol = std::max(ssRtol,Rtol);

@@ -31,6 +31,7 @@
 #include "LSODA.h"
 #include "TSIT5.h"
 #include "AUTO.h"
+#include "VERN7.h"
 
 #define CRUMP(a) throw Rcpp::exception(a,false)
 #define REP(a)   Rcpp::Rcout << #a << std::endl;
@@ -156,6 +157,11 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   if(prob.solver() == 1 || prob.solver() == 2) {
     tsit5.reset(new TSIT5(neq, mod));
     prob.tsit5(tsit5.get());
+  }
+  std::unique_ptr<VERN7> vern7;
+  if(prob.solver() == 3) {
+    vern7.reset(new VERN7(neq, mod));
+    prob.vern7(vern7.get());
   }
   if(prob.solver() == 2) {
     auto_solver.reset(new AUTO(tsit5.get(), &solver, neq));
