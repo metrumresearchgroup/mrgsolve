@@ -141,6 +141,7 @@ RODAS5P::RODAS5P(int neq, const Rcpp::S4& mod) {
   
   t = 0.0; tn = 0.0; hlast = 0.0; hnext = 0.0; qold = 1e-4;
   have_step = false;
+  rho_ = 0.0; hacc_ = 0.0; nstats = 0;
   nst = 0; nrej = 0; nfe = 0; njac = 0;
 }
 
@@ -248,6 +249,31 @@ double RODAS5P::attempt(LSODA_ODE_SYSTEM_TYPE f, double h, dtype data) {
   return std::isfinite(err) ? err : -2;
 }
 
+// Magnitude of the dominant eigenvalue of J by a few power iterations
+double RODAS5P::power_rho() {
+  double nrm = 0;
+  for(int j = 0; j < n; ++j) {
+    ytmp[j] = 1.0 + 0.1 * j;
+    nrm += ytmp[j] * ytmp[j];
+  }
+  nrm = std::sqrt(nrm);
+  for(int j = 0; j < n; ++j) ytmp[j] /= nrm;
+  double rho = 0;
+  for(int it = 0; it < 4; ++it) {
+    double s = 0;
+    for(int i = 0; i < n; ++i) {
+      double w = 0;
+      for(int j = 0; j < n; ++j) w += J[i * n + j] * ytmp[j];
+      ft[i] = w;
+      s += w * w;
+    }
+    rho = std::sqrt(s);
+    if(rho == 0.0 || !std::isfinite(rho)) return 0.0;
+    for(int i = 0; i < n; ++i) ytmp[i] = ft[i] / rho;
+  }
+  return rho;
+}
+
 void RODAS5P::interp(double tout, double* y) const {
   const double th = (tout - tn) / hlast;
   const double th1 = 1.0 - th;
@@ -342,6 +368,13 @@ void RODAS5P::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
         double q = q11 / std::pow(qold, 0.08);
         q = std::min(5.0, std::max(0.1, q / 0.9));
         qold = std::max(err, 1e-4);
+        if(!truncated) {
+          const double r = power_rho();
+          const double ha = h * std::pow(std::max(err, 1e-6), -0.2);
+          rho_ = (nstats == 0) ? r : 0.7 * rho_ + 0.3 * r;
+          hacc_ = (nstats == 0) ? ha : 0.7 * hacc_ + 0.3 * ha;
+          ++nstats;
+        }
         const double hnew = h / q;
         hnext = truncated ? std::max(hnext, hnew) : hnew;
         

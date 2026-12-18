@@ -43,7 +43,10 @@ tolerances (e.g. 1E-5) but is slow or fails on stiff models.
 is much faster than \code{lsoda} on stiff models that are dosed 
 frequently, uses a finite difference Jacobian at every step, and is usually
 slower on non-stiff or mildly stiff models. A named solver is never 
-switched. \code{hmax}, \code{hmin}, \code{maxsteps}, \code{atol} and 
+switched. \code{auto} runs \code{tsit5} and switches to \code{rodas5p} 
+(and back) at record boundaries when its estimate says that will take less 
+work; if one of the two fails it tries the other, and then \code{lsoda}. 
+Set \code{verbose = TRUE} to see what it chose. \code{hmax}, \code{hmin}, \code{maxsteps}, \code{atol} and 
 \code{rtol} are used by all solvers; \code{ixpr} and \code{mxhnil} 
 are only used by \code{lsoda}. Results will agree with \code{lsoda} to 
 about the tolerance, not exactly.

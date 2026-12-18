@@ -42,6 +42,14 @@ public:
   void update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y, double tfrom,
               double tout, int* istate, bool land, dtype data);
   
+  /// Running estimates from accepted, non-truncated steps (see TSIT5): the
+  /// largest Jacobian eigenvalue magnitude and the step size that the error 
+  /// control alone would allow
+  bool have_stats() const {return nstats >= 5;}
+  double rho() const {return rho_;}
+  double hacc() const {return hacc_;}
+  void clear_stats() {nstats = 0;}
+  
   /// Start of a new individual: forget the step size
   void reset() {hnext = 0.0; have_step = false;}
   
@@ -70,7 +78,11 @@ private:
   double hnext; ///< size to attempt next
   double qold;
   bool have_step;
+  double rho_;
+  double hacc_;
+  int nstats;
   
+  double power_rho();
   double init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data);
   void jacobian(LSODA_ODE_SYSTEM_TYPE f, dtype data);
   double attempt(LSODA_ODE_SYSTEM_TYPE f, double h, dtype data);
