@@ -36,7 +36,6 @@
 
 class odeproblem;
 class TSIT5;
-class RODAS5P;
 class AUTO;
 
 //! vector of <code>datarecord</code> objects for one <code>ID</code>
@@ -114,7 +113,6 @@ public:
   /// the system state is about to be changed); only used by tsit5
   void advance(double tfrom, double tto, LSODA& solver, bool land = true);
   void tsit5(TSIT5* solver) {Tsit5 = solver;}
-  void rodas5p(RODAS5P* solver) {Rodas5p = solver;}
   void auto_solver(AUTO* solver) {Auto = solver;}
   int solver() {return Solver;}
   /// re-initialize the solver for a new individual
@@ -267,10 +265,9 @@ public:
   databox d; ///< various data passed to model functions
   
   int Advan;  ///< simulation mode: 1/2/3/4 (PK models) or 13 (odes)
-  int Solver; ///< ode solver for advan 13: 0 = lsoda, 1 = tsit5, 2 = rodas5p, 3 = auto
+  int Solver; ///< ode solver for advan 13: 0 = lsoda, 1 = tsit5, 2 = auto
   TSIT5* Tsit5; ///< not owned; set by DEVTRAN when Solver is 1
-  RODAS5P* Rodas5p; ///< not owned; set by DEVTRAN when Solver is 2
-  AUTO* Auto; ///< not owned; set by DEVTRAN when Solver is 3
+  AUTO* Auto; ///< not owned; set by DEVTRAN when Solver is 2
   std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
   std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation
   

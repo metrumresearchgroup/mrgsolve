@@ -64,7 +64,7 @@ ignore \code{<numeric>}}
 
 \item{\code{maxsteps}}{passed to \code{\link[=solversettings]{dlsoda}} \code{<numeric>}}
 
-\item{\code{solver}}{ode solver for models solved with differential equations: \code{"lsoda"} (default), \code{"tsit5"}, \code{"rodas5p"}, or \code{"auto"} \code{<character>}}
+\item{\code{solver}}{ode solver for models solved with differential equations: \code{"lsoda"} (default), \code{"tsit5"}, or \code{"auto"} \code{<character>}}
 
 \item{\code{preclean}}{passed to R CMD SHLIB during compilation \code{<logical>}}
 

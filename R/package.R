@@ -215,20 +215,17 @@ NULL
 #' number when you want a more precise solution.  However be aware 
 #' that more precision here will result in longer run times.
 #' \item \code{solver} - \code{"lsoda"} (default), \code{"tsit5"}, or 
-#' \code{"rodas5p"}. \code{tsit5} is an explicit Runge-Kutta 5(4) method for 
+#' \code{"auto"}. \code{tsit5} is an explicit Runge-Kutta 5(4) method for 
 #' non-stiff models; it can be faster than \code{lsoda} at moderate 
-#' tolerances (e.g. 1E-5) but is slow or fails on stiff models. 
-#' \code{rodas5p} is an L-stable Rosenbrock 5(4) method for stiff models; it 
-#' is much faster than \code{lsoda} on stiff models that are dosed 
-#' frequently, uses a finite difference Jacobian at every step, and is usually
-#' slower on non-stiff or mildly stiff models. A named solver is never 
-#' switched. \code{auto} runs \code{tsit5} and switches to \code{rodas5p} 
-#' (and back) at record boundaries when its estimate says that will take less 
-#' work; if one of the two fails it tries the other, and then \code{lsoda}. 
-#' Set \code{verbose = TRUE} to see what it chose. \code{hmax}, \code{hmin}, \code{maxsteps}, \code{atol} and 
-#' \code{rtol} are used by all solvers; \code{ixpr} and \code{mxhnil} 
-#' are only used by \code{lsoda}. Results will agree with \code{lsoda} to 
-#' about the tolerance, not exactly.
+#' tolerances (e.g. 1E-5) but is slow or fails on stiff models. \code{auto} 
+#' starts with \code{tsit5} and compares it with \code{lsoda} when 
+#' \code{tsit5} is running at its stability limit, keeping whichever does 
+#' less work over a few doses; it also hands an interval to the other solver 
+#' if one gives up. Set \code{verbose = TRUE} to see what \code{auto} used.
+#' A named solver is never switched. \code{hmax}, \code{hmin}, 
+#' \code{maxsteps}, \code{atol} and \code{rtol} are used by all solvers; 
+#' \code{ixpr} and \code{mxhnil} are only used by \code{lsoda}. Results will 
+#' agree with \code{lsoda} to about the tolerance, not exactly.
 #' }
 #' 
 #' @name solversettings

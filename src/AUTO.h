@@ -18,70 +18,74 @@
 /**
  * @file AUTO.h
  *
- * Chooses between TSIT5 (non-stiff) and RODAS5P (stiff) while a simulation
- * runs, and fails over to the other solver if one gives up. Switches happen
- * only at record boundaries; the new solver restarts from the current state.
+ * Chooses between TSIT5 (non-stiff) and LSODA while a simulation runs. 
+ * Switches happen only at record boundaries; the new solver restarts from the
+ * current state.
  *
- * Starts with TSIT5, which is the cheapest per step. Two things move it:
+ * Starts with TSIT5, which is the cheaper of the two when the problem is not
+ * stiff. Whenever a solver is being compared with the other, the work it does
+ * (derivative evaluations plus linear algebra) per unit of simulated time is 
+ * measured over a few restarts (doses) and the cheaper one is kept:
  *
- *  - TSIT5 -> RODAS5P: when TSIT5 steps sit at its stability limit
- *    (h * rho near 3, where rho is the largest eigenvalue magnitude), RODAS5P
- *    gets a trial of a few spans between restarts (doses). The work measured
- *    per unit of simulated time is compared with TSIT5's; RODAS5P is kept
- *    only if it needs clearly less. A failed trial is not repeated for a
- *    while (backoff). The error estimate of a stability-limited TSIT5 does not
- *    say what step accuracy would allow, so measured work is used instead.
- *  - RODAS5P -> TSIT5: when the step RODAS5P takes for accuracy, scaled to 
- *    what TSIT5 could do, would be stable for TSIT5.
+ *  - TSIT5 -> LSODA: when TSIT5's steps sit at its stability limit (h * rho 
+ *    near 3, rho the largest eigenvalue magnitude), LSODA gets a trial. 
+ *  - LSODA -> TSIT5: from time to time, TSIT5 gets a trial. A trial that goes
+ *    badly (TSIT5 runs out of steps) ends at once and LSODA takes the interval.
  *
- * If a solver fails (too many steps, step size underflow, ...), the other one
- * gets the interval. Whatever is learned is kept across individuals.
+ * A failed trial is not repeated for a while (backoff, doubling). If a solver
+ * fails on an interval the other one gets it from the same state. Whatever is
+ * learned is kept across individuals.
  */
 
 #ifndef AUTO_H
 #define AUTO_H
 
 #include "TSIT5.h"
-#include "RODAS5P.h"
+#include "LSODA.h"
 
 class AUTO {
 public:
-  AUTO(TSIT5* tsit5, RODAS5P* rodas5p, int neq);
+  AUTO(TSIT5* tsit5, LSODA* lsoda, int neq);
   
-  /// Same arguments as TSIT5::update(). Leaves *istate negative only if both
-  /// solvers failed.
-  void update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y, double tfrom,
-              double tout, int* istate, bool land, dtype data);
+  /// Same arguments as TSIT5::update(), plus the workspace lsoda needs. 
+  /// Leaves *istate negative (lsoda's code) only if both solvers failed.
+  void update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y, 
+              std::vector<double>& yout, double tfrom, double tout, 
+              int* istate, bool land, dtype data);
   
   /// Start of a new individual; the learned choice is kept
   void reset();
   
-  const char* current_name() const {return cur == 0 ? "tsit5" : "rodas5p";}
+  const char* current_name() const {return cur == 0 ? "tsit5" : "lsoda";}
   
-  long switches; ///< times the solver was changed on the stiffness estimate
-  long failovers; ///< times the solver was changed because one failed
+  long lsoda_steps; ///< steps taken by lsoda while in auto
+  long switches;    ///< times the solver was changed on a comparison
+  long failovers;   ///< times the solver was changed because one failed
   
 private:
   TSIT5* ts;
-  RODAS5P* ro;
+  LSODA* ls;
   int n;
-  int cur;           ///< 0 = tsit5, 1 = rodas5p
+  int cur;            ///< 0 = tsit5, 1 = lsoda
   long steps_at_switch;
-  double la_r;       ///< rodas5p linear algebra per step, in derivative evaluations
-  bool probing;      ///< rodas5p is on trial
-  long spans;        ///< restarts since the last switch
-  long cooldown;     ///< restarts before another trial is allowed
-  long backoff;      ///< cooldown after the next failed trial
+  double la_scale;    ///< lsoda linear algebra, in derivative evaluations
+  bool probing;       ///< the current solver is on trial
+  double base_rate;   ///< work per time of the solver being compared with
+  long spans;         ///< restarts since the last switch
+  long cooldown;      ///< restarts before another trial is allowed
+  long backoff;       ///< cooldown after the next failed trial
+  int budget;         ///< steps tsit5 may take in one call
+  int trial_budget;   ///< ... while it is on trial
   double work_acc[2]; ///< decayed work done by each solver
   double time_acc[2]; ///< decayed simulated time covered by each solver
-  double t_rate;     ///< tsit5 work per unit time when the trial began
   
-  double work(int which) const;
+  double effective(int which) const;
   void run(int which, LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
-           double tfrom, double tout, int* istate, bool land, dtype data);
+           std::vector<double>& yout, double tfrom, double tout, int* istate,
+           bool land, dtype data);
   void consider();
   void switch_to(int which);
-  void restart_seen();
+  void trial(int which);
 };
 
 #endif

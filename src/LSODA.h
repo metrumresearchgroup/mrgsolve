@@ -47,6 +47,12 @@ public:
     LSODA(int neq, const Rcpp::S4& parin);
     
     ~LSODA();
+    
+    // Work counters; they restart from zero whenever the solver is restarted
+    size_t stat_nst() const {return nst;}
+    size_t stat_nfe() const {return nfe;}
+    size_t stat_nje() const {return nje;}
+    size_t stat_meth() const {return meth_;} ///< 1 = Adams (non-stiff), 2 = BDF (stiff)
 
     int iopt; 
     int jt;

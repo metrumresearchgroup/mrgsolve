@@ -45,7 +45,7 @@ auto_report <- function(mod, ...) {
   num <- function(what) as.numeric(sub(paste0(".*", what, ": ([0-9]+).*"), "\\1", line))
   list(
     out = out,
-    tsit5 = num("tsit5 steps"), rodas5p = num("rodas5p steps"),
+    tsit5 = num("tsit5 steps"), lsoda = num("lsoda steps"),
     switches = num("switches"), failovers = num("failovers"),
     ended = sub(".*ended on: ", "", line)
   )
@@ -83,7 +83,7 @@ test_that("auto can be selected and validated", {
 test_that("auto stays with tsit5 on a non-stiff model", {
   e <- ev(amt = 100, ii = 12, addl = 13)
   r <- auto_report(mod_pkpd, events = e, nid = 5, end = 168, delta = 0.5)
-  expect_equal(r$rodas5p, 0)
+  expect_equal(r$lsoda, 0)
   expect_equal(r$switches, 0)
   expect_identical(r$ended, "tsit5")
   ref <- mrgsim(update(mod_pkpd, rtol = 1e-10, atol = 1e-10), events = e, 
@@ -91,11 +91,11 @@ test_that("auto stays with tsit5 on a non-stiff model", {
   expect_lt(max_rel_diff(r$out, ref, c("GUT", "CENT", "RESP")), 1e-5)
 })
 
-test_that("auto moves to rodas5p on a stiff model with frequent dosing", {
+test_that("auto moves to lsoda on a stiff model with frequent dosing", {
   e <- ev(amt = 100, ii = 1, addl = 71)
   r <- auto_report(mod_tmdd, events = e, nid = 10, end = 72, delta = 0.25)
-  expect_identical(r$ended, "rodas5p")
-  expect_gt(r$rodas5p, 0)
+  expect_identical(r$ended, "lsoda")
+  expect_gt(r$lsoda, 0)
   expect_gte(r$switches, 1)
   ref <- mrgsim(update(mod_tmdd, rtol = 1e-10, atol = 1e-10), events = e, 
                 nid = 10, end = 72, delta = 0.25, output = "df")
@@ -104,12 +104,12 @@ test_that("auto moves to rodas5p on a stiff model with frequent dosing", {
 
 test_that("auto hands an interval to the other solver when one fails", {
   # No dosing and long intervals of stiff dynamics: tsit5 runs out of steps 
-  # in the first call and rodas5p takes over
+  # in the first call and lsoda takes over
   r <- auto_report(
     mod_tmdd, init = list(L = 100), end = 200, delta = 100, nid = 1
   )
   expect_gte(r$failovers, 1)
-  expect_identical(r$ended, "rodas5p")
+  expect_identical(r$ended, "lsoda")
   ref <- mrgsim(update(mod_tmdd, rtol = 1e-10, atol = 1e-10), 
                 init = list(L = 100), end = 200, delta = 100, output = "df")
   expect_lt(max_rel_diff(r$out, ref, c("L", "R", "C")), 1e-5)
@@ -139,14 +139,13 @@ test_that("auto handles many ids and idata", {
   expect_lt(max_rel_diff(b, a, c("L", "R", "C")), 1e-5)
 })
 
-test_that("auto falls back to lsoda when neither solver can proceed", {
+test_that("auto gives a failing model to lsoda", {
   bad <- mcode("auto-nan", '
   $CMT A
   $ODE
   dxdt_A = log(-1.0 * (1 + A));
   ', quiet = TRUE)
-  # Returns what lsoda returns for this model rather than hanging or failing
-  # on its own
+  # tsit5 fails and lsoda returns what it returns for this model
   a <- quiet_try(mrgsim(bad, init = list(A = 1), output = "df"))
   b <- quiet_try(mrgsim(update(bad, solver = "auto"), init = list(A = 1), 
                         output = "df"))

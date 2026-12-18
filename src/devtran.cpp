@@ -30,7 +30,6 @@
 #include "RcppInclude.h"
 #include "LSODA.h"
 #include "TSIT5.h"
-#include "RODAS5P.h"
 #include "AUTO.h"
 
 #define CRUMP(a) throw Rcpp::exception(a,false)
@@ -153,20 +152,13 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   const unsigned int neq = prob.neq();
   LSODA solver(neq, mod);
   std::unique_ptr<TSIT5> tsit5;
-  std::unique_ptr<RODAS5P> rodas5p;
   std::unique_ptr<AUTO> auto_solver;
-  if(prob.solver() == 1) {
+  if(prob.solver() == 1 || prob.solver() == 2) {
     tsit5.reset(new TSIT5(neq, mod));
     prob.tsit5(tsit5.get());
   }
   if(prob.solver() == 2) {
-    rodas5p.reset(new RODAS5P(neq, mod));
-    prob.rodas5p(rodas5p.get());
-  }
-  if(prob.solver() == 3) {
-    tsit5.reset(new TSIT5(neq, mod));
-    rodas5p.reset(new RODAS5P(neq, mod));
-    auto_solver.reset(new AUTO(tsit5.get(), rodas5p.get(), neq));
+    auto_solver.reset(new AUTO(tsit5.get(), &solver, neq));
     prob.auto_solver(auto_solver.get());
   }
   
@@ -863,7 +855,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   }
   if(verbose && auto_solver) {
     say("[mrgsolve] solver = auto; tsit5 steps: " << tsit5->nst << 
-        ", rodas5p steps: " << rodas5p->nst << 
+        ", lsoda steps: " << auto_solver->lsoda_steps << 
         ", switches: " << auto_solver->switches <<
         ", failovers: " << auto_solver->failovers << 
         ", ended on: " << auto_solver->current_name());
