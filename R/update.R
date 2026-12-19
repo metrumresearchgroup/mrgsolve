@@ -130,8 +130,12 @@ setMethod("update", "mrgmod", function(object, ..., merge=TRUE, open=FALSE,
   if("solver" %in% a) {
     solver <- args[["solver"]]
     if(!(is.character(solver) && length(solver) == 1 && 
-         solver %in% c("lsoda", "tsit", "vern"))) {
+         solver %in% names(GLOBALS$SOLVERS))) {
       stop("solver must be \"lsoda\", \"tsit\", or \"vern\".", call. = FALSE)
+    }
+    # Closed-form models (advan < 13) do not use an ODE solver; ignore
+    if(object@advan %in% GLOBALS$SOLVERS) {
+      object@advan <- GLOBALS$SOLVERS[[solver]]
     }
   }
   if(length(valid.in) > 0) {

@@ -74,12 +74,13 @@ GLOBALS$TRAN_FILL_NA <- c(
   "AMT", "CMT", "EVID", "II", "ADDL", "RATE", "SS", 
   "amt", "cmt", "evid", "ii", "addl", "rate", "ss"
 )
+GLOBALS$SOLVERS <- c(lsoda = 13, tsit = 54, vern = 76)
 GLOBALS$UPDATE_SINGLE <- c(
   "atol", "rtol", "ss_rtol", "ss_atol", "verbose", "debug", "preclean", "mindt",
   "digits", "ixpr", "mxhnil", "start", "end", "add", "delta", "maxsteps",
-  "hmin", "hmax", "tscale", "request", "solver"
+  "hmin", "hmax", "tscale", "request"
  )
-GLOBALS$UPDATE_OTHER <- c("param", "init", "omega", "sigma", "outvars")
+GLOBALS$UPDATE_OTHER <- c("param", "init", "omega", "sigma", "outvars", "solver")
 GLOBALS$UPDATE_ALL <- c(GLOBALS$UPDATE_SINGLE, GLOBALS$UPDATE_OTHER)
 GLOBALS$SET_EXTRA <- c(
   "collapse_omega", "collapse_sigma", "ss_cmt", "clink", "fixed_type"

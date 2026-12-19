@@ -64,8 +64,6 @@ ignore \code{<numeric>}}
 
 \item{\code{maxsteps}}{passed to \code{\link[=solversettings]{dlsoda}} \code{<numeric>}}
 
-\item{\code{solver}}{ode solver for models solved with differential equations: \code{"lsoda"} (default), \code{"tsit"}, or \code{"vern"} \code{<character>}}
-
 \item{\code{preclean}}{passed to R CMD SHLIB during compilation \code{<logical>}}
 
 \item{\code{verbose}}{print run information to screen \code{<logical>}}
@@ -83,7 +81,9 @@ effects}
 
 \item{\code{args}}{\code{<list>} of arguments to be passed to \code{\link{mrgsim}}}
 
-\item{\code{advan}}{either 2, 4, or 13 \code{<numeric>}}
+\item{\code{advan}}{1, 2, 3, 4, 11, or 12 (closed-form PK models), or 13, 54, or 76 for
+models solved with differential equations using lsoda (13), tsit (54), or 
+vern (76); see [solversettings] \code{<numeric>}}
 
 \item{\code{trans}}{either 1, 2, 4, or 11 \code{<numeric>}}
 

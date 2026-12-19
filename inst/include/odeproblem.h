@@ -37,11 +37,8 @@
 class odeproblem;
 class SolverSet;
 
-//! ODE solver used when advan is 13
+//! ODE solver used when advan is 13 (lsoda), 54 (tsit54), or 76 (vern76)
 enum class SolverType {lsoda, tsit54, vern76};
-
-//! Convert the model's solver name; unknown names are lsoda
-SolverType solver_type(const std::string& name);
 
 //! vector of <code>datarecord</code> objects for one <code>ID</code>
 typedef std::deque<rec_ptr> reclist;
@@ -269,8 +266,8 @@ public:
   std::vector<int> On; ///< compartment on/off indicator
   databox d; ///< various data passed to model functions
   
-  int Advan;  ///< simulation mode: 1/2/3/4 (PK models) or 13 (odes)
-  SolverType Solver; ///< ode solver for advan 13
+  int Advan;  ///< simulation mode: 1/2/3/4/11/12 (PK models) or 13/54/76 (odes)
+  SolverType Solver; ///< ode solver for advan 13/54/76; set from Advan
   SolverSet* Solvers; ///< not owned; set by DEVTRAN
   std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
   std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation

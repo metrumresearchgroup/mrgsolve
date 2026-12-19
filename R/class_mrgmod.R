@@ -122,7 +122,6 @@ protomod <- list(model=character(0),
                  ss_rtol=1e-8, 
                  ss_atol=1e-8,
                  maxsteps=20000,
-                 solver="lsoda",
                  hmin=0,
                  hmax=0,
                  ixpr=0,
@@ -160,6 +159,12 @@ slot.names <- names(protomod)
 slots <- sapply(protomod, class)
 names(slots) <- names(protomod)
 
+# Name of the ODE solver for a model; NA for models that are not solved with ODEs
+solver_name <- function(x) {
+  i <- match(x@advan, GLOBALS$SOLVERS)
+  names(GLOBALS$SOLVERS)[i]
+}
+
 # this will never get counted as covered; copied into class
 # nocov start
 valid.mrgmod <- function(object) {
@@ -168,15 +173,13 @@ valid.mrgmod <- function(object) {
   tags <- unlist(tags, use.names=FALSE)
   x <- check_names(tags,Pars(object),Cmt(object))
   x1 <- length(x)==0
-  x2 <- object@advan %in% c(0,1,2,3,4,11,12,13)
-  x4 <- object@solver %in% c("lsoda", "tsit", "vern")
+  x2 <- object@advan %in% c(0,1,2,3,4,11,12,13,54,76)
   x3 <- !any(object@capture %in% Cmt(object))
   fun <- valid_funs(object@funs)
-  cool <- x1 & x2 & fun[[1]] & x3 & x4
+  cool <- x1 & x2 & fun[[1]] & x3
   if(cool) return(TRUE)
   x <- c(x,fun[[2]])
-  if(!x2) x <- c(x,"advan must be 1, 2, 3, 4, 11, 12, or 13")
-  if(!x4) x <- c(x, "solver must be \"lsoda\", \"tsit\", or \"vern\"")
+  if(!x2) x <- c(x,"advan must be 1, 2, 3, 4, 11, 12, 13, 54, or 76")
   if(!x3) {
     invalid <- intersect(object@capture,Cmt(object))
     invalid <- paste0(invalid,collapse=",")
@@ -227,7 +230,6 @@ valid.mrgmod <- function(object) {
 #' @slot ss_rtol relative tolerance to use when finding PK steady state \code{<numeric>}
 #' @slot ss_atol absolute tolerance to use when finding PK steady state \code{<numeric>}
 #' @slot maxsteps passed to \code{\link[=solversettings]{dlsoda}} \code{<numeric>}
-#' @slot solver ode solver for models solved with differential equations: \code{"lsoda"} (default), \code{"tsit"}, or \code{"vern"} \code{<character>}
 #' @slot preclean passed to R CMD SHLIB during compilation \code{<logical>}
 #' @slot verbose print run information to screen \code{<logical>}
 #' @slot quiet print various information to screen \code{<logical>}
@@ -237,7 +239,9 @@ valid.mrgmod <- function(object) {
 #' effects
 #' @slot sigma \code{\link{matlist}} for simulating residual error variates
 #' @slot args \code{<list>} of arguments to be passed to \code{\link{mrgsim}}
-#' @slot advan either 2, 4, or 13 \code{<numeric>}
+#' @slot advan 1, 2, 3, 4, 11, or 12 (closed-form PK models), or 13, 54, or 76 for
+#' models solved with differential equations using lsoda (13), tsit (54), or 
+#' vern (76); see [solversettings] \code{<numeric>}
 #' @slot trans either 1, 2, 4, or 11 \code{<numeric>}
 #' @slot request  vector of compartments to request \code{<character>}
 #' @slot soloc directory path for storing the model shared object 

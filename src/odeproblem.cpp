@@ -381,12 +381,6 @@ void odeproblem::off(const unsigned short int eq_n) {
   this->y(eq_n,0.0);
 }
 
-SolverType solver_type(const std::string& name) {
-  if(name == "tsit") return SolverType::tsit54;
-  if(name == "vern") return SolverType::vern76;
-  return SolverType::lsoda;
-}
-
 void odeproblem::solver_newid() {
   if(Solvers != nullptr) Solvers->newid();
 }
@@ -411,7 +405,7 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
     return;
   }
 
-  if(Advan != 13) {
+  if(Advan < 13) {
     if((Advan==2) || (Advan==1)) {
       this->advan2(tfrom,tto);
       return;
@@ -426,7 +420,7 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
       this->advan11(tfrom,tto);
       return;
     }
-    // If Advan isn't 13, it needs to be 0/1/2/3/4/11/12
+    // If Advan isn't 13/54/76, it needs to be 0/1/2/3/4/11/12
     Rcpp::stop("[mrgsolve] advan has invalid value.");
   }
   
@@ -980,11 +974,7 @@ void odeproblem::copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod) {
   Atol = Rcpp::as<double>(mod.slot("atol"));
   ssRtol = Rcpp::as<double>(mod.slot("ss_rtol"));
   ssAtol = Rcpp::as<double>(mod.slot("ss_atol"));
-  Solver = SolverType::lsoda;
-  if(mod.hasSlot("solver")) {
-    Solver = solver_type(Rcpp::as<std::string>(mod.slot("solver")));
-  }
-  if(Advan==13) {
+  if(Advan == 13 || Advan == 54 || Advan == 76) {
     ssRtol = std::max(ssRtol,Rtol);
     ssAtol = std::max(ssAtol,Atol);
   }
@@ -1003,8 +993,11 @@ void odeproblem::copy_funs(const Rcpp::List& funs) {
 
 void odeproblem::advan(int x) {
   Advan = x;
+  Solver = SolverType::lsoda;
+  if(x==54) Solver = SolverType::tsit54;
+  if(x==76) Solver = SolverType::vern76;
   
-  if(Advan==13) return;
+  if(Advan == 13 || Advan == 54 || Advan == 76) return;
   
   if((x==1) || (x ==2)) {
     a.assign(2,0.0);

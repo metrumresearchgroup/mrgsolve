@@ -58,17 +58,17 @@ mod_pkpd <- modlib("irm1")
 cols_pkpd <- c("EV", "CENT", "PERIPH", "RESP")
 
 test_that("solver slot defaults to lsoda and can be updated", {
-  expect_identical(mod_pkpd@solver, "lsoda")
+  expect_identical(mod_pkpd@advan, 13)
   expect_match(capture.output(show(mod_pkpd)), "^  lsoda:", all = FALSE)
   expect_error(update(mod_pkpd, solver = "foo"), "solver must be")
   
   mod <- update(mod_pkpd, solver = "tsit")
-  expect_identical(mod@solver, "tsit")
+  expect_identical(mod@advan, 54)
   expect_error(update(mod_pkpd, solver = c("lsoda", "tsit")), "solver must be")
   expect_match(capture.output(show(mod)), "^  tsit:", all = FALSE)
   
   mod <- update(mod_pkpd, solver = "vern")
-  expect_identical(mod@solver, "vern")
+  expect_identical(mod@advan, 76)
   expect_error(update(mod_pkpd, solver = c("lsoda", "vern")), "solver must be")
   expect_match(capture.output(show(mod)), "^  vern:", all = FALSE)
 })
