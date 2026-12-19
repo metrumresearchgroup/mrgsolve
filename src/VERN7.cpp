@@ -27,7 +27,7 @@
 #include <cmath>
 #include <cstring>
 #include "VERN7.h"
-#include "vern7_coefs.h"
+#include "coefficients/vern7_coefs.h"
 
 VERN7::VERN7(int neq, const Rcpp::S4& mod) {
   n = neq;

@@ -21,12 +21,15 @@
  * Tsitouras, Ch. (2011). Runge-Kutta pairs of order 5(4) satisfying only the
  * first column simplifying assumption. Computers & Mathematics with
  * Applications 62(2), 770-775.
+ *
+ * The coefficients, their sources and license notice are in tsit5_coefs.h.
  */
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include "TSIT5.h"
+#include "coefficients/tsit5_coefs.h"
 
 TSIT5::TSIT5(int neq, const Rcpp::S4& mod) {
   n = neq;
@@ -97,22 +100,17 @@ double TSIT5::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
 void TSIT5::interp(double tout, double* y) const {
   const double th = (tout - tn) / hlast;
   const double th2 = th * th;
-  const double b1 = th * (1.0 + th * (-2.763706197274826 +
-    th * (2.9132554618219126 + th * -1.0530884977290216)));
-  const double b2 = th2 * (0.13169999999999998 +
-    th * (-0.22339999999999999 + th * 0.1017));
-  const double b3 = th2 * (3.9302962368947516 +
-    th * (-5.941033872131505 + th * 2.490627285651253));
-  const double b4 = th2 * (-12.411077166933676 +
-    th * (30.33818863028232 + th * -16.548102889244902));
-  const double b5 = th2 * (37.50931341651104 +
-    th * (-88.1789048947664 + th * 47.37952196281928));
-  const double b6 = th2 * (-27.896526289197286 +
-    th * (65.09189467479366 + th * -34.87065786149661));
-  const double b7 = th2 * (1.5 + th * (-4.0 + th * 2.5));
+  double bw[7];
+  bw[0] = th * (tsit5::R[0][0] + th * (tsit5::R[0][1] +
+    th * (tsit5::R[0][2] + th * tsit5::R[0][3])));
+  for(int i = 1; i < 7; ++i) {
+    bw[i] = th2 * (tsit5::R[i][0] + th * (tsit5::R[i][1] + th * tsit5::R[i][2]));
+  }
+  const double* const kk[7] = {k1, k2, k3, k4, k5, k6, k7};
   for(int j = 0; j < n; ++j) {
-    y[j] = yold[j] + hlast * (b1 * k1[j] + b2 * k2[j] + b3 * k3[j] +
-      b4 * k4[j] + b5 * k5[j] + b6 * k6[j] + b7 * k7[j]);
+    double s = 0.0;
+    for(int i = 0; i < 7; ++i) s += bw[i] * kk[i][j];
+    y[j] = yold[j] + hlast * s;
   }
 }
 
@@ -122,6 +120,7 @@ void TSIT5::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
 
   if(n < 1 || tfrom == tout) return;
   landed_ = false;
+  double* const kk[7] = {k1, k2, k3, k4, k5, k6, k7};
 
   // Restart if told to or if the state was changed behind our back
   if(*istate == 1 || !have_step ||
@@ -193,46 +192,22 @@ void TSIT5::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
         return;
       }
 
-      for(int j = 0; j < n; ++j) {
-        ytmp[j] = yc[j] + h * 0.161 * k1[j];
+      for(int i = 1; i < 7; ++i) {
+        double* const out = (i == 6) ? ynew : ytmp;
+        for(int j = 0; j < n; ++j) {
+          double s = 0.0;
+          for(int m = 0; m < i; ++m) s += tsit5::A[i][m] * kk[m][j];
+          out[j] = yc[j] + h * s;
+        }
+        f(t + tsit5::C[i] * h, out, kk[i], data);
       }
-      f(t + 0.161 * h, ytmp, k2, data);
-      for(int j = 0; j < n; ++j) {
-        ytmp[j] = yc[j] + h * (-0.008480655492356989 * k1[j] +
-          0.335480655492357 * k2[j]);
-      }
-      f(t + 0.327 * h, ytmp, k3, data);
-      for(int j = 0; j < n; ++j) {
-        ytmp[j] = yc[j] + h * (2.8971530571054935 * k1[j] -
-          6.359448489975075 * k2[j] + 4.3622954328695815 * k3[j]);
-      }
-      f(t + 0.9 * h, ytmp, k4, data);
-      for(int j = 0; j < n; ++j) {
-        ytmp[j] = yc[j] + h * (5.325864828439257 * k1[j] -
-          11.748883564062828 * k2[j] + 7.4955393428898365 * k3[j] -
-          0.09249506636175525 * k4[j]);
-      }
-      f(t + 0.9800255409045097 * h, ytmp, k5, data);
-      for(int j = 0; j < n; ++j) {
-        ytmp[j] = yc[j] + h * (5.86145544294642 * k1[j] -
-          12.92096931784711 * k2[j] + 8.159367898576159 * k3[j] -
-          0.071584973281401 * k4[j] - 0.028269050394068383 * k5[j]);
-      }
-      f(t + h, ytmp, k6, data);
-      for(int j = 0; j < n; ++j) {
-        ynew[j] = yc[j] + h * (0.09646076681806523 * k1[j] + 0.01 * k2[j] +
-          0.4798896504144996 * k3[j] + 1.379008574103742 * k4[j] -
-          3.290069515436081 * k5[j] + 2.324710524099774 * k6[j]);
-      }
-      f(t + h, ynew, k7, data);
       nfe += 6;
 
       double err2 = 0;
       for(int j = 0; j < n; ++j) {
-        const double e = h * (-0.00178001105222577714 * k1[j] -
-          0.0008164344596567469 * k2[j] + 0.007880878010261995 * k3[j] -
-          0.1447110071732629 * k4[j] + 0.5823571654525552 * k5[j] -
-          0.45808210592918697 * k6[j] + (1.0 / 66.0) * k7[j]);
+        double e = 0.0;
+        for(int m = 0; m < 7; ++m) e += tsit5::BT[m] * kk[m][j];
+        e *= h;
         const double s = wt(j, yc[j], ynew[j]);
         err2 += (e / s) * (e / s);
       }
