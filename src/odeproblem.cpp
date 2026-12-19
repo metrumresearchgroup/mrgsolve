@@ -26,9 +26,7 @@
 #include "RcppInclude.h"
 #include "odeproblem.h"
 #include "mrgsolve.h"
-#include "TSIT5.h"
-#include "AUTO.h"
-#include "VERN7.h"
+#include "SolverSet.h"
 
 static Rcpp::NumericMatrix OMEGADEF(1,1);
 static arma::mat OMGADEF(1,1,arma::fill::zeros);
@@ -60,10 +58,8 @@ odeproblem::odeproblem(Rcpp::List param,
   Istate = 1;
   
   Advan = 13;
-  Solver = 0;
-  Tsit5 = nullptr;
-  Auto = nullptr;
-  Vern7 = nullptr;
+  Solver = SolverType::lsoda;
+  Solvers = nullptr;
   
   Param.assign(Npar,0.0);
   Y.assign(Neq,0.0);
@@ -385,16 +381,28 @@ void odeproblem::off(const unsigned short int eq_n) {
   this->y(eq_n,0.0);
 }
 
+SolverType solver_type(const std::string& name) {
+  if(name == "tsit5") return SolverType::tsit5;
+  if(name == "vern7") return SolverType::vern7;
+  return SolverType::lsoda;
+}
+
 void odeproblem::solver_newid() {
-  if(Auto != nullptr) {
-    Auto->reset();
-  } else {
-    if(Tsit5 != nullptr) Tsit5->reset();
-    if(Vern7 != nullptr) Vern7->reset();
+  if(Solvers != nullptr) Solvers->newid();
+}
+
+// Advance with one of the explicit Runge-Kutta solvers (tsit5, vern7)
+template<class S>
+static void advance_rk(odeproblem* prob, S* s, const char* name, 
+                       std::vector<double>& y, int& istate, double tfrom, 
+                       double tto, bool land) {
+  s->update(main_derivs, y, tfrom, tto, &istate, land, prob);
+  if(istate < 0) {
+    negative_istate_solver(name, istate, s->Maxsteps, s->Rtol, s->Atol, s->itol);
   }
 }
 
-void odeproblem::advance(double tfrom, double tto, LSODA& solver, bool land) {
+void odeproblem::advance(double tfrom, double tto, bool land) {
   
   if(Neq == 0) return;
   
@@ -422,48 +430,37 @@ void odeproblem::advance(double tfrom, double tto, LSODA& solver, bool land) {
     Rcpp::stop("[mrgsolve] advan has invalid value.");
   }
   
-  if(Solver == 2) {
-    Auto->update(main_derivs, Y, Yout, tfrom, tto, &Istate, land, this);
+  if(Solvers == nullptr) {
+    Rcpp::stop("[mrgsolve] solvers have not been set up.");
+  }
+  
+  switch(Solver) {
+  case SolverType::lsoda: {
+    LSODA* ls = Solvers->lsoda.get();
+    ls->lsoda_update(main_derivs,Neq,Y,Yout,&tfrom,tto,&Istate,this);
     if(Istate < 0) {
-      negative_istate(Istate, solver.Maxsteps, solver.Rtol, solver.Atol, solver.itol);
+      negative_istate(Istate, ls->Maxsteps, ls->Rtol, ls->Atol, ls->itol);  
     }
     this->init_derivs(tto);
     return;
   }
-  
-  if(Solver == 3) {
-    Vern7->update(main_derivs, Y, tfrom, tto, &Istate, land, this);
-    if(Istate < 0) {
-      negative_istate_solver("vern7", Istate, Vern7->Maxsteps, Vern7->Rtol, 
-                             Vern7->Atol, Vern7->itol);
-    }
-    this->init_derivs(tto);
-    return;
-  }
-  
-  if(Solver == 1) {
-    Tsit5->update(main_derivs, Y, tfrom, tto, &Istate, land, this);
-    if(Istate < 0) {
-      negative_istate_solver("tsit5", Istate, Tsit5->Maxsteps, Tsit5->Rtol, 
-                             Tsit5->Atol, Tsit5->itol);
-    }
-    if(Tsit5->landed()) {
+  case SolverType::tsit5: {
+    TSIT5* ts = Solvers->tsit5.get();
+    advance_rk(this, ts, "tsit5", Y, Istate, tfrom, tto, land);
+    if(ts->landed()) {
       // The last stage of the step is f(tto, Y), exactly what init_derivs
       // computes, so skip the extra call to the model
-      std::copy(Tsit5->derivs(), Tsit5->derivs() + Neq, Yout.begin() + 1);
+      std::copy(ts->derivs(), ts->derivs() + Neq, Yout.begin() + 1);
     } else {
       this->init_derivs(tto);
     }
     return;
   }
-  
-  solver.lsoda_update(main_derivs,Neq,Y,Yout,&tfrom,tto,&Istate,this);
-  
-  if(Istate < 0) {
-    negative_istate(Istate, solver.Maxsteps, solver.Rtol, solver.Atol, solver.itol);  
+  case SolverType::vern7:
+    advance_rk(this, Solvers->vern7.get(), "vern7", Y, Istate, tfrom, tto, land);
+    this->init_derivs(tto);
+    return;
   }
-  
-  this->init_derivs(tto);
 }
 
 void odeproblem::advan2(const double& tfrom, const double& tto) {
@@ -983,10 +980,9 @@ void odeproblem::copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod) {
   Atol = Rcpp::as<double>(mod.slot("atol"));
   ssRtol = Rcpp::as<double>(mod.slot("ss_rtol"));
   ssAtol = Rcpp::as<double>(mod.slot("ss_atol"));
-  Solver = 0;
+  Solver = SolverType::lsoda;
   if(mod.hasSlot("solver")) {
-    const std::string solver = Rcpp::as<std::string>(mod.slot("solver"));
-    Solver = (solver == "tsit5") ? 1 : ((solver == "auto") ? 2 : ((solver == "vern7") ? 3 : 0));
+    Solver = solver_type(Rcpp::as<std::string>(mod.slot("solver")));
   }
   if(Advan==13) {
     ssRtol = std::max(ssRtol,Rtol);

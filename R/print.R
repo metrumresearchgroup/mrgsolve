@@ -25,7 +25,6 @@ initheader <- sprintf(print_leading, initheader)
 captheader <- sprintf(print_leading, captheader)
 timeheader <- sprintf(print_leading,c("  time: ", "    "))
 print.os.header <- sprintf(print_leading, "  OS type: ")
-print.solver.header <- sprintf(print_leading, c("  solver:"))
 
 print_mrgmod <- function(x,verbose=FALSE,...) {
 
@@ -106,10 +105,9 @@ print_mrgmod <- function(x,verbose=FALSE,...) {
   solvertxt <- paste(names(solvertxt), unlist(solvertxt), sep=": ")
   solvertxt <- list(solvertxt[1:3])
   solvertxt <- sapply(solvertxt, function(i) paste(i, collapse= " "))
-  if(.hasSlot(x, "solver") && !identical(x@solver, "lsoda")) {
-    solvertxt <- paste(solvertxt, "solver:", x@solver)
-  }
-  solvertxt <- paste0(print.solver.header, solvertxt)
+  solvername <- ifelse(.hasSlot(x, "solver"), x@solver, "lsoda")
+  solverheader <- sprintf(print_leading, paste0("  ", solvername, ":"))
+  solvertxt <- paste0(solverheader, solvertxt)
   
   proj <- normalizePath(project(x), mustWork=FALSE,
                         winslash=.Platform$file.sep)

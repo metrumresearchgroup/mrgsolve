@@ -54,15 +54,6 @@ public:
   bool landed() const {return landed_;}
   const double* derivs() const {return k7;}
   
-  /// Running estimates from accepted, non-truncated steps, for choosing
-  /// between solvers: the dominant eigenvalue of the Jacobian (from the last 
-  /// two stages) and the step size the error control alone would allow
-  bool have_stats() const {return nstats >= 5;}
-  double rho() const {return rho_;}
-  double hacc() const {return hacc_;}
-  double stab_ratio() const {return hr_;} ///< EWMA of h * rho
-  void clear_stats() {nstats = 0;}
-  
   /// Start of a new individual: forget the step size
   void reset() {hnext = 0.0; have_step = false;}
 
@@ -90,10 +81,6 @@ private:
   bool have_step;
   bool fsal_pending;
   bool landed_;
-  double rho_;
-  double hacc_;
-  double hr_;
-  int nstats;
 
   double init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data);
   void interp(double tout, double* y) const;

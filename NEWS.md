@@ -3,9 +3,9 @@
 - Added the `solver` model setting; `solver = "tsit5"` selects an explicit 
   Runge-Kutta 5(4) solver (Tsitouras) for non-stiff models, 
   `solver = "vern7"` selects an explicit 7(6) solver (Verner) for non-stiff 
-  models, and 
-  `solver = "auto"` starts with it and switches to `"lsoda"` (the default 
-  solver) when that does less work. See `?solversettings`.
+  models. If either cannot solve the problem (for example, a stiff model) the 
+  simulation stops and suggests `solver = "lsoda"`, the default. 
+  See `?solversettings`.
 
 # mrgsolve 2.1.0
 

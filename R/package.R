@@ -215,19 +215,21 @@ NULL
 #' number when you want a more precise solution.  However be aware 
 #' that more precision here will result in longer run times.
 #' \item \code{solver} - \code{"lsoda"} (default), \code{"tsit5"}, or 
-#' \code{"vern7"}, or \code{"auto"}. \code{tsit5} is an explicit Runge-Kutta 
+#' \code{"vern7"}. \code{tsit5} is an explicit Runge-Kutta 
 #' 5(4) method for non-stiff models; it can be faster than \code{lsoda} at 
 #' moderate tolerances (e.g. 1E-5) but is slow or fails on stiff models. 
 #' \code{vern7} is an explicit 7(6) method, also for non-stiff models only; at 
 #' the same tolerance it is much more accurate than \code{tsit5}, and it is 
 #' faster when output times are sparse compared with the step size (its dense 
 #' output costs extra derivative evaluations, so with output at very many 
-#' times it is no faster than \code{tsit5}). \code{auto} 
-#' starts with \code{tsit5} and compares it with \code{lsoda} when 
-#' \code{tsit5} is running at its stability limit, keeping whichever does 
-#' less work over a few doses; it also hands an interval to the other solver 
-#' if one gives up. Set \code{verbose = TRUE} to see what \code{auto} used.
-#' A named solver is never switched. \code{hmax}, \code{hmin}, 
+#' times it is no faster than \code{tsit5}). If \code{tsit5} or \code{vern7} 
+#' cannot solve the problem (too many steps or a step size that becomes too 
+#' small), the simulation stops with a message; if the model is stiff, 
+#' use \code{solver = "lsoda"}. A solver is never switched automatically. 
+#' If a run with \code{tsit5} or \code{vern7} is slow, set 
+#' \code{verbose = TRUE} to see the number of steps taken and compare the 
+#' run time with \code{lsoda}. 
+#' \code{hmax}, \code{hmin}, 
 #' \code{maxsteps}, \code{atol} and \code{rtol} are used by all solvers; 
 #' \code{ixpr} and \code{mxhnil} are only used by \code{lsoda}. Results will 
 #' agree with \code{lsoda} to about the tolerance, not exactly.

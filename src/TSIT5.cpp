@@ -52,7 +52,6 @@ TSIT5::TSIT5(int neq, const Rcpp::S4& mod) {
 
   t = 0.0; tn = 0.0; hlast = 0.0; hnext = 0.0; qold = 1e-4;
   have_step = false; fsal_pending = false; landed_ = false;
-  rho_ = 0.0; hacc_ = 0.0; hr_ = 0.0; nstats = 0;
   nst = 0; nrej = 0; nfe = 0;
 }
 
@@ -247,22 +246,6 @@ void TSIT5::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
         double q = q11 / std::pow(qold, 0.08);
         q = std::min(5.0, std::max(0.1, q / 0.9));
         qold = std::max(err, 1e-4);
-        if(!truncated) {
-          // Stages 6 and 7 are f at the same time, at ytmp and ynew
-          double num = 0, den = 0;
-          for(int j = 0; j < n; ++j) {
-            const double dk = k7[j] - k6[j];
-            const double dy = ynew[j] - ytmp[j];
-            num += dk * dk;
-            den += dy * dy;
-          }
-          const double r = (den > 0) ? std::sqrt(num / den) : 0.0;
-          const double ha = h * std::pow(std::max(err, 1e-6), -0.2);
-          rho_ = (nstats == 0) ? r : 0.7 * rho_ + 0.3 * r;
-          hacc_ = (nstats == 0) ? ha : 0.7 * hacc_ + 0.3 * ha;
-          hr_ = (nstats == 0) ? h * r : 0.7 * hr_ + 0.3 * h * r;
-          ++nstats;
-        }
         const double hnew = h / q;
         // A step cut short to hit tout says little about the step size
         hnext = truncated ? std::max(hnext, hnew) : hnew;

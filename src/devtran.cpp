@@ -28,10 +28,7 @@
 #include "odeproblem.h"
 #include "dataobject.h"
 #include "RcppInclude.h"
-#include "LSODA.h"
-#include "TSIT5.h"
-#include "AUTO.h"
-#include "VERN7.h"
+#include "SolverSet.h"
 
 #define CRUMP(a) throw Rcpp::exception(a,false)
 #define REP(a)   Rcpp::Rcout << #a << std::endl;
@@ -151,22 +148,8 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   prob.copy_parin(parin, mod);
   prob.pass_envir(&envir);
   const unsigned int neq = prob.neq();
-  LSODA solver(neq, mod);
-  std::unique_ptr<TSIT5> tsit5;
-  std::unique_ptr<AUTO> auto_solver;
-  if(prob.solver() == 1 || prob.solver() == 2) {
-    tsit5.reset(new TSIT5(neq, mod));
-    prob.tsit5(tsit5.get());
-  }
-  std::unique_ptr<VERN7> vern7;
-  if(prob.solver() == 3) {
-    vern7.reset(new VERN7(neq, mod));
-    prob.vern7(vern7.get());
-  }
-  if(prob.solver() == 2) {
-    auto_solver.reset(new AUTO(tsit5.get(), &solver, neq));
-    prob.auto_solver(auto_solver.get());
-  }
+  SolverSet solvers(prob.solver(), neq, mod);
+  prob.solvers(&solvers);
   
   recstack a(NID);
   
@@ -597,7 +580,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
           // there is a valid lag time
           if(prob.alag(this_cmtn) > mindt && this_rec->is_dose()) {
             if(this_rec->ss() > 0) {
-              this_rec->steady(&prob, a[i], solver);
+              this_rec->steady(&prob, a[i]);
               tfrom = tto;
             }
             // We already advanced to ss; prob has the system_at_ss flag set
@@ -671,7 +654,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
       
       // Only tsit5 uses land: a step past tto is wasted if the state is 
       // about to be changed by an event
-      prob.advance(tfrom, tto, solver, this_rec->is_event());
+      prob.advance(tfrom, tto, this_rec->is_event());
       
       if(!nocb && dat.any_copy) {
         if(this_rec->from_data()) {
@@ -685,7 +668,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
       }
       
       if(this_rec->evid() != 2) {
-        this_rec->steady(&prob,a[i],solver);
+        this_rec->steady(&prob,a[i]);
         this_rec->implement(&prob);
       }
       
@@ -756,7 +739,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
             }
             if(prob.alag(new_ev->cmtn()) > mindt && new_ev->is_dose()) {
               if(new_ev->ss() > 0) {
-                new_ev->steady(&prob, a[i], solver);
+                new_ev->steady(&prob, a[i]);
                 tfrom = tto;
                 new_ev->ss(0);
               }
@@ -769,7 +752,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
           // If the event is still happening now
           if(mt[mti].now) {
             new_ev->time(tto);
-            new_ev->steady(&prob,a[i],solver);
+            new_ev->steady(&prob,a[i]);
             new_ev->implement(&prob);
             told = new_ev->time();
             if(new_ev->int_infusion() && new_ev->armed()) {
@@ -859,13 +842,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   if((tscale != 1) && (tscale >= 0)) {
     ans(Rcpp::_,1) = ans(Rcpp::_,1) * tscale;
   }
-  if(verbose && auto_solver) {
-    say("[mrgsolve] solver = auto; tsit5 steps: " << tsit5->nst << 
-        ", lsoda steps: " << auto_solver->lsoda_steps << 
-        ", switches: " << auto_solver->switches <<
-        ", failovers: " << auto_solver->failovers << 
-        ", ended on: " << auto_solver->current_name());
-  }
+  if(verbose) solvers.report();
   return Rcpp::List::create(Rcpp::Named("data") = ans,
                             Rcpp::Named("trannames") = tran_names);
 }
