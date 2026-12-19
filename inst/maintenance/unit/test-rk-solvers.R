@@ -15,9 +15,9 @@
 # You should have received a copy of the GNU General Public License
 # along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
 
-# Tests for the explicit Runge-Kutta solvers (tsit5 and vern7). In each test,
+# Tests for the explicit Runge-Kutta solvers (tsit and vern). In each test,
 # the model is simulated with the default solver (lsoda), then again with
-# solver = "tsit5" and solver = "vern7", with the same expectations for each.
+# solver = "tsit" and solver = "vern", with the same expectations for each.
 #
 # Approach:
 # - Accuracy: check against a closed form (PKMODEL) solution and check that
@@ -29,7 +29,7 @@
 #   covariates, custom tolerances and hmax, $GLOBAL values set in $ODE, and
 #   solver is ignored for closed form models.
 # - Failure handling: step limit and non-finite derivatives report an error.
-# - vern7 only: output inside a step (dense output) agrees with output when
+# - vern only: output inside a step (dense output) agrees with output when
 #   steps are landed on the output times.
 
 library(testthat)
@@ -62,15 +62,15 @@ test_that("solver slot defaults to lsoda and can be updated", {
   expect_match(capture.output(show(mod_pkpd)), "^  lsoda:", all = FALSE)
   expect_error(update(mod_pkpd, solver = "foo"), "solver must be")
   
-  mod <- update(mod_pkpd, solver = "tsit5")
-  expect_identical(mod@solver, "tsit5")
-  expect_error(update(mod_pkpd, solver = c("lsoda", "tsit5")), "solver must be")
-  expect_match(capture.output(show(mod)), "^  tsit5:", all = FALSE)
+  mod <- update(mod_pkpd, solver = "tsit")
+  expect_identical(mod@solver, "tsit")
+  expect_error(update(mod_pkpd, solver = c("lsoda", "tsit")), "solver must be")
+  expect_match(capture.output(show(mod)), "^  tsit:", all = FALSE)
   
-  mod <- update(mod_pkpd, solver = "vern7")
-  expect_identical(mod@solver, "vern7")
-  expect_error(update(mod_pkpd, solver = c("lsoda", "vern7")), "solver must be")
-  expect_match(capture.output(show(mod)), "^  vern7:", all = FALSE)
+  mod <- update(mod_pkpd, solver = "vern")
+  expect_identical(mod@solver, "vern")
+  expect_error(update(mod_pkpd, solver = c("lsoda", "vern")), "solver must be")
+  expect_match(capture.output(show(mod)), "^  vern:", all = FALSE)
 })
 
 test_that("solvers match the closed form solution", {
@@ -79,10 +79,10 @@ test_that("solvers match the closed form solution", {
   e <- ev(amt = 100, ii = 12, addl = 6)
   ref <- mrgsim_df(pk, events = e)
   
-  out <- mrgsim_df(ode, events = e, solver = "tsit5")
+  out <- mrgsim_df(ode, events = e, solver = "tsit")
   expect_lt(max_rel_diff(out, ref, c("EV", "CENT")), 1e-8)
   
-  out <- mrgsim_df(ode, events = e, solver = "vern7")
+  out <- mrgsim_df(ode, events = e, solver = "vern")
   expect_lt(max_rel_diff(out, ref, c("EV", "CENT")), 1e-8)
 })
 
@@ -99,18 +99,18 @@ test_that("error decreases at about the tolerance", {
   ref <- mrgsim_df(mod, events = e)
   tols <- c(1e-4, 1e-6, 1e-8)
   
-  err <- vapply(tols, rel_err, numeric(1), ref = ref, e = e, solver = "tsit5")
+  err <- vapply(tols, rel_err, numeric(1), ref = ref, e = e, solver = "tsit")
   expect_true(all(diff(err) < 0))
   expect_lt(err[1], 1e-3)
   expect_lt(err[3], 1e-6)
   
-  err <- vapply(tols, rel_err, numeric(1), ref = ref, e = e, solver = "vern7")
+  err <- vapply(tols, rel_err, numeric(1), ref = ref, e = e, solver = "vern")
   expect_true(all(diff(err) < 0))
   expect_lt(err[1], 1e-3)
   expect_lt(err[3], 1e-6)
 })
 
-# Compare tsit5 and vern7 to lsoda on the house model for one dosing scenario 
+# Compare tsit and vern to lsoda on the house model for one dosing scenario 
 # at each recsort
 expect_matches_lsoda <- function(..., obsaug = FALSE) {
   mod <- update(zero_re(house()), rtol = 1e-9, atol = 1e-9)
@@ -120,12 +120,12 @@ expect_matches_lsoda <- function(..., obsaug = FALSE) {
     info <- paste("recsort", recsort)
     a <- do.call(mrgsim_df, c(list(mod), args))
     
-    b <- do.call(mrgsim_df, c(list(mod, solver = "tsit5"), args))
+    b <- do.call(mrgsim_df, c(list(mod, solver = "tsit"), args))
     expect_identical(dim(a), dim(b), info = info)
     expect_identical(a$time, b$time, info = info)
     expect_lt(max_rel_diff(b, a, cols), 1e-6)
     
-    b <- do.call(mrgsim_df, c(list(mod, solver = "vern7"), args))
+    b <- do.call(mrgsim_df, c(list(mod, solver = "vern"), args))
     expect_identical(dim(a), dim(b), info = info)
     expect_identical(a$time, b$time, info = info)
     expect_lt(max_rel_diff(b, a, cols), 1e-6)
@@ -184,18 +184,18 @@ test_that("solvers handle many ids, idata and tiny intervals", {
   
   a <- mrgsim_df(mod, events = e, idata = idata)
   
-  b <- mrgsim_df(mod, events = e, idata = idata, solver = "tsit5")
+  b <- mrgsim_df(mod, events = e, idata = idata, solver = "tsit")
   expect_identical(a$ID, b$ID)
   expect_lt(max_rel_diff(b, a, cols_pkpd), 1e-6)
   
   # No state leaks from one individual to the next
-  one <- mrgsim_df(mod, events = e, idata = idata[4, ], solver = "tsit5")
+  one <- mrgsim_df(mod, events = e, idata = idata[4, ], solver = "tsit")
   expect_equal(one$CENT, b$CENT[b$ID == 4])
   
-  b <- mrgsim_df(mod, events = e, idata = idata, solver = "vern7")
+  b <- mrgsim_df(mod, events = e, idata = idata, solver = "vern")
   expect_identical(a$ID, b$ID)
   expect_lt(max_rel_diff(b, a, cols_pkpd), 1e-6)
-  one <- mrgsim_df(mod, events = e, idata = idata[4, ], solver = "vern7")
+  one <- mrgsim_df(mod, events = e, idata = idata[4, ], solver = "vern")
   expect_equal(one$CENT, b$CENT[b$ID == 4])
 })
 
@@ -216,11 +216,11 @@ test_that("solvers follow time-varying covariates", {
     }
     a <- sim()
     
-    b <- sim(solver = "tsit5")
+    b <- sim(solver = "tsit")
     expect_equal(a$time, b$time)
     expect_lt(max_rel_diff(b, a, c("GUT", "CENT", "RESP")), 1e-6)
     
-    b <- sim(solver = "vern7")
+    b <- sim(solver = "vern")
     expect_equal(a$time, b$time)
     expect_lt(max_rel_diff(b, a, c("GUT", "CENT", "RESP")), 1e-6)
   }
@@ -240,16 +240,16 @@ test_that("solvers work with custom tolerances and hmax", {
   expect_true(all(mod@vec_rtol == 1e-8))
   expect_true(all(mod@vec_atol == 1e-8))
   
-  b <- mrgsim_df(mod, events = e, solver = "tsit5")
+  b <- mrgsim_df(mod, events = e, solver = "tsit")
   expect_lt(max_rel_diff(b, a, cols_pkpd), 1e-6)
   
-  b <- mrgsim_df(mod, events = e, solver = "tsit5", hmax = 0.1)
+  b <- mrgsim_df(mod, events = e, solver = "tsit", hmax = 0.1)
   expect_lt(max_rel_diff(b, a, cols_pkpd), 1e-6)
   
-  b <- mrgsim_df(mod, events = e, solver = "vern7")
+  b <- mrgsim_df(mod, events = e, solver = "vern")
   expect_lt(max_rel_diff(b, a, cols_pkpd), 1e-6)
   
-  b <- mrgsim_df(mod, events = e, solver = "vern7", hmax = 0.1)
+  b <- mrgsim_df(mod, events = e, solver = "vern", hmax = 0.1)
   expect_lt(max_rel_diff(b, a, cols_pkpd), 1e-6)
 })
 
@@ -278,26 +278,26 @@ test_that("solvers report failures", {
   expect_true(all(is.finite(out$A)))
   
   x <- quiet_try(
-    mrgsim(stiff, init = list(A = 1), end = 10, solver = "tsit5", maxsteps = 100)
+    mrgsim(stiff, init = list(A = 1), end = 10, solver = "tsit", maxsteps = 100)
   )
   expect_s3_class(x$result, "try-error")
   expect_match(as.character(x$result), "simulation terminated")
-  expect_match(x$message, "tsit5 returned with negative istate: -1")
+  expect_match(x$message, "tsit returned with negative istate: -1")
   expect_match(x$message, "solver = \"lsoda\"", fixed = TRUE)
   
-  x <- quiet_try(mrgsim(bad, init = list(A = 1), solver = "tsit5"))
+  x <- quiet_try(mrgsim(bad, init = list(A = 1), solver = "tsit"))
   expect_s3_class(x$result, "try-error")
   expect_match(x$message, "non-finite")
   
   x <- quiet_try(
-    mrgsim(stiff, init = list(A = 1), end = 10, solver = "vern7", maxsteps = 100)
+    mrgsim(stiff, init = list(A = 1), end = 10, solver = "vern", maxsteps = 100)
   )
   expect_s3_class(x$result, "try-error")
   expect_match(as.character(x$result), "simulation terminated")
-  expect_match(x$message, "vern7 returned with negative istate: -1")
+  expect_match(x$message, "vern returned with negative istate: -1")
   expect_match(x$message, "solver = \"lsoda\"", fixed = TRUE)
   
-  x <- quiet_try(mrgsim(bad, init = list(A = 1), solver = "vern7"))
+  x <- quiet_try(mrgsim(bad, init = list(A = 1), solver = "vern"))
   expect_s3_class(x$result, "try-error")
   expect_match(x$message, "non-finite")
 })
@@ -305,13 +305,13 @@ test_that("solvers report failures", {
 test_that("solver is ignored when the model uses a closed form solution", {
   e <- ev(amt = 100, ii = 12, addl = 3)
   a <- mrgsim_df(mod_pk, events = e)
-  expect_identical(a, mrgsim_df(mod_pk, events = e, solver = "tsit5"))
-  expect_identical(a, mrgsim_df(mod_pk, events = e, solver = "vern7"))
+  expect_identical(a, mrgsim_df(mod_pk, events = e, solver = "tsit"))
+  expect_identical(a, mrgsim_df(mod_pk, events = e, solver = "vern"))
 })
 
 test_that("values computed in $ODE reflect the state at each record", {
   # init_derivs() runs the model after every advance so that $GLOBAL values 
-  # set in $ODE are current in $TABLE; tsit5 reuses its last stage for this 
+  # set in $ODE are current in $TABLE; tsit reuses its last stage for this 
   # when a step lands on the record time and calls the model otherwise
   mod <- mcode("rk-global", '
   $PARAM CL = 1.1, V = 20, KA = 1.3
@@ -330,17 +330,17 @@ test_that("values computed in $ODE reflect the state at each record", {
   
   out <- mrgsim_df(mod, events = e, end = 48, delta = 0.5)
   expect_equal(out$CPG, out$CPT)
-  out <- mrgsim_df(mod, events = e, end = 48, delta = 0.5, solver = "tsit5")
+  out <- mrgsim_df(mod, events = e, end = 48, delta = 0.5, solver = "tsit")
   expect_equal(out$CPG, out$CPT)
-  out <- mrgsim_df(mod, events = e, end = 48, delta = 0.5, solver = "vern7")
+  out <- mrgsim_df(mod, events = e, end = 48, delta = 0.5, solver = "vern")
   expect_equal(out$CPG, out$CPT)
 })
 
-test_that("vern7 gives the same answer whatever output times are asked for", {
+test_that("vern gives the same answer whatever output times are asked for", {
   # Output inside a step comes from the dense output; output at other times
   # lands steps on them; both should agree at the shared times
   e <- ev(amt = 100, ii = 12, addl = 13)
-  mod <- update(mod_pkpd, solver = "vern7", rtol = 1e-9, atol = 1e-9)
+  mod <- update(mod_pkpd, solver = "vern", rtol = 1e-9, atol = 1e-9)
   a <- mrgsim_df(mod, events = e, end = 168, delta = 1)
   b <- mrgsim_df(mod, events = e, end = 168, delta = 0.25)
   b <- b[b$time %in% a$time, ]
@@ -348,16 +348,16 @@ test_that("vern7 gives the same answer whatever output times are asked for", {
   expect_lt(max_rel_diff(b, a, cols_pkpd), 1e-7)
 })
 
-test_that("verbose reports steps for tsit5 and vern7, not lsoda", {
+test_that("verbose reports steps for tsit and vern, not lsoda", {
   e <- ev(amt = 100, ii = 12, addl = 3)
   mod <- update(mod_pkpd, verbose = TRUE)
   
   txt <- capture.output(mrgsim(mod, events = e, end = 48))
   expect_false(any(grepl("accepted steps", txt)))
   
-  txt <- capture.output(mrgsim(mod, events = e, end = 48, solver = "tsit5"))
-  expect_match(txt, "solver = tsit5; accepted steps: [0-9]+", all = FALSE)
+  txt <- capture.output(mrgsim(mod, events = e, end = 48, solver = "tsit"))
+  expect_match(txt, "solver = tsit; accepted steps: [0-9]+", all = FALSE)
   
-  txt <- capture.output(mrgsim(mod, events = e, end = 48, solver = "vern7"))
-  expect_match(txt, "solver = vern7; accepted steps: [0-9]+", all = FALSE)
+  txt <- capture.output(mrgsim(mod, events = e, end = 48, solver = "vern"))
+  expect_match(txt, "solver = vern; accepted steps: [0-9]+", all = FALSE)
 })

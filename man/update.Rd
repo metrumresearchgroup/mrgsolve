@@ -63,7 +63,7 @@ Slots that can be updated:
 \item hmin - see \code{HMIN} in \code{\link{solversettings}}
 \item hmax - see \code{HMAX} in \code{\link{solversettings}}
 \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
-\item solver - \code{"lsoda"}, \code{"tsit5"}, or \code{"vern7"}; see \code{\link{solversettings}}
+\item solver - \code{"lsoda"}, \code{"tsit"}, or \code{"vern"}; see \code{\link{solversettings}}
 \item start, end, delta, add
 \item tscale
 \item request

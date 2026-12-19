@@ -16,20 +16,21 @@
 // along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * @file VERN7.cpp
+ * @file VERN76.cpp
  *
  * Verner, J. H. (2010). Numerically optimal Runge-Kutta pairs with 
- * interpolants. Numerical Algorithms 53, 383-396. Coefficients: see 
- * vern7_coefs.h.
+ * interpolants. Numerical Algorithms 53, 383-396. Coefficients (the
+ * RKV76.IIa.Efficient pair) and their sources: see
+ * coefficients/vern76_coefs.h.
  */
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include "VERN7.h"
-#include "coefficients/vern7_coefs.h"
+#include "VERN76.h"
+#include "coefficients/vern76_coefs.h"
 
-VERN7::VERN7(int neq, const Rcpp::S4& mod) {
+VERN76::VERN76(int neq, const Rcpp::S4& mod) {
   n = neq;
   const size_t nn = static_cast<size_t>(std::max(n, 1));
   K.assign(16 * nn, 0.0);
@@ -54,7 +55,7 @@ VERN7::VERN7(int neq, const Rcpp::S4& mod) {
   nst = 0; nrej = 0; nfe = 0;
 }
 
-void VERN7::setup_tol_vectors(const Rcpp::S4& mod) {
+void VERN76::setup_tol_vectors(const Rcpp::S4& mod) {
   Rcpp::NumericVector xatol = Rcpp::as<Rcpp::NumericVector>(mod.slot("vec_atol"));
   Rcpp::NumericVector xrtol = Rcpp::as<Rcpp::NumericVector>(mod.slot("vec_rtol"));
   if(static_cast<int>(xatol.size()) != n || static_cast<int>(xrtol.size()) != n) {
@@ -66,7 +67,7 @@ void VERN7::setup_tol_vectors(const Rcpp::S4& mod) {
 
 // Initial step size: Hairer, Norsett & Wanner, Solving ODEs I, II.4; k1 must 
 // hold f(t, yc)
-double VERN7::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
+double VERN76::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
   const double* f0 = k(1);
   double d0 = 0, d1 = 0;
   for(int j = 0; j < n; ++j) {
@@ -94,11 +95,11 @@ double VERN7::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
 }
 
 // argument of stage i: yc + h * sum(a_ij k_j)
-void VERN7::stage_arg(int i, double h, double* out) {
+void VERN76::stage_arg(int i, double h, double* out) {
   for(int j = 0; j < n; ++j) {
     double s = 0;
     for(int m = 1; m < i; ++m) {
-      const double a = vern7::A[i][m];
+      const double a = vern76::A[i][m];
       if(a != 0.0) s += a * k(m)[j];
     }
     out[j] = yc[j] + h * s;
@@ -107,10 +108,10 @@ void VERN7::stage_arg(int i, double h, double* out) {
 
 // One step of size h from (t, yc); k1 holds f(t, yc). Returns the scaled 
 // error norm.
-double VERN7::attempt(LSODA_ODE_SYSTEM_TYPE f, double h, dtype data) {
+double VERN76::attempt(LSODA_ODE_SYSTEM_TYPE f, double h, dtype data) {
   for(int i = 2; i <= 8; ++i) {
     stage_arg(i, h, ytmp.data());
-    f(t + vern7::C[i] * h, ytmp.data(), k(i), data);
+    f(t + vern76::C[i] * h, ytmp.data(), k(i), data);
   }
   stage_arg(9, h, ytmp.data());
   f(t + h, ytmp.data(), k(9), data);
@@ -121,8 +122,8 @@ double VERN7::attempt(LSODA_ODE_SYSTEM_TYPE f, double h, dtype data) {
   double err2 = 0;
   for(int j = 0; j < n; ++j) {
     double sol = 0, er = 0;
-    for(int i = 1; i <= 9; ++i) sol += vern7::B[i] * k(i)[j];
-    for(int i = 1; i <= 10; ++i) er += vern7::BT[i] * k(i)[j];
+    for(int i = 1; i <= 9; ++i) sol += vern76::B[i] * k(i)[j];
+    for(int i = 1; i <= 10; ++i) er += vern76::BT[i] * k(i)[j];
     ynew[j] = yc[j] + h * sol;
     const double e = h * er;
     const double s = wt(j, yc[j], ynew[j]);
@@ -133,23 +134,23 @@ double VERN7::attempt(LSODA_ODE_SYSTEM_TYPE f, double h, dtype data) {
 
 // The six extra stages for the dense output of the last accepted step; they 
 // are built on the stages of that step, which are still in place
-void VERN7::extras(LSODA_ODE_SYSTEM_TYPE f, dtype data) {
+void VERN76::extras(LSODA_ODE_SYSTEM_TYPE f, dtype data) {
   for(int i = 11; i <= 16; ++i) {
     for(int j = 0; j < n; ++j) {
       double s = 0;
       for(int m = 1; m < i; ++m) {
-        const double a = vern7::AX[i][m];
+        const double a = vern76::AX[i][m];
         if(a != 0.0) s += a * k(m)[j];
       }
       ytmp[j] = yold[j] + hlast * s;
     }
-    f(tn + vern7::CX[i] * hlast, ytmp.data(), k(i), data);
+    f(tn + vern76::CX[i] * hlast, ytmp.data(), k(i), data);
   }
   nfe += 6;
   extras_ready = true;
 }
 
-void VERN7::interp(LSODA_ODE_SYSTEM_TYPE f, double tout, double* y, dtype data) {
+void VERN76::interp(LSODA_ODE_SYSTEM_TYPE f, double tout, double* y, dtype data) {
   if(!extras_ready) extras(f, data);
   const double th = (tout - tn) / hlast;
   static const int idx[13] = {1, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16};
@@ -157,11 +158,11 @@ void VERN7::interp(LSODA_ODE_SYSTEM_TYPE f, double tout, double* y, dtype data) 
   for(int q = 1; q < 13; ++q) {
     const int i = idx[q];
     double poly = 0;
-    for(int m = 5; m >= 0; --m) poly = poly * th + vern7::R[i][m]; // r_i2..r_i7
+    for(int m = 5; m >= 0; --m) poly = poly * th + vern76::R[i][m]; // r_i2..r_i7
     bw[i] = th * th * poly;
   }
   double poly = 0;
-  for(int m = 6; m >= 0; --m) poly = poly * th + vern7::R[1][m]; // r011..r017
+  for(int m = 6; m >= 0; --m) poly = poly * th + vern76::R[1][m]; // r011..r017
   bw[1] = th * poly;
   for(int j = 0; j < n; ++j) {
     double s = 0;
@@ -170,7 +171,7 @@ void VERN7::interp(LSODA_ODE_SYSTEM_TYPE f, double tout, double* y, dtype data) 
   }
 }
 
-void VERN7::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y, 
+void VERN76::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y, 
                    double tfrom, double tout, int* istate, bool land, 
                    dtype data) {
   

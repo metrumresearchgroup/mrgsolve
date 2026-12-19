@@ -26,11 +26,11 @@ SolverSet::SolverSet(SolverType type_, int neq, const Rcpp::S4& mod) {
   case SolverType::lsoda:
     lsoda.reset(new LSODA(neq, mod));
     break;
-  case SolverType::tsit5:
-    tsit5.reset(new TSIT5(neq, mod));
+  case SolverType::tsit54:
+    tsit54.reset(new TSIT54(neq, mod));
     break;
-  case SolverType::vern7:
-    vern7.reset(new VERN7(neq, mod));
+  case SolverType::vern76:
+    vern76.reset(new VERN76(neq, mod));
     break;
   }
 }
@@ -39,19 +39,19 @@ void SolverSet::newid() {
   // lsoda restarts through istate; the others keep step size history
   switch(type) {
   case SolverType::lsoda: break;
-  case SolverType::tsit5: tsit5->reset(); break;
-  case SolverType::vern7: vern7->reset(); break;
+  case SolverType::tsit54: tsit54->reset(); break;
+  case SolverType::vern76: vern76->reset(); break;
   }
 }
 
 void SolverSet::report() const {
   switch(type) {
   case SolverType::lsoda: break;
-  case SolverType::tsit5:
-    say("[mrgsolve] solver = tsit5; accepted steps: " << tsit5->nst);
+  case SolverType::tsit54:
+    say("[mrgsolve] solver = tsit; accepted steps: " << tsit54->nst);
     break;
-  case SolverType::vern7:
-    say("[mrgsolve] solver = vern7; accepted steps: " << vern7->nst);
+  case SolverType::vern76:
+    say("[mrgsolve] solver = vern; accepted steps: " << vern76->nst);
     break;
   }
 }

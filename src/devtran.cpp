@@ -652,7 +652,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
         }
       } // is_dose
       
-      // Only tsit5 uses land: a step past tto is wasted if the state is 
+      // Only tsit54 uses land: a step past tto is wasted if the state is 
       // about to be changed by an event
       prob.advance(tfrom, tto, this_rec->is_event());
       

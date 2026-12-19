@@ -16,51 +16,34 @@
 // along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
 
 // Coefficients of Verner's "most efficient" explicit Runge-Kutta 7(6) pair
-// (Vern7): 10 stages for the step, 6 more for the dense output. The pair is
+// (Vern76): 10 stages for the step, 6 more for the dense output. The pair is
 // due to J.H. Verner, "Numerically optimal Runge-Kutta pairs with
-// interpolants", Numerical Algorithms 53 (2010) 383-396; see also the
-// coefficient files on Verner's web page (www.sfu.ca/~jverner). The values
-// here are copied from the decimal tableau in SciML/OrdinaryDiffEq.jl
-// (verner_tableaus.jl) and have not been compared to Verner's files. Checked
-// before use: each row of A sums to its node, sum(B * C^k) = 1 / (k + 1) up to
-// k = 6, and the dense output weights at theta = 1 reproduce B.
+// interpolants", Numerical Algorithms 53 (2010) 383-396. It is the pair
+// RKV76.IIa.Efficient (leading error norm 1.675585e-5), posted on Verner's web
+// page:
+//
+//   http://people.math.sfu.ca/~jverner/
+//   http://people.math.sfu.ca/~jverner/RKV76.IIa.Efficient.00001675585.081206.CoeffsOnlyFLOAT
+//
+// The same coefficients are used in two other libraries, which also cite
+// Verner: libode (https://github.com/markmbaum/libode, src/ode_vern_76.cc,
+// the step coefficients only) and SciML/OrdinaryDiffEq.jl (Vern7, in
+// verner_tableaus.jl). The values here have not been compared to Verner's
+// files directly, but the nodes and a sample of the stage and solution weights
+// were checked against libode. Checked before use: each row of A sums to its
+// node, sum(B * C^k) = 1 / (k + 1) up to k = 6, and the dense output weights
+// at theta = 1 reproduce B.
 //
 // C, CX: nodes of stages 1-10 and 11-16
 // A, AX: stage coefficients, row = stage, column = earlier stage
 // B: solution weights; BT: error weights
-// R: dense output polynomials; row 1 is r011..r017 (times theta), the other 
+// R: dense output polynomials; row 1 is r011..r017 (times theta), the other
 //    rows are r_i2..r_i7 (times theta^2)
-//
-// The coefficient values were taken from OrdinaryDiffEq.jl, which is
-// distributed under the MIT "Expat" License; its notice is reproduced below.
-//
-//   Copyright (c) 2016-2020: ChrisRackauckas, Yingbo Ma, Julia Computing Inc,
-//   and other contributors:
-//
-//   https://github.com/SciML/OrdinaryDiffEq.jl/graphs/contributors
-//
-//   Permission is hereby granted, free of charge, to any person obtaining a
-//   copy of this software and associated documentation files (the "Software"),
-//   to deal in the Software without restriction, including without limitation
-//   the rights to use, copy, modify, merge, publish, distribute, sublicense,
-//   and/or sell copies of the Software, and to permit persons to whom the
-//   Software is furnished to do so, subject to the following conditions:
-//
-//   The above copyright notice and this permission notice shall be included in
-//   all copies or substantial portions of the Software.
-//
-//   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-//   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-//   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-//   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-//   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-//   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-//   DEALINGS IN THE SOFTWARE.
 
-#ifndef VERN7_COEFS_H
-#define VERN7_COEFS_H
+#ifndef VERN76_COEFS_H
+#define VERN76_COEFS_H
 
-namespace vern7 {
+namespace vern76 {
 const double C[17] = {0.0,0.0,0.005,0.10888888888888888,0.16333333333333333,0.4555,0.6095094489978381,0.884,0.925,1.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0};
 const double CX[17] = {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.29,0.125,0.25,0.53,0.79};
 const double A[11][11] = {

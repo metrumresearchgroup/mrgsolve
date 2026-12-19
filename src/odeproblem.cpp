@@ -382,8 +382,8 @@ void odeproblem::off(const unsigned short int eq_n) {
 }
 
 SolverType solver_type(const std::string& name) {
-  if(name == "tsit5") return SolverType::tsit5;
-  if(name == "vern7") return SolverType::vern7;
+  if(name == "tsit") return SolverType::tsit54;
+  if(name == "vern") return SolverType::vern76;
   return SolverType::lsoda;
 }
 
@@ -391,7 +391,7 @@ void odeproblem::solver_newid() {
   if(Solvers != nullptr) Solvers->newid();
 }
 
-// Advance with one of the explicit Runge-Kutta solvers (tsit5, vern7)
+// Advance with one of the explicit Runge-Kutta solvers (tsit54, vern76)
 template<class S>
 static void advance_rk(odeproblem* prob, S* s, const char* name, 
                        std::vector<double>& y, int& istate, double tfrom, 
@@ -444,9 +444,9 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
     this->init_derivs(tto);
     return;
   }
-  case SolverType::tsit5: {
-    TSIT5* ts = Solvers->tsit5.get();
-    advance_rk(this, ts, "tsit5", Y, Istate, tfrom, tto, land);
+  case SolverType::tsit54: {
+    TSIT54* ts = Solvers->tsit54.get();
+    advance_rk(this, ts, "tsit", Y, Istate, tfrom, tto, land);
     if(ts->landed()) {
       // The last stage of the step is f(tto, Y), exactly what init_derivs
       // computes, so skip the extra call to the model
@@ -456,8 +456,8 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
     }
     return;
   }
-  case SolverType::vern7:
-    advance_rk(this, Solvers->vern7.get(), "vern7", Y, Istate, tfrom, tto, land);
+  case SolverType::vern76:
+    advance_rk(this, Solvers->vern76.get(), "vern", Y, Istate, tfrom, tto, land);
     this->init_derivs(tto);
     return;
   }

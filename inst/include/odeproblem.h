@@ -38,7 +38,7 @@ class odeproblem;
 class SolverSet;
 
 //! ODE solver used when advan is 13
-enum class SolverType {lsoda, tsit5, vern7};
+enum class SolverType {lsoda, tsit54, vern76};
 
 //! Convert the model's solver name; unknown names are lsoda
 SolverType solver_type(const std::string& name);
@@ -115,7 +115,7 @@ public:
 
   void do_init_calc(bool answer) {Do_Init_Calc = answer;}
   /// @param land if true, the solver ends a step exactly at tto (use when
-  /// the system state is about to be changed); only used by tsit5
+  /// the system state is about to be changed); only used by tsit54
   void advance(double tfrom, double tto, bool land = true);
   /// Solvers are owned by the caller (DEVTRAN) and must outlive this object
   void solvers(SolverSet* set) {Solvers = set;}

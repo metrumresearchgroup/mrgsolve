@@ -22,8 +22,8 @@
  * for the requested SolverType are created: 
  *
  *  - lsoda: LSODA
- *  - tsit5: TSIT5
- *  - vern7: VERN7
+ *  - tsit54: TSIT54
+ *  - vern76: VERN76
  *
  * odeproblem holds a (non-owning) pointer to the set and dispatches on the 
  * SolverType; everything about creating, wiring, resetting, and reporting 
@@ -36,8 +36,8 @@
 #include <memory>
 #include <string>
 #include "LSODA.h"
-#include "TSIT5.h"
-#include "VERN7.h"
+#include "TSIT54.h"
+#include "VERN76.h"
 #include "odeproblem.h"
 
 class SolverSet {
@@ -47,13 +47,13 @@ public:
   /// Start of a new individual
   void newid();
   
-  /// Verbose summary at the end of a run: accepted steps for tsit5 and vern7
+  /// Verbose summary at the end of a run: accepted steps for tsit54 and vern76
   void report() const;
   
   SolverType type;
   std::unique_ptr<LSODA> lsoda;   ///< lsoda
-  std::unique_ptr<TSIT5> tsit5;   ///< tsit5
-  std::unique_ptr<VERN7> vern7;   ///< vern7
+  std::unique_ptr<TSIT54> tsit54;   ///< tsit54
+  std::unique_ptr<VERN76> vern76;   ///< vern76
 };
 
 #endif

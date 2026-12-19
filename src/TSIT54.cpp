@@ -16,22 +16,22 @@
 // along with mrgsolve.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * @file TSIT5.cpp
+ * @file TSIT54.cpp
  *
  * Tsitouras, Ch. (2011). Runge-Kutta pairs of order 5(4) satisfying only the
  * first column simplifying assumption. Computers & Mathematics with
  * Applications 62(2), 770-775.
  *
- * The coefficients, their sources and license notice are in tsit5_coefs.h.
+ * The coefficients and their sources are in coefficients/tsit54_coefs.h.
  */
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include "TSIT5.h"
-#include "coefficients/tsit5_coefs.h"
+#include "TSIT54.h"
+#include "coefficients/tsit54_coefs.h"
 
-TSIT5::TSIT5(int neq, const Rcpp::S4& mod) {
+TSIT54::TSIT54(int neq, const Rcpp::S4& mod) {
   n = neq;
   ws.assign(11 * static_cast<size_t>(std::max(n, 1)), 0.0);
   double* p = ws.data();
@@ -58,7 +58,7 @@ TSIT5::TSIT5(int neq, const Rcpp::S4& mod) {
   nst = 0; nrej = 0; nfe = 0;
 }
 
-void TSIT5::setup_tol_vectors(const Rcpp::S4& mod) {
+void TSIT54::setup_tol_vectors(const Rcpp::S4& mod) {
   Rcpp::NumericVector xatol = Rcpp::as<Rcpp::NumericVector>(mod.slot("vec_atol"));
   Rcpp::NumericVector xrtol = Rcpp::as<Rcpp::NumericVector>(mod.slot("vec_rtol"));
   if(static_cast<int>(xatol.size()) != n || static_cast<int>(xrtol.size()) != n) {
@@ -69,7 +69,7 @@ void TSIT5::setup_tol_vectors(const Rcpp::S4& mod) {
 }
 
 // Initial step size: Hairer, Norsett & Wanner, Solving ODEs I, II.4
-double TSIT5::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
+double TSIT54::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
   double d0 = 0, d1 = 0;
   for(int j = 0; j < n; ++j) {
     const double s = wt(j, yc[j], yc[j]);
@@ -97,14 +97,14 @@ double TSIT5::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
 
 // 4th order continuous extension on the last accepted step; uses the
 // stages that are already in the workspace
-void TSIT5::interp(double tout, double* y) const {
+void TSIT54::interp(double tout, double* y) const {
   const double th = (tout - tn) / hlast;
   const double th2 = th * th;
   double bw[7];
-  bw[0] = th * (tsit5::R[0][0] + th * (tsit5::R[0][1] +
-    th * (tsit5::R[0][2] + th * tsit5::R[0][3])));
+  bw[0] = th * (tsit54::R[0][0] + th * (tsit54::R[0][1] +
+    th * (tsit54::R[0][2] + th * tsit54::R[0][3])));
   for(int i = 1; i < 7; ++i) {
-    bw[i] = th2 * (tsit5::R[i][0] + th * (tsit5::R[i][1] + th * tsit5::R[i][2]));
+    bw[i] = th2 * (tsit54::R[i][0] + th * (tsit54::R[i][1] + th * tsit54::R[i][2]));
   }
   const double* const kk[7] = {k1, k2, k3, k4, k5, k6, k7};
   for(int j = 0; j < n; ++j) {
@@ -114,7 +114,7 @@ void TSIT5::interp(double tout, double* y) const {
   }
 }
 
-void TSIT5::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
+void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
                    double tfrom, double tout, int* istate, bool land,
                    dtype data) {
 
@@ -196,17 +196,17 @@ void TSIT5::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
         double* const out = (i == 6) ? ynew : ytmp;
         for(int j = 0; j < n; ++j) {
           double s = 0.0;
-          for(int m = 0; m < i; ++m) s += tsit5::A[i][m] * kk[m][j];
+          for(int m = 0; m < i; ++m) s += tsit54::A[i][m] * kk[m][j];
           out[j] = yc[j] + h * s;
         }
-        f(t + tsit5::C[i] * h, out, kk[i], data);
+        f(t + tsit54::C[i] * h, out, kk[i], data);
       }
       nfe += 6;
 
       double err2 = 0;
       for(int j = 0; j < n; ++j) {
         double e = 0.0;
-        for(int m = 0; m < 7; ++m) e += tsit5::BT[m] * kk[m][j];
+        for(int m = 0; m < 7; ++m) e += tsit54::BT[m] * kk[m][j];
         e *= h;
         const double s = wt(j, yc[j], ynew[j]);
         err2 += (e / s) * (e / s);
