@@ -35,6 +35,13 @@
 // 
 
 class odeproblem;
+class SolverSet;
+
+//! ODE solver used when advan is 13
+enum class SolverType {lsoda, tsit5, vern7};
+
+//! Convert the model's solver name; unknown names are lsoda
+SolverType solver_type(const std::string& name);
 
 //! vector of <code>datarecord</code> objects for one <code>ID</code>
 typedef std::deque<rec_ptr> reclist;
@@ -107,7 +114,14 @@ public:
   ~odeproblem(){};
 
   void do_init_calc(bool answer) {Do_Init_Calc = answer;}
-  void advance(double tfrom, double tto, LSODA& solver);
+  /// @param land if true, the solver ends a step exactly at tto (use when
+  /// the system state is about to be changed); only used by tsit5
+  void advance(double tfrom, double tto, bool land = true);
+  /// Solvers are owned by the caller (DEVTRAN) and must outlive this object
+  void solvers(SolverSet* set) {Solvers = set;}
+  SolverType solver() const {return Solver;}
+  /// re-initialize the solver for a new individual
+  void solver_newid();
   void call_derivs(double *t, double *y, double *ydot);
   void init(int pos, double value){Init_value[pos] = value;}
   double init(int pos){return Init_value[pos];}
@@ -256,6 +270,8 @@ public:
   databox d; ///< various data passed to model functions
   
   int Advan;  ///< simulation mode: 1/2/3/4 (PK models) or 13 (odes)
+  SolverType Solver; ///< ode solver for advan 13
+  SolverSet* Solvers; ///< not owned; set by DEVTRAN
   std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
   std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation
   

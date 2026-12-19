@@ -54,6 +54,7 @@ setAs("NULL", "character", function(from) character(0))
 #' \item hmin - see \code{HMIN} in \code{\link{solversettings}}
 #' \item hmax - see \code{HMAX} in \code{\link{solversettings}}
 #' \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
+#' \item solver - \code{"lsoda"}, \code{"tsit5"}, or \code{"vern7"}; see \code{\link{solversettings}}
 #' \item start, end, delta, add
 #' \item tscale
 #' \item request
@@ -126,6 +127,13 @@ setMethod("update", "mrgmod", function(object, ..., merge=TRUE, open=FALSE,
   a[valid] <- GLOBALS$UPDATE_ALL[m[valid]]
   names(args) <- a
   valid.in <- which(a %in% GLOBALS$UPDATE_SINGLE)
+  if("solver" %in% a) {
+    solver <- args[["solver"]]
+    if(!(is.character(solver) && length(solver) == 1 && 
+         solver %in% c("lsoda", "tsit5", "vern7"))) {
+      stop("solver must be \"lsoda\", \"tsit5\", or \"vern7\".", call. = FALSE)
+    }
+  }
   if(length(valid.in) > 0) {
     for(i in seq_along(valid.in)) {
       slot(object, a[valid.in[i]]) <- args[[a[valid.in[i]]]]
