@@ -148,7 +148,7 @@ Rcpp::List DEVTRAN(const Rcpp::List parin,
   prob.copy_parin(parin, mod);
   prob.pass_envir(&envir);
   const unsigned int neq = prob.neq();
-  SolverSet solvers(prob.solver(), neq, mod);
+  SolverSet solvers(prob.advan(), neq, mod);
   prob.solvers(&solvers);
   
   recstack a(NID);

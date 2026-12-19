@@ -58,7 +58,6 @@ odeproblem::odeproblem(Rcpp::List param,
   Istate = 1;
   
   Advan = 13;
-  Solver = SolverType::lsoda;
   Solvers = nullptr;
   
   Param.assign(Npar,0.0);
@@ -405,31 +404,21 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
     return;
   }
 
-  if(Advan < 13) {
-    if((Advan==2) || (Advan==1)) {
-      this->advan2(tfrom,tto);
-      return;
-    }
-    
-    if((Advan==4) || (Advan==3)) {
-      this->advan4(tfrom,tto);
-      return;
-    }
-
-    if((Advan==12) || (Advan==11)) {
-      this->advan11(tfrom,tto);
-      return;
-    }
-    // If Advan isn't 13/54/76, it needs to be 0/1/2/3/4/11/12
-    Rcpp::stop("[mrgsolve] advan has invalid value.");
-  }
-  
-  if(Solvers == nullptr) {
+  if(is_ode() && Solvers == nullptr) {
     Rcpp::stop("[mrgsolve] solvers have not been set up.");
   }
   
-  switch(Solver) {
-  case SolverType::lsoda: {
+  switch(Advan) {
+  case 1: case 2:
+    this->advan2(tfrom,tto);
+    return;
+  case 3: case 4:
+    this->advan4(tfrom,tto);
+    return;
+  case 11: case 12:
+    this->advan11(tfrom,tto);
+    return;
+  case 13: {
     LSODA* ls = Solvers->lsoda.get();
     ls->lsoda_update(main_derivs,Neq,Y,Yout,&tfrom,tto,&Istate,this);
     if(Istate < 0) {
@@ -438,7 +427,7 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
     this->init_derivs(tto);
     return;
   }
-  case SolverType::tsit54: {
+  case 54: {
     TSIT54* ts = Solvers->tsit54.get();
     advance_rk(this, ts, "tsit", Y, Istate, tfrom, tto, land);
     if(ts->landed()) {
@@ -450,10 +439,12 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
     }
     return;
   }
-  case SolverType::vern76:
+  case 76:
     advance_rk(this, Solvers->vern76.get(), "vern", Y, Istate, tfrom, tto, land);
     this->init_derivs(tto);
     return;
+  default:
+    Rcpp::stop("[mrgsolve] advan has invalid value.");
   }
 }
 
@@ -974,7 +965,7 @@ void odeproblem::copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod) {
   Atol = Rcpp::as<double>(mod.slot("atol"));
   ssRtol = Rcpp::as<double>(mod.slot("ss_rtol"));
   ssAtol = Rcpp::as<double>(mod.slot("ss_atol"));
-  if(Advan == 13 || Advan == 54 || Advan == 76) {
+  if(is_ode()) {
     ssRtol = std::max(ssRtol,Rtol);
     ssAtol = std::max(ssAtol,Atol);
   }
@@ -993,11 +984,7 @@ void odeproblem::copy_funs(const Rcpp::List& funs) {
 
 void odeproblem::advan(int x) {
   Advan = x;
-  Solver = SolverType::lsoda;
-  if(x==54) Solver = SolverType::tsit54;
-  if(x==76) Solver = SolverType::vern76;
-  
-  if(Advan == 13 || Advan == 54 || Advan == 76) return;
+  if(is_ode()) return;
   
   if((x==1) || (x ==2)) {
     a.assign(2,0.0);

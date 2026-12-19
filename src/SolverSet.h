@@ -19,15 +19,14 @@
  * @file SolverSet.h
  *
  * Owns the ODE solver objects for one simulation run. Only the solvers needed
- * for the requested SolverType are created: 
+ * for the requested advan are created: 
  *
  *  - lsoda: LSODA
  *  - tsit54: TSIT54
  *  - vern76: VERN76
  *
- * odeproblem holds a (non-owning) pointer to the set and dispatches on the 
- * SolverType; everything about creating, wiring, resetting, and reporting 
- * lives here.
+ * odeproblem holds a (non-owning) pointer to the set and dispatches on advan;
+ * everything about creating, wiring, resetting, and reporting lives here.
  */
 
 #ifndef SOLVERSET_H
@@ -40,9 +39,13 @@
 #include "VERN76.h"
 #include "odeproblem.h"
 
+//! ODE solver used when advan is 13 (lsoda), 54 (tsit54), or 76 (vern76)
+enum class SolverType {lsoda, tsit54, vern76};
+
 class SolverSet {
 public:
-  SolverSet(SolverType type, int neq, const Rcpp::S4& mod);
+  /// 54 -> tsit54, 76 -> vern76, anything else -> lsoda
+  SolverSet(int advan, int neq, const Rcpp::S4& mod);
   
   /// Start of a new individual
   void newid();
