@@ -173,13 +173,19 @@ valid.mrgmod <- function(object) {
   tags <- unlist(tags, use.names=FALSE)
   x <- check_names(tags,Pars(object),Cmt(object))
   x1 <- length(x)==0
-  x2 <- object@advan %in% c(0,1,2,3,4,11,12,13,54,76)
+  x2 <- object@advan %in% c(0,1,2,3,4,11,12,GLOBALS$SOLVERS)
   x3 <- !any(object@capture %in% Cmt(object))
   fun <- valid_funs(object@funs)
   cool <- x1 & x2 & fun[[1]] & x3
   if(cool) return(TRUE)
   x <- c(x,fun[[2]])
-  if(!x2) x <- c(x,"advan must be 1, 2, 3, 4, 11, 12, 13, 54, or 76")
+  if(!x2) {
+    ok <- c(1, 2, 3, 4, 11, 12, unname(GLOBALS$SOLVERS))
+    n <- length(ok)
+    x <- c(x, paste0(
+      "advan must be ", paste(ok[-n], collapse = ", "), ", or ", ok[n]
+    ))
+  }
   if(!x3) {
     invalid <- intersect(object@capture,Cmt(object))
     invalid <- paste0(invalid,collapse=",")
