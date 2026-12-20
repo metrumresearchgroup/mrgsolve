@@ -271,3 +271,30 @@ double KA = 1'
   
   expect_identical(readLines(utemp), readLines(ltemp))
 })
+
+test_that("mwrite_cpp writes diagonal and block matrices compactly", {
+  code <- paste0(
+    "$OMEGA @name iiv @labels a b c\n0.1 0.2 0.3\n",
+    "$OMEGA @block @name corr @labels d e f\n",
+    "0.1\n0.01 0.2\n-0.02 0.03 0.3\n",
+    "$SIGMA @block\n0.04 0 0.05"
+  )
+  mod <- mcode("foo", code, compile = FALSE)
+  temp <- tempfile(fileext = ".mod")
+  mwrite_cpp(mod, temp)
+  x <- readLines(temp)
+  i <- grep("^\\$OMEGA", x)
+  # diagonal: no @block, one element per line, options on one line
+  expect_equal(x[i[1] + 1:4], c("@name iiv @labels a b c", "0.1", "0.2", "0.3"))
+  # full matrix: lower triangle, one row per line
+  expect_equal(
+    x[i[2] + 1:4], 
+    c("@block @name corr @labels d e f", "0.1", "0.01 0.2", "-0.02 0.03 0.3")
+  )
+  # block with zero off-diagonals is written as diagonal
+  j <- grep("^\\$SIGMA", x)
+  expect_equal(x[j + 1:2], c("0.04", "0.05"))
+  mod2 <- mread(temp, compile = FALSE)
+  expect_equal(as.matrix(omat(mod2)), as.matrix(omat(mod)))
+  expect_equal(as.matrix(smat(mod2)), as.matrix(smat(mod)))
+})

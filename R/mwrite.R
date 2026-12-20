@@ -15,7 +15,11 @@ mwrite_matrix <- function(x, block_name) {
     labelsi <- x$labels[[i]]
     namei <- x$names[[i]]
     code <- c(code, block_name)
-    header <- "@block"
+    diagonal <- is_diagonal_rows(datai)
+    header <- character(0)
+    if(!diagonal) {
+      header <- "@block"
+    }
     if(namei != "...") {
       header <- c(header, paste0("@name ", namei))  
     }
@@ -23,15 +27,29 @@ mwrite_matrix <- function(x, block_name) {
       labels_ <- paste0(labelsi, collapse = " ")
       header <- c(header, paste0("@labels ", labels_))
     } 
-    code <- c(code, header)
-    for(i in seq_along(datai)) {
-      tag <- paste0("// row ", i)
-      code <- c(code,  tag, datai[[i]])  
+    if(length(header)) {
+      code <- c(code, paste(header, collapse = " "))
     }
-    code <- c(code, "")
+    if(diagonal) {
+      # One diagonal element per line
+      body <- vapply(datai, function(row) format_element(row[length(row)]), "")
+    } else {
+      # Lower triangle, one row per line, as in NONMEM
+      body <- vapply(datai, function(row) {
+        paste0(vapply(row, format_element, ""), collapse = " ")
+      }, "")
+    }
+    code <- c(code, body, "")
   }
   code
 }
+
+# TRUE when all off-diagonal elements are zero; each row ends with its diagonal
+is_diagonal_rows <- function(rows) {
+  all(vapply(rows, function(row) all(row[-length(row)] == 0), TRUE))
+}
+
+format_element <- function(x) format(x, digits = 15, trim = TRUE)
 
 get_upper_tri <- function(x) {
   x <- as.matrix(x)

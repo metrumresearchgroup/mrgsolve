@@ -1,5 +1,9 @@
 # mrgsolve (development version)
 
+- `mwrite_cpp()` now writes diagonal `$OMEGA` and `$SIGMA` matrices one element 
+  per line and other matrices in lower-triangular form, with block options on 
+  a single line. (#1428)
+
 # mrgsolve 2.1.0
 
 - Added the `paramset` plugin, which generates a C++ `paramset` class to 
