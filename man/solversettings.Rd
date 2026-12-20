@@ -35,27 +35,56 @@ here will result in longer run times.
 \item \code{rtol} - the relative solver tolerances; decrease this 
 number when you want a more precise solution.  However be aware 
 that more precision here will result in longer run times.
-\item \code{solver} - \code{"lsoda"} (default), \code{"tsit"}, or 
-\code{"vern"}. \code{"tsit"} is the Tsitouras 5(4) explicit Runge-Kutta 
-method (tsit54) for non-stiff models; it can be faster than \code{lsoda} at 
+\item \code{solver} - \code{"lsoda"} (default; switches between stiff and
+non-stiff methods), \code{"tsit"} (non-stiff), or \code{"vern"} (non-stiff);
+see the section on solvers below
+}
+}
+\section{Solvers}{
+
+
+Use the \code{solver} setting (see \code{\link{solver}}) to select the ODE 
+solver. A solver is never switched automatically.
+
+\itemize{
+\item \code{"lsoda"} is the default. It switches automatically between 
+a non-stiff (Adams) and a stiff (BDF) method, so it is the safe choice when 
+you don't know whether a model is stiff. 
+\item \code{"tsit"} is the Tsitouras 5(4) explicit Runge-Kutta method 
+(tsit54) for non-stiff models. It can be faster than \code{lsoda} at 
 moderate tolerances (e.g. 1E-5) but is slow or fails on stiff models. 
-\code{"vern"} is the Verner 7(6) explicit Runge-Kutta method (vern76), also 
-for non-stiff models only; at the same tolerance it is much more accurate 
-than \code{"tsit"}, and it is faster when output times are sparse compared 
-with the step size (its dense output costs extra derivative evaluations, so 
-with output at very many times it is no faster than \code{"tsit"}). If 
-\code{"tsit"} or \code{"vern"} cannot solve the problem (too many steps or a 
-step size that becomes too small), the simulation stops with a message; if 
-the model is stiff, use \code{solver = "lsoda"}. A solver is never switched 
-automatically. If a run with \code{"tsit"} or \code{"vern"} is slow, set 
-\code{verbose = TRUE} to see the number of steps taken and compare the 
-run time with \code{lsoda}. 
-\code{hmax}, \code{hmin}, 
-\code{maxsteps}, \code{atol} and \code{rtol} are used by all solvers; 
-\code{ixpr} and \code{mxhnil} are only used by \code{lsoda}. Results will 
-agree with \code{lsoda} to about the tolerance, not exactly.
+\item \code{"vern"} is the Verner 7(6) explicit Runge-Kutta method 
+(vern76), also for non-stiff models only. At the same tolerance it is much 
+more accurate than \code{"tsit"}, and it is faster when output times are 
+sparse compared with the step size. Its dense output costs extra derivative 
+evaluations, so with output at very many times it is no faster than 
+\code{"tsit"}. 
 }
+
+Choosing a solver:
+
+\itemize{
+\item Start with \code{"lsoda"}; use it for any stiff model and whenever you 
+are not sure.
+\item For a non-stiff model, try \code{"tsit"} (moderate tolerances or 
+dense output times) or \code{"vern"} (tighter tolerances or sparse output 
+times) and compare the run time with \code{"lsoda"}. Set 
+\code{verbose = TRUE} to see the number of steps taken.
+\item If \code{"tsit"} or \code{"vern"} cannot solve the problem (too many 
+steps or a step size that becomes too small), the simulation stops with a 
+message; if the model is stiff, use \code{solver = "lsoda"}.
 }
+
+\code{hmax}, \code{hmin}, \code{maxsteps}, \code{atol} and \code{rtol} are 
+used by all solvers; \code{ixpr} and \code{mxhnil} are only used by 
+\code{lsoda}. Results from \code{"tsit"} and \code{"vern"} will agree with 
+\code{lsoda} to about the tolerance, not exactly.
+
+Tolerances can be set for individual compartments with 
+\code{\link{custom_tol}}, \code{\link{custom_rtol}} and 
+\code{\link{custom_atol}}; these apply to all of the solvers.
+}
+
 \seealso{
-\code{\link{aboutsolver}}, \code{\link[mrgsolve]{update}}
+\code{\link{solver}}, \code{\link{custom_tol}}, \code{\link{aboutsolver}}, \code{\link[mrgsolve]{update}}
 }

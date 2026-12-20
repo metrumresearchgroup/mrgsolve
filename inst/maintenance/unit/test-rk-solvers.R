@@ -73,6 +73,28 @@ test_that("solver slot defaults to lsoda and can be updated", {
   expect_match(capture.output(show(mod)), "^  vern:", all = FALSE)
 })
 
+test_that("solver() gets and sets the solver", {
+  expect_identical(solver(mod_pkpd), "lsoda")
+  
+  mod <- solver(mod_pkpd, "tsit")
+  expect_identical(solver(mod), "tsit")
+  expect_identical(mod@advan, 54)
+  
+  mod <- solver(mod, "vern", rtol = 1e-8, atol = 1e-10)
+  expect_identical(solver(mod), "vern")
+  expect_equal(mod@rtol, 1e-8)
+  expect_equal(mod@atol, 1e-10)
+  
+  expect_error(solver(mod_pkpd, "foo"), "solver must be")
+  expect_error(solver(mod_pkpd, rtol = 1e-8), "name")
+  expect_error(solver(1), "model object")
+})
+
+test_that("solver() on a closed-form model", {
+  expect_identical(solver(mod_pk), NA_character_)
+  expect_error(solver(mod_pk, "tsit"), "not solved with ODEs")
+})
+
 test_that("solvers match the closed form solution", {
   ode <- update(mod_ode, end = 96, delta = 0.1, rtol = 1e-10, atol = 1e-10)
   pk <- update(mod_pk, end = 96, delta = 0.1)

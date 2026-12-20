@@ -165,6 +165,75 @@ solver_name <- function(x) {
   names(GLOBALS$SOLVERS)[i]
 }
 
+#' Get or set the ODE solver
+#'
+#' With no `name`, `solver()` returns the name of the solver for the model; 
+#' with a `name`, it returns the model with that solver selected. 
+#' Setting the solver is the same as `update(.x, solver = name)`.
+#' 
+#' @param .x a model object.
+#' @param name the solver to use: `"lsoda"`, `"tsit"`, or `"vern"`; if `NULL`
+#' (the default), the current solver is returned.
+#' @param ... other model settings to update, for example `rtol` or `atol`; 
+#' passed to [update()]; only scalar tolerances can be set this way; use 
+#' [custom_tol()] and friends for vector tolerances.
+#' 
+#' @details
+#' * `"lsoda"` (the default) switches automatically between stiff and 
+#'   non-stiff methods.
+#' * `"tsit"` is the Tsitouras 5(4) explicit Runge-Kutta method for non-stiff 
+#'   models.
+#' * `"vern"` is the Verner 7(6) explicit Runge-Kutta method for non-stiff 
+#'   models.
+#' 
+#' A solver is never switched automatically; if `"tsit"` or `"vern"` cannot 
+#' solve the problem (for example, the model is stiff) the simulation stops and
+#' you should use `"lsoda"`. See [solversettings] for more detail on the 
+#' solvers and how the other settings apply to each.
+#' 
+#' Tolerances can be set for individual compartments with [custom_tol()],
+#' [custom_rtol()] and [custom_atol()]; these apply to all of the solvers. 
+#' 
+#' Models that are not solved with ODEs (closed-form `$PKMODEL` models) have no 
+#' solver; `solver()` returns `NA` for these and it is an error to set one.
+#' 
+#' @return 
+#' When `name` is `NULL`, a character string with the solver name (`NA` for 
+#' a closed-form model). Otherwise, the updated model object.
+#' 
+#' @examples
+#' mod <- house()
+#' 
+#' solver(mod)
+#' 
+#' mod <- solver(mod, "tsit")
+#' 
+#' solver(mod)
+#' 
+#' # Set tolerances at the same time
+#' mod <- solver(mod, "vern", rtol = 1e-8, atol = 1e-10)
+#' 
+#' @seealso [solversettings], [update()], [custom_tol()]
+#' @md
+#' @export
+solver <- function(.x, name = NULL, ...) {
+  if(!is.mrgmod(.x)) {
+    stop("`.x` must be a model object.", call. = FALSE)
+  }
+  if(is.null(name)) {
+    if(...length() > 0) {
+      stop("other settings can only be updated when `name` is given.",
+           call. = FALSE)
+    }
+    return(solver_name(.x))
+  }
+  if(!(.x@advan %in% GLOBALS$SOLVERS)) {
+    stop("this model is not solved with ODEs; there is no solver to set.", 
+         call. = FALSE)
+  }
+  update(.x, solver = name, ...)
+}
+
 # this will never get counted as covered; copied into class
 # nocov start
 valid.mrgmod <- function(object) {
