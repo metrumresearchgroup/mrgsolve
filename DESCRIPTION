@@ -99,6 +99,7 @@ Collate:
     'idata_set.R'
     'init.R'
     'inven.R'
+    'k2ode.R'
     'knobs.R'
     'matlist.R'
     'matrix.R'

@@ -1,5 +1,14 @@
 # mrgsolve (development version)
 
+- Added the `k2ode` plugin to specify a linear compartment model with rate 
+  constants, following NONMEM (e.g., `K12`, `K21`, `K10`). Use 
+  `$PLUGIN k2ode` and declare the compartments with `$CMT` or `$INIT`; the 
+  `dxdt` equations are generated from the rate constants found in `$MAIN`, 
+  `$GLOBAL` and `$PARAM` (use `K1_12` style names when there are 10 or more 
+  compartments). The `$ODE` block is optional; any code in `$ODE` follows the 
+  generated equations and can add to them or define other compartments. All 
+  solvers are available.
+
 - Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
   5(4) explicit Runge-Kutta solver for non-stiff models, 
   `solver = "vern"` selects the Verner 7(6) explicit Runge-Kutta solver for 

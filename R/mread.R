@@ -379,6 +379,14 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     vcmt <- unique(names(unlist(mread.env[["init"]][what])))
     spec[["ODE"]] <- c(spec[["ODE"]], paste0("dxdt_", vcmt, "=0;"))
   }
+  # k2ode: generate the ODEs from the K symbols; code in $ODE follows them
+  if("k2ode" %in% names(plugin)) {
+    if(subr[["advan"]] != 13) {
+      stop("the k2ode plugin can't be used with $PKMODEL or $PRED.", 
+           call. = FALSE)
+    }
+    spec[["ODE"]] <- c(k2ode_spec(x, build), spec[["ODE"]])
+  }
   
   # more captures ----
   # Process @etas 1:n -----

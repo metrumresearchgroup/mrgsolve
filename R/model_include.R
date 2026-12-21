@@ -213,6 +213,10 @@ plugins[["paramset"]] <- list(
   name = "paramset"
 )
 
+plugins[["k2ode"]] <- list(
+  name = "k2ode"
+)
+
 plugins[["nm-like"]] <- list(
   name = "nm-like"
 )
