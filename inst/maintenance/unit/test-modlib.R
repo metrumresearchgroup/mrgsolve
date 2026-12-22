@@ -56,6 +56,10 @@ test_that("all modlib models", {
   expect_is(x[[1]],"mrgmod")
   expect_is(x[[2]],"mrgsims")
   
+  x <- test_lib("pk2expm")
+  expect_is(x[[1]],"mrgmod")
+  expect_is(x[[2]],"mrgsims")
+  
   x <- test_lib("pk2iv")
   expect_is(x[[1]],"mrgmod")
   expect_is(x[[2]],"mrgsims")
@@ -171,4 +175,25 @@ test_that("parameters with @input tag", {
   tag2 <- param_tags(mod)
   expect_equal(tag$name, tag2$name)
   expect_all_equal(tag$tag, "input")
+})
+
+test_that("pk2expm matches pk2 and AUC is the integral of CP", {
+  skip_if(
+    Sys.getenv("_MRGSOLVE_SKIP_MODLIB_BUILD_") == "yes",
+    message = "skipping modlib builds"
+  )
+  expm <- mread("pk2expm", modlib())
+  cf <- mread("pk2", modlib())
+  expect_equal(param(expm), param(cf))
+  expect_equal(names(init(expm)), c("EV", "CENT", "PERIPH", "AUC"))
+  e <- ev(amt = 100, ii = 12, addl = 3) + ev(amt = 50, cmt = 2, rate = 10, time = 30)
+  a <- mrgsim(expm, e, end = 96, delta = 0.5)
+  b <- mrgsim(cf, e, end = 96, delta = 0.5)
+  expect_equal(a$CP, b$CP, tolerance = 1e-6)
+  # AUC to infinity for a single oral dose is dose/CL
+  out <- mrgsim(expm, ev(amt = 100), end = 3000, delta = 100)
+  expect_equal(out$AUC[nrow(out)], 100/1, tolerance = 1e-5)
+  # steady state does not accumulate AUC
+  ss <- mrgsim(expm, ev(amt = 100, ii = 12, ss = 1), end = 12)
+  expect_equal(ss$AUC[1], 0)
 })

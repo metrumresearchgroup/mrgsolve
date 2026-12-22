@@ -18,6 +18,10 @@
   many records. Explicit time in `$ODE` (e.g., `SOLVERTIME`) is evaluated at 
   the start of each interval, so it is not supported.
 
+- Added the `pk2expm` model to the model library: a two-compartment model with 
+  first-order absorption and an `AUC` compartment, with the parameters of `pk2`, 
+  solved with `$PLUGIN k2expm`.
+
 - Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
   5(4) explicit Runge-Kutta solver for non-stiff models, 
   `solver = "vern"` selects the Verner 7(6) explicit Runge-Kutta solver for 
