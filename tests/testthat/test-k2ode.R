@@ -608,3 +608,104 @@ test_that("k2expm handles a very large infusion rate", {
   out <- mrgsim(mod, ev(amt = 1e7, rate = 1e7), end = 1, delta = 1)
   expect_equal(out$CENT[3], 1e7 * (-expm1(-0.1)) / 0.1, tolerance = 1e-8)
 })
+
+test_that("k2expm matches lsoda for random linear models with changing rates", {
+  # 4 compartments, every possible rate as a parameter; a rate of 0 removes
+  # the flow. Rates change across IDs (some IDs repeat the previous rates, 
+  # which exercises reuse of the decomposition) and within an ID.
+  n <- 4
+  flows <- expand.grid(from = 1:n, to = 0:n)
+  flows <- flows[flows$from != flows$to, ]
+  nm <- paste0("K", flows$from, flows$to)
+  code <- paste(
+    "$PLUGIN k2expm", 
+    paste0("$PARAM ", paste(nm, "= 0", collapse = ", ")),
+    "$CMT A B C D", 
+    sep = "\n"
+  )
+  mod <- mcode("k2-random", code, quiet = TRUE)
+  ref <- solver(mod, "lsoda")
+  
+  set.seed(20261222)
+  # Reversible exchange K_ij = Q_ij/V_i with no elimination and volumes 
+  # 3.1, 3.8, ...: the derivative is zero at that amount vector for any Q, so 
+  # a check at that vector alone can't see a change in Q
+  vol <- 3.1 + 0.7 * (seq_len(n) - 1)
+  exchange <- function() {
+    ans <- setNames(numeric(length(nm)), nm)
+    for(i in 1:(n - 1)) {
+      for(j in (i + 1):n) {
+        q <- runif(1, 0.1, 2)
+        ans[paste0("K", i, j)] <- q / vol[i]
+        ans[paste0("K", j, i)] <- q / vol[j]
+      }
+    }
+    ans
+  }
+  rates <- function() {
+    if(runif(1) < 0.5) return(exchange())
+    ans <- runif(length(nm), 0.02, 1) * (runif(length(nm)) < 0.5)
+    setNames(ans, nm)
+  }
+  for(rep in 1:20) {
+    nid <- 6
+    r <- rates()
+    recs <- lapply(seq_len(nid), function(id) {
+      times <- c(0, sort(sample(1:30, 3)), 40)
+      # first records of an ID share the same rates; one later record changes
+      # them in most IDs
+      k <- do.call(rbind, rep(list(r), length(times)))
+      if(id %% 3 != 0) r <<- rates()
+      if(runif(1) < 0.7) {
+        k[3:nrow(k), ] <- rep(rates(), each = nrow(k) - 2)
+      }
+      d <- data.frame(ID = id, time = times, evid = 0, amt = 0, cmt = 1, rate = 0)
+      d$evid[1] <- 1
+      d$amt[1] <- 100
+      d$cmt[1] <- sample(1:n, 1)
+      if(runif(1) < 0.4) d$rate[1] <- 20
+      cbind(d, as.data.frame(k))
+    })
+    d <- do.call(rbind, recs)
+    a <- mrgsim_df(mod, d, nocb = TRUE, rtol = 1e-10, atol = 1e-12, delta = 5, end = 40)
+    b <- mrgsim_df(ref, d, nocb = TRUE, rtol = 1e-10, atol = 1e-12, delta = 5, end = 40)
+    expect_equal(a[, c("A", "B", "C", "D")], b[, c("A", "B", "C", "D")], 
+                 tolerance = 1e-6)
+  }
+})
+
+test_that("k2expm sees a coefficient that is tiny at the scale of the probe", {
+  # Amounts in pg with the coefficient of AUC scaled to mg: the coefficient 
+  # is 1e-10 once SS_ADVANCE clears, but the amounts are around 1e11
+  code <- '
+$PLUGIN k2expm
+$PARAM K10 = 0.1, V = 10, SCALE = 1e-9
+$CMT CENT AUC
+$ODE
+dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V * SCALE;
+'
+  mod <- mcode("k2-ss-units", code, quiet = TRUE)
+  for(k in c(1, 1e9)) {
+    run <- function(solver_name) {
+      out <- mrgsim(
+        param(solver(mod, solver_name), SCALE = 1/k), 
+        ev(amt = 100 * k, ii = 12, ss = 1), 
+        end = 12, delta = 4, rtol = 1e-11, atol = 1e-13
+      )
+      tail(out$AUC, 1)
+    }
+    expect_equal(run("expm"), 100, tolerance = 1e-6)
+    expect_equal(run("expm"), run("lsoda"), tolerance = 1e-6)
+  }
+  
+  # A rate that changes from 0 to a tiny value while the amount is huge
+  mod <- mcode("k2-tiny-rate", "$PLUGIN k2expm\n$PARAM K12 = 0\n$CMT A B", 
+               quiet = TRUE)
+  d <- data.frame(ID = 1, time = 0:3, evid = c(1, 0, 0, 0), 
+                  amt = c(1e10, 0, 0, 0), cmt = 1, K12 = c(0, 0, 1e-10, 1e-10))
+  out <- mrgsim(mod, data = d, nocb = TRUE, rtol = 1e-11, atol = 1e-13)
+  expect_equal(out$B[4], 2, tolerance = 1e-6)
+  ref <- mrgsim(solver(mod, "lsoda"), data = d, nocb = TRUE, rtol = 1e-11, 
+                atol = 1e-13)
+  expect_equal(out$B, ref$B, tolerance = 1e-6)
+})

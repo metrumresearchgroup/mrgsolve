@@ -47,7 +47,7 @@ void SolverSet::newid() {
   // lsoda restarts through istate; the others keep step size history
   switch(type) {
   case SolverType::lsoda: break;
-  case SolverType::expm: expm->newid(); break; // re-probed; the decomposition is kept if unchanged
+  case SolverType::expm: break; // the matrix is probed at every advance
   case SolverType::tsit54: tsit54->reset(); break;
   case SolverType::vern76: vern76->reset(); break;
   }

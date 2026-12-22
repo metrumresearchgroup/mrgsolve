@@ -146,20 +146,32 @@ static inline int eig_after(const int n, const double run_avg) {
 // fewer than 0.1% of matrices fail it, and the speed is the same as at 1e-6.
 static const double EIG_MIN_RCOND = 1e-3;
 
+EXPM::EXPM(int neq) : n(neq) {
+  // Generic test vectors, with no simple relation to the coefficients of a 
+  // model. A round vector can sit on the hyperplane where a changed 
+  // coefficient has no effect on f (e.g., the equilibrium of a reversible 
+  // exchange).
+  tvec.resize((size_t)NVEC * n);
+  for(int k = 0; k < NVEC; ++k) {
+    for(int i = 0; i < n; ++i) {
+      tvec[(size_t)k * n + i] = 
+        1.5 + 3.7 * std::fabs(std::sin(12.9898 * (i + 1) + 4.1 * k));
+    }
+  }
+}
+
 /**
  * Advance a linear system, dxdt = A y + R, with the matrix exponential.
  * 
  * A and Rm (the part of R from the model code) are found by evaluating the 
- * $ODE function without the infusion rate: Rm = f(0) and column j of A is f(e_j) - f(0). The
- * infusion rate R0 is added back at each advance. The system must be linear
+ * $ODE function without the infusion rate: Rm = f(0) and column j of A is
+ * f(e_j) - f(0). The infusion rate R0 is added back at each advance. The system must be linear
  * in y.
  *
- * The probed matrix is kept and checked at every advance with one evaluation
- * of the $ODE function at a generic vector: if f(v) still equals A v + Rm
- * the matrix has not changed (covariates, parameters, On/Off) and the probe is
- * skipped; otherwise the matrix is probed again. A new ID always probes (see
- * newid()) and keeps the decomposition only if the matrix is identical. The same check verifies 
- * linearity when a matrix is probed. 
+ * The matrix is probed at every advance and compared with the one in use; 
+ * a new matrix is checked for linearity with one more evaluation at a generic
+ * vector. The decomposition and the cached exponential are kept as long as 
+ * the probe is identical.
  *
  * Once a matrix has been used for several advances it is decomposed 
  * (A = V L V^-1) so an advance is a few small matrix-vector products (real 
@@ -178,13 +190,8 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
   double* f = f0 + n;
   double* v = f + n;   // test vector
   double* w = v + n;
-  // A generic test vector that changes with each check. A fixed, round 
-  // vector can sit on the hyperplane where a changed coefficient has no
-  // effect on f (e.g., the equilibrium of a reversible exchange).
-  const double phase = 4.1 * (double)(nchecks++ % 16);
-  for(int i = 0; i < n; ++i) {
-    v[i] = 1.5 + 3.7 * std::fabs(std::sin(12.9898 * (i + 1) + phase));
-  }
+  // A test vector that changes with each check
+  std::copy_n(tvec.data() + (size_t)(nchecks++ % NVEC) * n, n, v);
   
   // The $ODE function without the infusion rate; only the On/Off flag is 
   // applied
@@ -192,51 +199,57 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
     prob->call_model_derivs(&t, yy, out);
   };
   
-  // Does f(v) match the stored matrix?
-  auto matches = [&](const double* M) {
+  // Is f(v) = A v + Rm for a freshly probed matrix? This is the linearity 
+  // check; the tolerance is relative to the size of the terms in each row 
+  // (not to 1), so a model with small coefficients is checked at its own scale
+  auto is_linear = [&](const double* M) {
     model_derivs(v, f);
     for(int i = 0; i < n; ++i) {
       double expect = M[i * m + n];
-      for(int j = 0; j < n; ++j) expect += M[i * m + j] * v[j];
-      const double got = f[i];
-      if(!(std::fabs(got - expect) <= 1e-9 * std::max(1.0, std::fabs(expect)))) {
-        return false;
+      double scale = std::fabs(expect);
+      for(int j = 0; j < n; ++j) {
+        const double term = M[i * m + j] * v[j];
+        expect += term;
+        scale += std::fabs(term);
       }
+      const double got = f[i];
+      scale = std::max(scale, std::fabs(got));
+      if(!(std::fabs(got - expect) <= 1e-9 * scale)) return false;
     }
     return true;
   };
   
-  // A new ID is re-probed whether or not the check passes: the check can't 
-  // prove that the matrix is the same
-  if(mat.size() != (size_t)(m * m) || recheck || !matches(mat.data())) {
-    tmp.assign(m * m, 0.0);
-    double* M = tmp.data();
-    for(int i = 0; i < n; ++i) y[i] = 0.0;
-    model_derivs(y, f0);
-    for(int j = 0; j < n; ++j) {
-      y[j] = 1.0;
-      model_derivs(y, f);
-      y[j] = 0.0;
-      for(int i = 0; i < n; ++i) M[i * m + j] = f[i] - f0[i];
-    }
-    for(int i = 0; i < n; ++i) M[i * m + n] = f0[i];
-    if(!matches(M)) {
+  // The matrix is probed at every advance and compared with the one in use. 
+  // A single evaluation at one vector can't prove the matrix is the same: 
+  // the change can fall where f(v) can't see it (a coefficient that is tiny
+  // at the scale of the probe, but not at the scale of the amounts, or an 
+  // exchange at equilibrium at v). The decomposition and the cached 
+  // exponential are kept when the probe is identical.
+  tmp.assign(m * m, 0.0);
+  double* P = tmp.data();
+  for(int i = 0; i < n; ++i) y[i] = 0.0;
+  model_derivs(y, f0);
+  for(int j = 0; j < n; ++j) {
+    y[j] = 1.0;
+    model_derivs(y, f);
+    y[j] = 0.0;
+    for(int i = 0; i < n; ++i) P[i * m + j] = f[i] - f0[i];
+  }
+  for(int i = 0; i < n; ++i) P[i * m + n] = f0[i];
+  if(mat.size() != tmp.size() || 
+     std::memcmp(mat.data(), tmp.data(), tmp.size() * sizeof(double)) != 0) {
+    if(!is_linear(P)) {
       mat.clear();
       Rcpp::stop("[mrgsolve] the model is not linear in the compartments; "
                    "k2expm can only be used with linear systems.");
     }
-    recheck = false;
-    // Keep the decomposition when the probe gives the same matrix
-    if(mat.size() != tmp.size() || 
-       std::memcmp(mat.data(), tmp.data(), tmp.size() * sizeof(double)) != 0) {
-      mat.swap(tmp);
-      if(uses > 0) run_avg = run_avg < 0 ? uses : 0.5 * (run_avg + uses);
-      uses = 0;
-      eig_tried = false;
-      eig_ok = false;
-      e_w.clear();
-      key_dt = -1.0;
-    }
+    mat.swap(tmp);
+    if(uses > 0) run_avg = run_avg < 0 ? uses : 0.5 * (run_avg + uses);
+    uses = 0;
+    eig_tried = false;
+    eig_ok = false;
+    e_w.clear();
+    key_dt = -1.0;
   }
   ++uses;
   const double* M = mat.data();

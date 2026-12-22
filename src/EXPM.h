@@ -32,21 +32,19 @@ class odeproblem;
 
 class EXPM {
 public:
-  explicit EXPM(int neq) : n(neq) {}
+  explicit EXPM(int neq);
   
   /// Advance prob->Y from tfrom to tto; sets the derivatives at tto
   void update(odeproblem* prob, double tfrom, double tto);
-  
-  /// Re-probe the matrix at the next advance (a new individual)
-  void newid() { recheck = true; }
   
 private:
   int n; ///< number of compartments
   
   // The probed matrix [A Rm; 0 0] (row-major, (n + 1)^2) without infusions; 
-  // it is kept as long as one $ODE call at a fixed vector still matches it
+  // it is kept as long as the probe at the next advance is identical
   std::vector<double> mat;
-  bool recheck = true;   ///< probe at the next advance even if the check passes
+  static const int NVEC = 16; ///< number of test vectors
+  std::vector<double> tvec;   ///< NVEC test vectors of length n
   unsigned nchecks = 0;  ///< number of test vectors used so far
   std::vector<double> tmp; ///< scratch for a new probe
   int uses = 0;        ///< advances since mat was probed
