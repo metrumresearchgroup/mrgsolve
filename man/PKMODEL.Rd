@@ -89,8 +89,14 @@ When \code{auc = TRUE}, one extra compartment is added after the PK
 compartments, named \code{AUC} by default. If \code{cmt} is also given, it should
 list only the PK compartments and \code{AUC} is appended. If compartments
 come from \verb{$CMT} or \verb{$INIT}, the last one must be the AUC compartment.
-The AUC is held (not accumulated) while advancing to steady state, so
-it is zero at the start of the steady-state dosing interval.
+The AUC is held at its current value (not accumulated) while advancing
+to steady state; this matches an ODE AUC compartment with \code{dxdt_AUC} set
+to zero when \code{SS_ADVANCE} is true, including for \code{ss = 2}, where the
+incoming state is added to the steady-state amounts as for any other
+compartment. The AUC compartment
+can be turned off (and cleared) with an \code{evid = 2} record and negative
+\code{cmt}. When \code{auc = FALSE}, an extra trailing compartment is recognized as
+the AUC compartment only if it is named \code{AUC}.
 }
 \examples{
 \dontrun{

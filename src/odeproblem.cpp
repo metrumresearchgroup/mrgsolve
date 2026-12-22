@@ -461,8 +461,10 @@ void odeproblem::advance_closed_form(const double& tfrom, const double& tto) {
   for(int i = 0; i < n; ++i) mass += Y[i] + R0[i]*dt;
   advance_closed_form_(tfrom, tto);
   for(int i = 0; i < n; ++i) mass -= Y[i];
-  // Hold AUC when advancing to steady state
-  if(!ss_flag) Y[n] += mass/MRGSOLVE_GET_PRED_CL;
+  // AUC is held (not accumulated) while advancing to steady state, like an 
+  // ODE accumulator guarded by SS_ADVANCE. Compartments that are off do not 
+  // accumulate.
+  if(!ss_flag && On[n]) Y[n] += mass/MRGSOLVE_GET_PRED_CL;
 }
 
 void odeproblem::advance_closed_form_(const double& tfrom, const double& tto) {

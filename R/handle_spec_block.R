@@ -807,8 +807,14 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' compartments, named `AUC` by default. If `cmt` is also given, it should 
 #' list only the PK compartments and `AUC` is appended. If compartments 
 #' come from `$CMT` or `$INIT`, the last one must be the AUC compartment. 
-#' The AUC is held (not accumulated) while advancing to steady state, so 
-#' it is zero at the start of the steady-state dosing interval. 
+#' The AUC is held at its current value (not accumulated) while advancing 
+#' to steady state; this matches an ODE AUC compartment with `dxdt_AUC` set 
+#' to zero when `SS_ADVANCE` is true, including for `ss = 2`, where the 
+#' incoming state is added to the steady-state amounts as for any other 
+#' compartment. The AUC compartment 
+#' can be turned off (and cleared) with an `evid = 2` record and negative 
+#' `cmt`. When `auc = FALSE`, an extra trailing compartment is recognized as 
+#' the AUC compartment only if it is named `AUC`.
 #'
 #' @examples
 #' \dontrun{

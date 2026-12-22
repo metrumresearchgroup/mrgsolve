@@ -641,3 +641,61 @@ test_that("closed-form AUC matches ODE, infusion and steady state", {
   p <- as.data.frame(mrgsim(plain, dose, end = 72, delta = 0.5))
   expect_equal(a[, c("A1", "A2", "A3")], p[, c("A1", "A2", "A3")], tolerance = 1e-12)
 })
+
+test_that("steady-state AUC matches an ODE accumulator guarded by SS_ADVANCE", {
+  cf <- mcode("pk1-auc-cf", "$PARAM CL = 1, V = 10\n$PKMODEL advan = 1, auc = TRUE", 
+              quiet = TRUE)
+  ode <- mcode("pk1-auc-ode", paste0(
+    "$PARAM CL = 1, V = 10\n$CMT A1 AUC\n$ODE\n",
+    "dxdt_A1 = -(CL/V)*A1;\ndxdt_AUC = SS_ADVANCE ? 0 : A1/V;"
+  ), quiet = TRUE, rtol = 1e-12, atol = 1e-14)
+  for(ss in 1:2) {
+    for(rate in c(0, 20)) {
+      dose <- ev(amt = 100, cmt = 1) + 
+        ev(amt = 100, time = 12, ii = 12, ss = ss, rate = rate, cmt = 1)
+      a <- as.data.frame(mrgsim(cf, dose, end = 36, delta = 1, recsort = 3))
+      b <- as.data.frame(mrgsim(ode, dose, end = 36, delta = 1, recsort = 3))
+      expect_equal(a$AUC, b$AUC, tolerance = 1e-6)
+    }
+  }
+})
+
+test_that("trailing compartment is AUC only when auc = TRUE or named AUC", {
+  code <- "$PARAM CL = 1, V = 10\n"
+  expect_error(
+    mcode("pk1-extra-cmt", paste0(code, "$CMT GUT CENT\n$PKMODEL advan = 1"), 
+          compile = FALSE), 
+    "AUC"
+  )
+  expect_error(
+    mcode("pk1-extra-init", paste0(code, "$INIT GUT = 0, CENT = 0\n$PKMODEL advan = 1"), 
+          compile = FALSE), 
+    "AUC"
+  )
+  expect_s4_class(
+    mcode("pk1-named-auc", paste0(code, "$CMT CENT AUC\n$PKMODEL advan = 1"), 
+          compile = FALSE), 
+    "mrgmod"
+  )
+  expect_s4_class(
+    mcode("pk1-custom-auc", paste0(code, "$CMT CENT EXPOSURE\n$PKMODEL advan = 1, auc = TRUE"), 
+          compile = FALSE), 
+    "mrgmod"
+  )
+})
+
+test_that("AUC compartment honors on/off state", {
+  mod <- mcode("pk1-auc-off", "$PARAM CL = 1, V = 10\n$PKMODEL advan = 1, auc = TRUE", 
+               quiet = TRUE)
+  dose <- ev(amt = 100, cmt = 1) + 
+    ev(amt = 0, evid = 2, cmt = -2, time = 5) + 
+    ev(amt = 0, evid = 2, cmt = 2, time = 10)
+  out <- as.data.frame(mrgsim(mod, dose, end = 15, delta = 2.5, recsort = 3))
+  off <- out[out$time > 5 & out$time <= 10, ]
+  expect_true(all(off$AUC == 0))
+  cent <- 100 * exp(-0.1 * out$time)
+  expect_equal(out$A1, cent, tolerance = 1e-8)
+  on <- out[out$time == 15, ]
+  expect_equal(on$AUC[1], 100 * (exp(-0.1 * 10) - exp(-0.1 * 15)), 
+               tolerance = 1e-8)
+})

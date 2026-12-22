@@ -121,11 +121,16 @@ check_pkmodel <- function(x, subr, spec) {
   if(x@advan %in% c(1,2,3,4,11,12)) {
     # One extra, trailing compartment accumulates AUC; required when auc = TRUE
     n <- subr[["n"]]
-    ok <- if(isTRUE(subr[["auc"]])) neq(x) == n + 1L else neq(x) %in% c(n, n + 1L)
+    # Without auc = TRUE, an extra compartment is accepted only if named AUC
+    ok <- if(isTRUE(subr[["auc"]])) {
+      neq(x) == n + 1L
+    } else {
+      neq(x) == n || (neq(x) == n + 1L && identical(tail(cmt(x), 1L), "AUC"))
+    }
     if(!ok) {
       stop("$PKMODEL requires ", n, " compartments in $CMT or $INIT", 
            if(isTRUE(subr[["auc"]])) " plus a trailing AUC compartment (auc = TRUE)." else 
-             " (plus an optional trailing AUC compartment).", 
+             " (plus an optional trailing compartment named AUC).", 
            call. = FALSE)
     }
     check_pred_symbols(x, spec[["MAIN"]])
