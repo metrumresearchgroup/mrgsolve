@@ -24,7 +24,6 @@
 #define ODEPROBLEM_H
 #include <math.h>
 #include <vector>
-#include <complex>
 #include <deque>
 #include "RcppInclude.h"
 #include "mrgsolv.h"
@@ -194,7 +193,6 @@ public:
   void advan2(const double& tfrom, const double& tto);
   void advan4(const double& tfrom, const double& tto);
   void advan11(const double& tfrom, const double& tto);
-  void advan_expm(const double& tfrom, const double& tto);
   
   void set_eta();
   void set_eps();
@@ -268,19 +266,6 @@ public:
   
   int Advan;  ///< simulation mode: 1/2/3/4/11/12 (PK models) 14 (linear, matrix exponential), or 13/54/76 (odes)
   SolverSet* Solvers; ///< not owned; set by DEVTRAN
-  std::vector<double> expm_M;   ///< advan 14: probed matrix [A Rm; 0 0] (no infusion)
-  int expm_uses = 0;            ///< advan 14: advances since expm_M was probed
-  bool eig_tried = false;       ///< advan 14: eigendecomposition attempted for expm_M
-  bool eig_ok = false;          ///< advan 14: eigendecomposition usable for expm_M
-  bool eig_real = false;        ///< advan 14: eigenvalues and vectors are real
-  std::vector<std::complex<double>> eig_lam, eig_V, eig_Vi, eig_d, eig_out; ///< advan 14
-  std::vector<double> eig_lr, eig_Vr, eig_Vir, eig_dr, eig_outr; ///< advan 14: real case
-  std::vector<double> eig_w;    ///< advan 14: Rm + R0 that eig_d / eig_dr were made from
-  std::vector<double> expm_X;   ///< advan 14: augmented matrix with the current R0
-  std::vector<double> expm_key; ///< advan 14: matrix of the cached exponential
-  std::vector<double> expm_E;   ///< advan 14: cached exponential
-  double expm_dt = -1.0;        ///< advan 14: dt of the cached exponential
-  std::vector<double> expm_work; ///< advan 14: scratch space
   std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
   std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation
   
