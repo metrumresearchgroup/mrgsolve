@@ -21,6 +21,7 @@
  * Linear system solver for advan 14 ($PLUGIN k2expm); see EXPM.h.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -115,11 +116,29 @@ static inline std::complex<double> phi1(const std::complex<double> z) {
   return (std::exp(z) - 1.0) / z;
 }
 
-// Advances after a matrix is probed before it is decomposed. The decomposition
-// costs about 6 advances with the matrix exponential, so waiting avoids a loss
-// for individuals with only a few records; benchmarked: decomposing at once is
-// best from ~10 records per ID, 2-3x worse at 2-4 records
-static const int EIG_AFTER = 3;
+// Advances with a matrix after which a decomposition has paid for itself. 
+// Measured end to end with the cache and bookkeeping (sparse designs with a 
+// different matrix per ID, n = 3 and 4): decomposing at the second advance is 
+// much faster than never decomposing from 8 records per matrix, about even at 
+// 4-5, and slightly slower at 4. The standalone cost of eig_gen plus the 
+// inverse suggested 4 to 10 depending on n, but an advance with the exponential 
+// costs more in the solver than on its own, so it is the same for all n.
+static inline int break_even(const int) {
+  return 5;
+}
+
+// Advances to wait before decomposing a matrix. A matrix that is replaced after
+// a few advances (sparse sampling, covariates that change often) never pays for 
+// the decomposition, so we follow the average number of advances each recent 
+// matrix got: with no history wait for the break even; if the matrices live 
+// well past break even decompose at once; otherwise only decompose a matrix 
+// that has already been used far longer than usual.
+static inline int eig_after(const int n, const double run_avg) {
+  const int b = break_even(n);
+  if(run_avg < 0) return b;
+  if(run_avg >= 1.25 * b) return 1;
+  return 3 * b;
+}
 // Smallest reciprocal condition number of the eigenvector matrix we accept; 
 // error in the solution is about 1e-16 / rcond. Defective or nearly defective 
 // matrices (e.g., ka = k10) fail this and use the matrix exponential.
@@ -189,6 +208,7 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
       Rcpp::stop("[mrgsolve] the model is not linear in the compartments; "
                    "k2expm can only be used with linear systems.");
     }
+    if(uses > 0) run_avg = run_avg < 0 ? uses : 0.5 * (run_avg + uses);
     uses = 0;
     eig_tried = false;
     eig_ok = false;
@@ -198,38 +218,48 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
   ++uses;
   const double* M = mat.data();
   
-  if(!eig_tried && uses > EIG_AFTER) {
+  if(!eig_tried && uses > eig_after(n, run_avg)) {
     eig_tried = true;
     arma::mat A(n, n);
     for(int i = 0; i < n; ++i) {
       for(int j = 0; j < n; ++j) A(i, j) = M[i * m + j];
     }
     arma::cx_vec lam;
-    arma::cx_mat V, Vi;
+    arma::cx_mat V;
     bool ok = A.is_finite() && arma::eig_gen(lam, V, A);
-    ok = ok && arma::inv(Vi, V) && arma::rcond(V) > EIG_MIN_RCOND;
+    // rcond(V) = 1 / (||V||_1 ||V^-1||_1) once the inverse is in hand
     if(ok) {
       eig_real = arma::all(arma::imag(lam) == 0.0) && 
         arma::all(arma::vectorise(arma::imag(V)) == 0.0);
       if(eig_real) {
-        e_lr.resize(n);
-        e_Vr.resize(n * n);
-        e_Vir.resize(n * n);
-        for(int i = 0; i < n; ++i) {
-          e_lr[i] = lam[i].real();
-          for(int j = 0; j < n; ++j) {
-            e_Vr[i * n + j] = V(i, j).real();
-            e_Vir[i * n + j] = Vi(i, j).real();
+        arma::mat Vr = arma::real(V), Vir;
+        ok = arma::inv(Vir, Vr) && 
+          1.0 / (arma::norm(Vr, 1) * arma::norm(Vir, 1)) > EIG_MIN_RCOND;
+        if(ok) {
+          e_lr.resize(n);
+          e_Vr.resize(n * n);
+          e_Vir.resize(n * n);
+          for(int i = 0; i < n; ++i) {
+            e_lr[i] = lam[i].real();
+            for(int j = 0; j < n; ++j) {
+              e_Vr[i * n + j] = Vr(i, j);
+              e_Vir[i * n + j] = Vir(i, j);
+            }
           }
         }
       } else {
-        e_lam.assign(lam.begin(), lam.end());
-        e_V.resize(n * n);
-        e_Vi.resize(n * n);
-        for(int i = 0; i < n; ++i) {
-          for(int j = 0; j < n; ++j) {
-            e_V[i * n + j] = V(i, j);
-            e_Vi[i * n + j] = Vi(i, j);
+        arma::cx_mat Vi;
+        ok = arma::inv(Vi, V) && 
+          1.0 / (arma::norm(V, 1) * arma::norm(Vi, 1)) > EIG_MIN_RCOND;
+        if(ok) {
+          e_lam.assign(lam.begin(), lam.end());
+          e_V.resize(n * n);
+          e_Vi.resize(n * n);
+          for(int i = 0; i < n; ++i) {
+            for(int j = 0; j < n; ++j) {
+              e_V[i * n + j] = V(i, j);
+              e_Vi[i * n + j] = Vi(i, j);
+            }
           }
         }
       }

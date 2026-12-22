@@ -44,6 +44,7 @@ private:
   // it is kept as long as one $ODE call at a fixed vector still matches it
   std::vector<double> mat;
   int uses = 0;        ///< advances since mat was probed
+  double run_avg = -1.0; ///< running average of advances per matrix; < 0 if none yet
   
   // Eigendecomposition of A, made after a few advances with the same mat
   bool eig_tried = false; ///< decomposition attempted for mat
