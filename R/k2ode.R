@@ -7,77 +7,102 @@
 # K112 can't be parsed uniquely. The model is solved with the ODE solvers;
 # we generate the dxdt equations from the K symbols.
 
-# Find the K symbols in a set of tokens.
+# Interpret the K symbols in a set of tokens.
 #
-# tokens: all candidate symbols (tokens in $MAIN plus parameter names)
+# tokens: candidate symbols (variables in the model code plus parameter names)
 # n: number of compartments
+#
+# Returns a data frame with one row per name that looks like a rate constant:
+# `symbol`, `from`, `to` (-1 if the name can't be read) and `message`, which is
+# empty for a valid symbol and otherwise says what is wrong with it.
+k2ode_parse <- function(tokens, n) {
+  tokens <- unique(tokens[!is.na(tokens)])
+  # K<i>_<j> is always allowed; K<i><j> is the unseparated form (K1 is just
+  # an ordinary name)
+  sep <- grepl("^K[0-9]+_[0-9]+$", tokens)
+  nosep <- grepl("^K[0-9]{2,}$", tokens)
+  symbol <- tokens[sep | nosep]
+  sep <- grepl("_", symbol, fixed = TRUE)
+  digits <- sub("^K", "", symbol)
+
+  # The two compartment numbers as text; unseparated names must be 2 digits
+  two <- !sep & nchar(digits) == 2
+  a <- ifelse(sep, sub("_.*$", "", digits), ifelse(two, substr(digits, 1, 1), "-1"))
+  b <- ifelse(sep, sub("^.*_", "", digits), ifelse(two, substr(digits, 2, 2), "-1"))
+  from <- as.numeric(a)
+  to <- as.numeric(b)
+  flow <- paste(from, to)
+
+  # Each rule is a logical vector and the message for symbols that fail it. 
+  # The first rule a symbol fails gives its message.
+  rules <- list(
+    list(
+      !sep & n >= 10,
+      paste0(
+        "ambiguous with ", n, " compartments; use K<from>_<to> (e.g., K1_12 ",
+        "or K12_2; K10_0 for elimination from compartment 10)"
+      )
+    ),
+    list(
+      !sep & !two,
+      "can't interpret; use K<from>_<to> for multi-digit compartment numbers"
+    ),
+    list(
+      grepl("^0[0-9]", a) | grepl("^0[0-9]", b),
+      "leading zeros are not allowed"
+    ),
+    list(
+      from < 1 | from > n | to < 0 | to > n | from == to,
+      paste0(
+        "not valid with ", n, " compartment(s); need 1 <= from <= ", n, 
+        ", 0 <= to <= ", n, ", and from != to"
+      )
+    ),
+    list(
+      duplicated(flow),
+      "defines the same flow as another rate constant"
+    )
+  )
+  message <- character(length(symbol))
+  for(rule in rules) {
+    hit <- rule[[1]] %in% TRUE & !nzchar(message)
+    message[hit] <- rule[[2]]
+  }
+  # Name the symbol that came first
+  dup <- grepl("^defines the same flow", message)
+  message[dup] <- paste("defines the same flow as", symbol[match(flow, flow)][dup])
+
+  data.frame(
+    symbol = symbol, 
+    from = from, 
+    to = to, 
+    message = message,
+    stringsAsFactors = FALSE
+  )
+}
+
+# Find the K symbols in a set of tokens; stop if any of them has a problem.
 #
 # Returns a data frame with columns `symbol`, `from`, `to` (to = 0 is output).
 k2ode_symbols <- function(tokens, n) {
-  tokens <- unique(tokens)
-
-  # Always allowed: K<i>_<j>
-  sep <- grepl("^K[0-9]+_[0-9]+$", tokens)
-  # n <= 9: K<i><j> with one digit each
-  # n >= 10: any other K<digits> is ambiguous
-  nosep <- grepl("^K[0-9]{2,}$", tokens)
-
-  if(n >= 10 && any(nosep)) {
-    stop(
-      "Ambiguous rate constant name(s) in a model with ", n, " compartments: ",
-      paste(tokens[nosep], collapse = ", "),
-      "\n  Use K<from>_<to> (e.g., K1_12 or K12_2; K10_0 for elimination ",
-      "from compartment 10).",
-      call. = FALSE
+  ans <- k2ode_parse(tokens, n)
+  bad <- nzchar(ans[["message"]])
+  if(any(bad)) {
+    abort(
+      c(
+        "Problem with rate constant name(s) for the k2ode plugin:",
+        setNames(paste0(ans$symbol[bad], ": ", ans$message[bad]), "*")
+      ),
+      call = NULL
     )
   }
-
-  sym <- tokens[sep | (nosep & n <= 9)]
-  if(!length(sym)) {
+  if(!nrow(ans)) {
     stop(
       "No rate constants (e.g., K12, K21, K10) were found for the k2ode ",
       "plugin.", call. = FALSE
     )
   }
-
-  from <- integer(length(sym))
-  to <- integer(length(sym))
-  for(i in seq_along(sym)) {
-    s <- sym[i]
-    if(grepl("_", s, fixed = TRUE)) {
-      ij <- strsplit(sub("^K", "", s), "_", fixed = TRUE)[[1]]
-    } else {
-      digits <- strsplit(sub("^K", "", s), "")[[1]]
-      if(length(digits) != 2) {
-        stop(
-          "Can't interpret rate constant ", s,
-          "; use K<from>_<to> for multi-digit compartment numbers.",
-          call. = FALSE
-        )
-      }
-      ij <- digits
-    }
-    from[i] <- as.integer(ij[1])
-    to[i] <- as.integer(ij[2])
-    # Leading zeros (K1_01) would give two names for the same flow
-    if(!identical(paste0("K", ij[1], if(grepl("_", s, fixed = TRUE)) "_" else "",
-                         ij[2]), s)) {
-      stop("Invalid rate constant name: ", s, call. = FALSE)
-    }
-  }
-
-  bad <- from < 1 | from > n | to < 0 | to > n | from == to
-  if(any(bad)) {
-    stop(
-      "Rate constant(s) not valid for a model with ", n, " compartment(s): ",
-      paste(sym[bad], collapse = ", "),
-      "\n  K<from><to> needs 1 <= from <= ", n, ", 0 <= to <= ", n,
-      ", and from != to.",
-      call. = FALSE
-    )
-  }
-
-  ans <- data.frame(symbol = sym, from = from, to = to, stringsAsFactors = FALSE)
+  ans <- ans[, c("symbol", "from", "to"), drop = FALSE]
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
@@ -98,7 +123,7 @@ k2ode_equations <- function(cmt, k) {
       out <- paste0("(", paste(outflow$symbol, collapse = " + "), ")*", cmt[i])
       terms <- if(length(terms)) paste(terms, "-", out) else paste0("-", out)
     }
-    if(length(terms) == 0) terms <- "0"
+    if(!length(terms)) terms <- "0"
     paste0("dxdt_", cmt[i], " = ", terms, ";")
   })
 }
@@ -112,23 +137,32 @@ k2ode_equations <- function(cmt, k) {
 # and are an error.
 k2ode_spec <- function(x, build) {
   cmt <- Cmt(x)
-  if(length(cmt) == 0) {
+  if(!length(cmt)) {
     stop(
       "$PLUGIN k2ode requires compartments; use $CMT or $INIT.", call. = FALSE
     )
   }
-  # Contexts of variables (see move_global2()) that are assigned before $ODE runs
-  FINDK_CONTEXT_OK <- c("global", "preamble", "main", "auto")
-  vars <- build[["cpp_variables"]]
-  ok <- vars[["var"]][vars[["context"]] %in% FINDK_CONTEXT_OK]
-  late <- setdiff(vars[["var"]], ok)
-  late <- late[grepl("^K[0-9]+(_[0-9]+)?$", late)]
+  
+  cppv <- build[["cpp_variables"]]
+  vars <- cppv[["var"]]
+  context <- cppv[["context"]]
+
+  k <- k2ode_symbols(c(Pars(x), vars), length(cmt))
+
+  # Variables in these contexts (see move_global2()) are assigned before $ODE
+  # runs; a rate constant defined anywhere else would be stale
+  ok <- vars[context %in% c("global", "preamble", "main", "auto")]
+  symbol <- k[["symbol"]]
+  late <- symbol[symbol %in% vars & !(symbol %in% ok)]
   if(length(late)) {
-    stop(
-      "Rate constant(s) must be defined in $MAIN, $GLOBAL or $PARAM, not in ", 
-      "later blocks: ", paste(late, collapse = ", "), call. = FALSE
+    abort(
+      c(
+        "Rate constant(s) must be defined in $MAIN, $GLOBAL or $PARAM, not in later blocks:",
+        setNames(late, "*")
+      ),
+      call = NULL
     )
   }
-  k <- k2ode_symbols(c(Pars(x), ok), length(cmt))
+  
   k2ode_equations(cmt, k)
 }

@@ -75,6 +75,8 @@ GLOBALS$TRAN_FILL_NA <- c(
   "amt", "cmt", "evid", "ii", "addl", "rate", "ss"
 )
 GLOBALS$SOLVERS <- c(lsoda = 13, tsit = 54, vern = 76)
+# advan for linear models solved with the matrix exponential ($PLUGIN k2expm)
+GLOBALS$EXPM <- 14
 GLOBALS$UPDATE_SINGLE <- c(
   "atol", "rtol", "ss_rtol", "ss_atol", "verbose", "debug", "preclean", "mindt",
   "digits", "ixpr", "mxhnil", "start", "end", "add", "delta", "maxsteps",

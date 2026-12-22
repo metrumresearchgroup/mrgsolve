@@ -26,11 +26,11 @@ test_that("k2ode_symbols accepts underscore form for any n", {
 test_that("k2ode_symbols errors on ambiguous names when n >= 10", {
   expect_error(
     mrgsolve:::k2ode_symbols(c("K122", "K1_2"), 12),
-    regexp = "Ambiguous"
+    regexp = "ambiguous"
   )
   expect_error(
     mrgsolve:::k2ode_symbols(c("K12", "K1_2"), 10),
-    regexp = "Ambiguous"
+    regexp = "ambiguous"
   )
 })
 
@@ -241,4 +241,168 @@ test_that("AUC compartment added after the generated equations", {
   df <- as.data.frame(out)
   df <- df[df$time > 0, ]
   expect_equal(df$AUC, 100 / 2 * (1 - exp(-0.2 * df$time)), tolerance = 1e-6)
+})
+
+test_that("k2ode_parse flags problem names with a message", {
+  x <- mrgsolve:::k2ode_parse(
+    c("CL", "K1", "K12", "K1_2", "K123", "K01", "K1_01", "K99", "K12", NA), 3
+  )
+  # CL, K1 and NA are not candidates; the repeated K12 is dropped
+  expect_equal(x$symbol, c("K12", "K1_2", "K123", "K01", "K1_01", "K99"))
+  expect_equal(x$message[1], "")
+  expect_match(x$message[2], "same flow as K12")
+  expect_true(all(nzchar(x$message[-1])))
+  expect_equal(x$from[x$symbol == "K123"], -1)
+  y <- mrgsolve:::k2ode_parse(c("K12", "K1_12", "K10_0"), 12)
+  expect_match(y$message[1], "ambiguous")
+  expect_equal(y$message[-1], c("", ""))
+  expect_equal(y$to[3], 0)
+  z <- mrgsolve:::k2ode_parse(character(0), 3)
+  expect_equal(nrow(z), 0)
+})
+
+test_that("k2ode_symbols errors when two names define the same flow", {
+  expect_error(
+    mrgsolve:::k2ode_symbols(c("K12", "K1_2"), 3), regexp = "same flow"
+  )
+})
+
+# k2expm: same equations, solved with the matrix exponential ----
+
+code_expm <- '
+$PARAM CL = 1, V = 20, KA = 1, Q = 2, V2 = 40
+$CMT GUT CENT PERIPH
+$MAIN
+double K12 = KA;
+double K20 = CL/V;
+double K23 = Q/V;
+double K32 = Q/V2;
+$TABLE double CP = CENT/V;
+$CAPTURE CP
+'
+
+test_that("k2expm matches lsoda for bolus, infusion, and addl", {
+  mod_ode <- mcode("k2expm-ode", paste("$PLUGIN k2ode", code_expm), 
+                   rtol = 1e-10, atol = 1e-12)
+  mod_exp <- mcode("k2expm-expm", paste("$PLUGIN k2expm", code_expm))
+  expect_equal(mod_exp@advan, 14)
+  e <- ev(amt = 100, cmt = 1, addl = 3, ii = 12) + 
+    ev(amt = 50, cmt = 2, rate = 10, time = 30)
+  a <- mrgsim(mod_ode, e, end = 96, delta = 0.5)
+  b <- mrgsim(mod_exp, e, end = 96, delta = 0.5)
+  expect_equal(as.data.frame(b), as.data.frame(a), tolerance = 1e-6)
+})
+
+test_that("k2expm handles steady state and parameters that differ by ID", {
+  mod_ode <- mcode("k2expm-ode2", paste("$PLUGIN k2ode", code_expm), 
+                   rtol = 1e-10, atol = 1e-12)
+  mod_exp <- mcode("k2expm-expm2", paste("$PLUGIN k2expm", code_expm))
+  e <- ev(amt = 100, ii = 12, ss = 1, addl = 2, cmt = 1)
+  a <- mrgsim(mod_ode, e, end = 48)
+  b <- mrgsim(mod_exp, e, end = 48)
+  expect_equal(as.data.frame(b), as.data.frame(a), tolerance = 1e-5)
+  d <- data.frame(ID = 1:3, time = 0, amt = 100, cmt = 1, CL = c(0.5, 1, 2))
+  a <- mrgsim_d(mod_ode, d, end = 48)
+  b <- mrgsim_d(mod_exp, d, end = 48)
+  expect_equal(as.data.frame(b), as.data.frame(a), tolerance = 1e-6)
+})
+
+test_that("k2expm handles covariates that change over time", {
+  mod_ode <- mcode("k2expm-ode3", paste("$PLUGIN k2ode", code_expm), 
+                   rtol = 1e-10, atol = 1e-12)
+  mod_exp <- mcode("k2expm-expm3", paste("$PLUGIN k2expm", code_expm))
+  # CL changes at times that fall between and on observation times, 
+  # during an infusion, and across a repeated dose
+  d <- data.frame(
+    ID = 1, time = c(0, 6, 6, 10, 20, 30, 41), 
+    amt = c(100, 0, 50, 0, 0, 0, 0), cmt = c(1, 1, 2, 1, 1, 1, 1),
+    rate = c(0, 0, 10, 0, 0, 0, 0), addl = c(2, 0, 0, 0, 0, 0, 0), 
+    ii = c(24, 0, 0, 0, 0, 0, 0), evid = c(1, 0, 1, 0, 0, 0, 0),
+    CL = c(1, 1, 1, 3, 0.5, 2, 4)
+  )
+  a <- mrgsim_d(mod_ode, d, end = 72, delta = 0.7, add = c(10, 20, 30, 41))
+  b <- mrgsim_d(mod_exp, d, end = 72, delta = 0.7, add = c(10, 20, 30, 41))
+  expect_equal(as.data.frame(b), as.data.frame(a), tolerance = 1e-6)
+  # and the covariate must matter
+  d$CL <- 1
+  c <- mrgsim_d(mod_exp, d, end = 72, delta = 0.7, add = c(10, 20, 30, 41))
+  expect_gt(max(abs(c$CP - b$CP)), 0.1)
+})
+
+test_that("k2expm works with an AUC compartment defined in $ODE", {
+  code <- paste("$PLUGIN k2expm", sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm))
+  code <- paste(code, "$ODE dxdt_AUC = CENT/V;")
+  mod <- mcode("k2expm-auc", code)
+  expect_equal(mod@advan, 14)
+  e <- ev(amt = 100, cmt = 1)
+  out <- mrgsim(mod, e, end = 3000, delta = 5)
+  # AUC to infinity for an oral dose is F*Dose/CL
+  expect_equal(out$AUC[nrow(out)], 100/1, tolerance = 1e-5)
+  ref <- mcode("k2ode-auc", sub("k2expm", "k2ode", code), rtol = 1e-10, atol = 1e-12)
+  expect_equal(as.data.frame(out), 
+               as.data.frame(mrgsim(ref, e, end = 3000, delta = 5)), 
+               tolerance = 1e-6)
+})
+
+test_that("k2expm works with steady state when AUC is held with SS_ADVANCE", {
+  code <- paste("$PLUGIN k2expm", sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm))
+  code <- paste(code, "$ODE if(SS_ADVANCE) dxdt_AUC = 0; else dxdt_AUC = CENT/V;")
+  mod <- mcode("k2expm-ssauc", code)
+  ref <- mcode("k2ode-ssauc", sub("k2expm", "k2ode", code), rtol = 1e-10, atol = 1e-12)
+  e <- ev(amt = 100, cmt = 1, ii = 12, ss = 1, addl = 3)
+  expect_silent(a <- mrgsim(ref, e, end = 48))
+  expect_silent(b <- mrgsim(mod, e, end = 48))
+  expect_equal(as.data.frame(b), as.data.frame(a), tolerance = 1e-6)
+  # AUC starts at zero after the steady-state advance
+  expect_equal(b$AUC[1], 0)
+  expect_gt(b$AUC[nrow(b)], 0)
+})
+
+# Many records per ID so the matrix is decomposed; the decomposition must be 
+# skipped or must stay accurate for each of these matrices
+test_that("k2expm is accurate for defective, complex, singular, and stiff systems", {
+  cases <- list(
+    defective = "$CMT A B\n$MAIN double K12 = 0.3; double K20 = 0.3;",
+    transit = "$CMT A B C D\n$MAIN double K12 = 1; double K23 = 1; double K34 = 1; double K40 = 0.5;",
+    loop = "$CMT A B C\n$MAIN double K12 = 2; double K23 = 2; double K31 = 2; double K10 = 0.1;",
+    closed = "$CMT A B\n$MAIN double K12 = 0.5; double K21 = 0.2;",
+    stiff = "$CMT A B C\n$MAIN double K12 = 1000; double K21 = 900; double K23 = 0.01; double K30 = 0.02;"
+  )
+  e <- ev(amt = 100, cmt = 1) + ev(amt = 30, cmt = 2, rate = 5, time = 20)
+  for(i in seq_along(cases)) {
+    a <- mcode(paste0("k2e-edge-a", i), paste("$PLUGIN k2ode\n", cases[[i]]), 
+               rtol = 1e-11, atol = 1e-13)
+    b <- mcode(paste0("k2e-edge-b", i), paste("$PLUGIN k2expm\n", cases[[i]]))
+    x <- as.matrix(mrgsim(a, e, end = 100, delta = 0.37))
+    y <- as.matrix(mrgsim(b, e, end = 100, delta = 0.37))
+    expect_equal(y, x, tolerance = 1e-7, info = names(cases)[i])
+  }
+})
+
+test_that("k2expm notices a matrix that changes after it was decomposed", {
+  mod_ode <- mcode("k2expm-chg-a", paste("$PLUGIN k2ode", code_expm), 
+                   rtol = 1e-10, atol = 1e-12)
+  mod_exp <- mcode("k2expm-chg-b", paste("$PLUGIN k2expm", code_expm))
+  # 40 records at CL = 1, then CL changes, then 40 more
+  d <- data.frame(ID = 1, time = c(0, seq(1, 80, by = 1)), evid = c(1, rep(0, 80)),
+                  amt = c(100, rep(0, 80)), cmt = 1, CL = rep(c(1, 4), each = 41)[1:81])
+  a <- mrgsim_d(mod_ode, d); b <- mrgsim_d(mod_exp, d)
+  expect_equal(as.data.frame(b), as.data.frame(a), tolerance = 1e-6)
+})
+
+test_that("k2expm errors for a model that is not linear", {
+  mod <- mcode("k2expm-nonlin", '
+$PLUGIN k2expm
+$PARAM K12 = 0.5, VM = 2, KM = 5
+$CMT A B
+$ODE dxdt_A = -VM*A/(KM + A);
+')
+  expect_error(mrgsim(mod, ev(amt = 100), end = 5), regexp = "not linear")
+})
+
+test_that("k2expm round trips through print and update", {
+  mod <- mcode("k2expm-print", paste("$PLUGIN k2expm", code_expm))
+  expect_output(print(mod), "expm:")
+  expect_equal(update(mod, rtol = 1e-3)@advan, 14)
+  expect_equal(update(mod, solver = "tsit")@advan, 14)
 })

@@ -217,6 +217,10 @@ plugins[["k2ode"]] <- list(
   name = "k2ode"
 )
 
+plugins[["k2expm"]] <- list(
+  name = "k2expm"
+)
+
 plugins[["nm-like"]] <- list(
   name = "nm-like"
 )

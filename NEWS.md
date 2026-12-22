@@ -9,6 +9,15 @@
   generated equations and can add to them or define other compartments. All 
   solvers are available.
 
+- Added the `k2expm` plugin, which takes the same rate constants as `k2ode` 
+  but solves the model with the matrix exponential rather than an ODE solver. 
+  The system must be linear in the compartments; the matrix is found from the 
+  `$ODE` code, so other compartments (e.g., AUC), infusions and covariates that 
+  change over time all work. Results are accurate to about 1e-10 and the 
+  solution is typically several times faster than lsoda when individuals have 
+  many records. Explicit time in `$ODE` (e.g., `SOLVERTIME`) is evaluated at 
+  the start of each interval, so it is not supported.
+
 - Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
   5(4) explicit Runge-Kutta solver for non-stiff models, 
   `solver = "vern"` selects the Verner 7(6) explicit Runge-Kutta solver for 

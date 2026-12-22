@@ -380,12 +380,15 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     spec[["ODE"]] <- c(spec[["ODE"]], paste0("dxdt_", vcmt, "=0;"))
   }
   # k2ode: generate the ODEs from the K symbols; code in $ODE follows them
-  if("k2ode" %in% names(plugin)) {
+  # k2expm: same equations, but solved with the matrix exponential
+  k2 <- intersect(c("k2ode", "k2expm"), names(plugin))
+  if(length(k2)) {
     if(subr[["advan"]] != 13) {
-      stop("the k2ode plugin can't be used with $PKMODEL or $PRED.", 
+      stop("the ", k2[1], " plugin can't be used with $PKMODEL or $PRED.", 
            call. = FALSE)
     }
     spec[["ODE"]] <- c(k2ode_spec(x, build), spec[["ODE"]])
+    if("k2expm" %in% k2) x@advan <- GLOBALS$EXPM
   }
   
   # more captures ----
