@@ -426,6 +426,26 @@ test_that("k2expm steady state with infusions", {
   k2_same(pair, e, end = 24, delta = 1)
 })
 
+test_that("k2expm with rate > 0 and amt = 0", {
+  pair <- k2_pair("k2e-amt0", code_expm)
+  # not allowed without ss, for either solver
+  e <- ev(amt = 0, rate = 100, cmt = 2)
+  expect_error(mrgsim_e(pair$ode, e), "positive amt")
+  expect_error(mrgsim_e(pair$expm, e), "positive amt")
+  # with ss = 1 the system starts at the steady state of a constant infusion: 
+  # rate/k20 = 100/(CL/V) = 2000 in the central compartment at time 0; the 
+  # infusion does not continue after that
+  e <- ev(amt = 0, rate = 100, cmt = 2, ss = 1, ii = 0)
+  out <- k2_same(pair, e, end = 6, delta = 2)
+  expect_equal(max(out$CENT), 2000, tolerance = 1e-6)
+  expect_equal(out$CENT[out$time == 0 & out$CENT > 0], 2000, tolerance = 1e-6)
+  expect_lt(out$CENT[out$time == 2], 2000)
+  e <- ev(amt = 0, rate = 100, cmt = 2, ss = 1, ii = 12)
+  k2_same(pair, e, end = 6, delta = 2)
+  e <- ev(amt = 0, rate = 100, cmt = 1, ss = 1, ii = 0)
+  k2_same(pair, e, end = 6, delta = 2)
+})
+
 test_that("k2expm steady state with ss = 2 and a steady state dose mid-run", {
   pair <- k2_pair("k2e-ss2", code_expm)
   e <- ev(amt = 100, cmt = 1, ii = 12, addl = 2) + 
