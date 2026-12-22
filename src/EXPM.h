@@ -37,12 +37,18 @@ public:
   /// Advance prob->Y from tfrom to tto; sets the derivatives at tto
   void update(odeproblem* prob, double tfrom, double tto);
   
+  /// Re-probe the matrix at the next advance (a new individual)
+  void newid() { recheck = true; }
+  
 private:
   int n; ///< number of compartments
   
   // The probed matrix [A Rm; 0 0] (row-major, (n + 1)^2) without infusions; 
   // it is kept as long as one $ODE call at a fixed vector still matches it
   std::vector<double> mat;
+  bool recheck = true;   ///< probe at the next advance even if the check passes
+  unsigned nchecks = 0;  ///< number of test vectors used so far
+  std::vector<double> tmp; ///< scratch for a new probe
   int uses = 0;        ///< advances since mat was probed
   double run_avg = -1.0; ///< running average of advances per matrix; < 0 if none yet
   

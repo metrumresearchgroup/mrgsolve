@@ -106,7 +106,8 @@ k2ode_symbols <- function(tokens, n) {
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate the $ODE code from the rate constants.
+# Generate the $ODE code from the rate constants. Each symbol is wrapped in
+# parentheses because it may be a #define with an operator in it.
 #
 # cmt: compartment names
 # k: data frame from k2ode_symbols()
@@ -116,11 +117,11 @@ k2ode_equations <- function(cmt, k) {
     outflow <- k[k$from == i, , drop = FALSE]
     terms <- character(0)
     if(nrow(inflow)) {
-      terms <- paste0(inflow$symbol, "*", cmt[inflow$from])
+      terms <- paste0("(", inflow$symbol, ")*", cmt[inflow$from])
       terms <- paste(terms, collapse = " + ")
     }
     if(nrow(outflow)) {
-      out <- paste0("(", paste(outflow$symbol, collapse = " + "), ")*", cmt[i])
+      out <- paste0("(", paste0("(", outflow$symbol, ")", collapse = " + "), ")*", cmt[i])
       terms <- if(length(terms)) paste(terms, "-", out) else paste0("-", out)
     }
     if(!length(terms)) terms <- "0"

@@ -115,6 +115,11 @@ public:
   void solvers(SolverSet* set) {Solvers = set;}
   /// re-initialize the solver for a new individual
   void solver_newid();
+  /// Call the $ODE function, apply On/Off, but leave out the infusion rate
+  void call_model_derivs(double *t, double *y, double *ydot) {
+    Derivs(t,y,ydot,Init_value,Param,ss_flag);
+    for(int i = 0; i < Neq; ++i) ydot[i] *= On[i];
+  }
   void call_derivs(double *t, double *y, double *ydot);
   void init(int pos, double value){Init_value[pos] = value;}
   double init(int pos){return Init_value[pos];}

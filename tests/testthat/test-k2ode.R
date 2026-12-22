@@ -46,13 +46,13 @@ test_that("k2ode_symbols validates indices", {
 test_that("k2ode_equations generates inflow minus outflow", {
   k <- mrgsolve:::k2ode_symbols(c("K12", "K21", "K10"), 2)
   ode <- mrgsolve:::k2ode_equations(c("CENT", "PERIPH"), k)
-  expect_equal(ode[1], "dxdt_CENT = K21*PERIPH - (K10 + K12)*CENT;")
-  expect_equal(ode[2], "dxdt_PERIPH = K12*CENT - (K21)*PERIPH;")
+  expect_equal(ode[1], "dxdt_CENT = (K21)*PERIPH - ((K10) + (K12))*CENT;")
+  expect_equal(ode[2], "dxdt_PERIPH = (K12)*CENT - ((K21))*PERIPH;")
   # a compartment with no flows
   ode <- mrgsolve:::k2ode_equations(c("A", "B", "C"),
                              mrgsolve:::k2ode_symbols("K12", 3))
   expect_equal(ode[3], "dxdt_C = 0;")
-  expect_equal(ode[1], "dxdt_A = -(K12)*A;")
+  expect_equal(ode[1], "dxdt_A = -((K12))*A;")
 })
 
 test_that("k2ode requires compartments", {
@@ -486,7 +486,7 @@ test_that("k2expm zero rate, zero amount, and overlapping infusions", {
 test_that("k2expm compartment off, reset, and dose records", {
   pair <- k2_pair("k2e-evid", code_expm)
   d <- data.frame(
-    ID = 1, time = c(0, 4, 8, 12, 16, 20, 24), cmt = c(1, 3, 3, 1, 2, 1, 1), 
+    ID = 1, time = c(0, 4, 8, 12, 16, 20, 24), cmt = c(1, -3, -3, 1, 2, 1, 1), 
     evid = c(1, 2, 2, 4, 1, 1, 0), amt = c(100, 0, 0, 80, 40, 30, 0), 
     rate = c(0, 0, 0, 0, 10, 0, 0)
   )
@@ -560,4 +560,51 @@ test_that("an expm model survives mwrite and mread", {
   mwrite_cpp(mod, file)
   back <- mread(basename(file), dirname(file), quiet = TRUE, soloc = tmp)
   expect_equal(solver(back), "expm")
+})
+
+test_that("k2ode groups rate constants defined as macros with operators", {
+  code <- '
+$PLUGIN k2ode
+$GLOBAL
+#define K12 0.1 + 0.2
+$CMT CENT PERIPH
+'
+  mod <- mcode("k2-macro", code, quiet = TRUE)
+  out <- mrgsim(mod, ev(amt = 100), end = 1, delta = 1)
+  # total mass is conserved with no elimination
+  expect_equal(out$CENT[3] + out$PERIPH[3], 100, tolerance = 1e-5)
+  expect_equal(out$CENT[3], 100 * exp(-0.3), tolerance = 1e-5)
+})
+
+test_that("k2expm re-probes the matrix for a new ID and within an ID", {
+  code <- '
+$PLUGIN k2expm
+$PARAM Q = 1
+$CMT CENT PERIPH
+$MAIN
+double K12 = Q/31;
+double K21 = Q/38;
+'
+  mod <- mcode("k2-reprobe", code, quiet = TRUE)
+  ref <- solver(mod, "lsoda")
+  idata <- data.frame(ID = 1:2, Q = c(1, 10))
+  run <- function(m, i) {
+    as.data.frame(mrgsim(m, ev(amt = 100, ID = i$ID), idata = i, end = 8, 
+                         delta = 1, rtol = 1e-11, atol = 1e-13))
+  }
+  for(i in list(idata, idata[2:1, ])) {
+    expect_equal(run(mod, i)$CENT, run(ref, i)$CENT, tolerance = 1e-6)
+  }
+  d <- data.frame(ID = 1, time = c(0, 4, 8), evid = c(1, 0, 0), amt = c(100, 0, 0),
+                  cmt = 1, Q = c(1, 1, 10))
+  a <- as.data.frame(mrgsim(mod, data = d, nocb = TRUE, rtol = 1e-11, atol = 1e-13))
+  b <- as.data.frame(mrgsim(ref, data = d, nocb = TRUE, rtol = 1e-11, atol = 1e-13))
+  expect_equal(a$CENT, b$CENT, tolerance = 1e-6)
+})
+
+test_that("k2expm handles a very large infusion rate", {
+  mod <- mcode("k2-bigrate", "$PLUGIN k2expm\n$PARAM K10 = 0.1\n$CMT CENT", 
+               quiet = TRUE)
+  out <- mrgsim(mod, ev(amt = 1e7, rate = 1e7), end = 1, delta = 1)
+  expect_equal(out$CENT[3], 1e7 * (-expm1(-0.1)) / 0.1, tolerance = 1e-8)
 })
