@@ -55,7 +55,7 @@ setAs("NULL", "character", function(from) character(0))
 #' \item hmax - see \code{HMAX} in \code{\link{solversettings}}
 #' \item stiffsteps - see \code{stiffsteps} in \code{\link{solversettings}}
 #' \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
-#' \item solver - \code{"lsoda"}, \code{"tsit"}, or \code{"vern"}; see \code{\link{solversettings}}
+#' \item solver - \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"} (linear \code{k2ode} models); see \code{\link{solversettings}}
 #' \item start, end, delta, add
 #' \item tscale
 #' \item request
@@ -141,6 +141,12 @@ setMethod("update", "mrgmod", function(object, ..., merge=TRUE, open=FALSE,
     }
     # Closed-form models (advan < 13) do not use an ODE solver; ignore
     if(object@advan %in% GLOBALS$SOLVERS) {
+      if(solver == "expm" && !any(c("k2ode", "k2expm") %in% object@plugin)) {
+        stop(
+          "solver = \"expm\" requires a linear model with $PLUGIN k2ode ", 
+          "or k2expm.", call. = FALSE
+        )
+      }
       object@advan <- GLOBALS$SOLVERS[[solver]]
     }
   }

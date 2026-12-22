@@ -173,8 +173,8 @@ solver_name <- function(x) {
 #' Setting the solver is the same as `update(.x, solver = name)`.
 #' 
 #' @param .x a model object.
-#' @param name the solver to use: `"lsoda"`, `"tsit"`, or `"vern"`; if `NULL`
-#' (the default), the current solver is returned.
+#' @param name the solver to use: `"lsoda"`, `"tsit"`, `"vern"`, or `"expm"`; 
+#' if `NULL` (the default), the current solver is returned.
 #' @param ... other model settings to update, for example `rtol` or `atol`; 
 #' passed to [update()]; only scalar tolerances can be set this way; use 
 #' [custom_tol()] and friends for vector tolerances.
@@ -186,6 +186,13 @@ solver_name <- function(x) {
 #'   models.
 #' * `"vern"` is the Verner 7(6) explicit Runge-Kutta method for non-stiff 
 #'   models.
+#' * `"expm"` solves a linear system with the matrix exponential (NONMEM's 
+#'   ADVAN5, general linear model). It is available for models with 
+#'   `$PLUGIN k2ode` (or `k2expm`), where the `dxdt` equations are generated from 
+#'   rate constants; the model must be linear in the compartments. 
+#'   `$PLUGIN k2expm` selects it by default and `solver(mod, "lsoda")` switches 
+#'   back to an ODE solver. The `rtol`, `atol` and `maxsteps` settings do not 
+#'   apply.
 #' 
 #' A solver is never switched automatically; if `"tsit"` or `"vern"` cannot 
 #' solve the problem (for example, the model is stiff) the simulation stops and
@@ -243,14 +250,14 @@ valid.mrgmod <- function(object) {
   tags <- unlist(tags, use.names=FALSE)
   x <- check_names(tags,Pars(object),Cmt(object))
   x1 <- length(x)==0
-  x2 <- object@advan %in% c(0,1,2,3,4,11,12,GLOBALS$EXPM,GLOBALS$SOLVERS)
+  x2 <- object@advan %in% c(0,1,2,3,4,11,12,GLOBALS$SOLVERS)
   x3 <- !any(object@capture %in% Cmt(object))
   fun <- valid_funs(object@funs)
   cool <- x1 & x2 & fun[[1]] & x3
   if(cool) return(TRUE)
   x <- c(x,fun[[2]])
   if(!x2) {
-    ok <- c(1, 2, 3, 4, 11, 12, GLOBALS$EXPM, unname(GLOBALS$SOLVERS))
+    ok <- c(1, 2, 3, 4, 11, 12, unname(GLOBALS$SOLVERS))
     n <- length(ok)
     x <- c(x, paste0(
       "advan must be ", paste(ok[-n], collapse = ", "), ", or ", ok[n]

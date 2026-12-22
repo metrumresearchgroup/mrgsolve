@@ -516,6 +516,48 @@ test_that("$PKMODEL advan = 5 points to k2expm", {
 test_that("k2expm round trips through print and update", {
   mod <- mcode("k2expm-print", paste("$PLUGIN k2expm", code_expm))
   expect_output(print(mod), "expm:")
+  expect_equal(solver(mod), "expm")
   expect_equal(update(mod, rtol = 1e-3)@advan, 5)
-  expect_equal(update(mod, solver = "tsit")@advan, 5)
+})
+
+test_that("solver() switches a k2 model between expm and the ODE solvers", {
+  e <- ev(amt = 100, cmt = 1, ii = 12, addl = 4)
+  ref <- mcode("k2s-ref", paste("$PLUGIN k2ode", code_expm), rtol = 1e-10, atol = 1e-12)
+  expect_equal(solver(ref), "lsoda")
+  # k2ode model, expm solver
+  b <- solver(ref, "expm")
+  expect_equal(solver(b), "expm")
+  expect_equal(b@advan, 5)
+  expect_equal(
+    as.data.frame(mrgsim(b, e, end = 60, delta = 0.5)),
+    as.data.frame(mrgsim(ref, e, end = 60, delta = 0.5)), 
+    tolerance = 1e-6
+  )
+  # and back
+  expect_equal(solver(b, "lsoda")@advan, 13)
+  expect_equal(solver(b, "tsit")@advan, 54)
+  expect_equal(solver(b, "vern")@advan, 76)
+  # k2expm defaults to expm, an explicit solver wins (in $SET and in mread args)
+  d <- mcode("k2s-def", paste("$PLUGIN k2expm", code_expm))
+  expect_equal(solver(d), "expm")
+  expect_equal(solver(solver(d, "tsit"), "expm")@advan, 5)
+  m <- mcode("k2s-set", paste("$PLUGIN k2expm", code_expm, "\n$SET solver = 'vern'"))
+  expect_equal(solver(m), "vern")
+  m <- mcode("k2s-arg", paste("$PLUGIN k2expm", code_expm), solver = "lsoda")
+  expect_equal(solver(m), "lsoda")
+  # $SET can select expm for k2ode
+  m <- mcode("k2s-set2", paste("$PLUGIN k2ode", code_expm, "\n$SET solver = 'expm'"))
+  expect_equal(solver(m), "expm")
+  # a model not written with the rate constants can't be set to expm
+  expect_error(solver(house(), "expm"), "k2ode")
+  expect_error(update(house(), solver = "expm"), "k2ode")
+})
+
+test_that("an expm model survives mwrite and mread", {
+  mod <- mcode("k2s-write", paste("$PLUGIN k2ode", code_expm), solver = "expm")
+  file <- tempfile(fileext = ".cpp")
+  tmp <- tempdir()
+  mwrite_cpp(mod, file)
+  back <- mread(basename(file), dirname(file), quiet = TRUE, soloc = tmp)
+  expect_equal(solver(back), "expm")
 })

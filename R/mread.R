@@ -388,7 +388,11 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
            call. = FALSE)
     }
     spec[["ODE"]] <- c(k2ode_spec(x, build), spec[["ODE"]])
-    if("k2expm" %in% k2) x@advan <- GLOBALS$EXPM
+    # k2expm defaults to the matrix exponential; an explicit solver wins
+    if("k2expm" %in% k2 && is.null(SET[["solver"]]) && 
+       !("solver" %in% names(args))) {
+      x@advan <- GLOBALS$SOLVERS[["expm"]]
+    }
   }
   
   # more captures ----

@@ -9,8 +9,8 @@ solver(.x, name = NULL, ...)
 \arguments{
 \item{.x}{a model object.}
 
-\item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, or \code{"vern"}; if \code{NULL}
-(the default), the current solver is returned.}
+\item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"};
+if \code{NULL} (the default), the current solver is returned.}
 
 \item{...}{other model settings to update, for example \code{rtol} or \code{atol};
 passed to \code{\link[=update]{update()}}; only scalar tolerances can be set this way; use
@@ -33,6 +33,13 @@ non-stiff methods.
 models.
 \item \code{"vern"} is the Verner 7(6) explicit Runge-Kutta method for non-stiff
 models.
+\item \code{"expm"} solves a linear system with the matrix exponential (NONMEM's
+ADVAN5, general linear model). It is available for models with
+\verb{$PLUGIN k2ode} (or \code{k2expm}), where the \code{dxdt} equations are generated from
+rate constants; the model must be linear in the compartments.
+\verb{$PLUGIN k2expm} selects it by default and \code{solver(mod, "lsoda")} switches
+back to an ODE solver. The \code{rtol}, \code{atol} and \code{maxsteps} settings do not
+apply.
 }
 
 A solver is never switched automatically; if \code{"tsit"} or \code{"vern"} cannot

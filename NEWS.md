@@ -10,7 +10,10 @@
   solvers are available.
 
 - Added the `k2expm` plugin, which takes the same rate constants as `k2ode` 
-  but solves the model with the matrix exponential rather than an ODE solver. 
+  but solves the model with the matrix exponential (`solver = "expm"`, 
+  NONMEM's ADVAN5) rather than an ODE solver; `solver(mod, "lsoda")` switches 
+  a `k2ode` or `k2expm` model between the matrix exponential and the ODE 
+  solvers. 
   The system must be linear in the compartments; the matrix is found from the 
   `$ODE` code, so other compartments (e.g., AUC), infusions and covariates that 
   change over time all work. Results are accurate to about 1e-10 and the 
