@@ -140,9 +140,11 @@ static inline int eig_after(const int n, const double run_avg) {
   return 3 * b;
 }
 // Smallest reciprocal condition number of the eigenvector matrix we accept; 
-// error in the solution is about 1e-16 / rcond. Defective or nearly defective 
-// matrices (e.g., ka = k10) fail this and use the matrix exponential.
-static const double EIG_MIN_RCOND = 1e-6;
+// the error in the solution is about 1e-16 / rcond, so this keeps it near 1e-13. 
+// Defective or nearly defective matrices (e.g., ka = k10 or within 0.1%) fail 
+// this and use the matrix exponential. For 30% IIV on the usual pk parameters 
+// fewer than 0.1% of matrices fail it, and the speed is the same as at 1e-6.
+static const double EIG_MIN_RCOND = 1e-3;
 
 /**
  * Advance a linear system, dxdt = A y + R, with the matrix exponential.
