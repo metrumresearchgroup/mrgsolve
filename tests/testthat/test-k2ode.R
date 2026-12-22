@@ -285,7 +285,7 @@ test_that("k2expm matches lsoda for bolus, infusion, and addl", {
   mod_ode <- mcode("k2expm-ode", paste("$PLUGIN k2ode", code_expm), 
                    rtol = 1e-10, atol = 1e-12)
   mod_exp <- mcode("k2expm-expm", paste("$PLUGIN k2expm", code_expm))
-  expect_equal(mod_exp@advan, 14)
+  expect_equal(mod_exp@advan, 5)
   e <- ev(amt = 100, cmt = 1, addl = 3, ii = 12) + 
     ev(amt = 50, cmt = 2, rate = 10, time = 30)
   a <- mrgsim(mod_ode, e, end = 96, delta = 0.5)
@@ -333,7 +333,7 @@ test_that("k2expm works with an AUC compartment defined in $ODE", {
   code <- paste("$PLUGIN k2expm", sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm))
   code <- paste(code, "$ODE dxdt_AUC = CENT/V;")
   mod <- mcode("k2expm-auc", code)
-  expect_equal(mod@advan, 14)
+  expect_equal(mod@advan, 5)
   e <- ev(amt = 100, cmt = 1)
   out <- mrgsim(mod, e, end = 3000, delta = 5)
   # AUC to infinity for an oral dose is F*Dose/CL
@@ -506,9 +506,16 @@ $ODE dxdt_A = -VM*A/(KM + A);
   expect_error(mrgsim(mod, ev(amt = 100), end = 5), regexp = "not linear")
 })
 
+test_that("$PKMODEL advan = 5 points to k2expm", {
+  expect_error(
+    mcode("k2e-advan5", "$PARAM CL = 1\n$PKMODEL advan = 5", compile = FALSE),
+    "k2expm"
+  )
+})
+
 test_that("k2expm round trips through print and update", {
   mod <- mcode("k2expm-print", paste("$PLUGIN k2expm", code_expm))
   expect_output(print(mod), "expm:")
-  expect_equal(update(mod, rtol = 1e-3)@advan, 14)
-  expect_equal(update(mod, solver = "tsit")@advan, 14)
+  expect_equal(update(mod, rtol = 1e-3)@advan, 5)
+  expect_equal(update(mod, solver = "tsit")@advan, 5)
 })

@@ -821,7 +821,11 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
   
   if(is.numeric(advan)) {
     if(!(advan %in% c(1, 2, 3, 4, 11, 12))) {
-      stop("advan must be 1, 2, 3, 4, 11, or 12.", call. = FALSE)
+      msg <- "advan must be 1, 2, 3, 4, 11, or 12."
+      if(advan == 5) {
+        msg <- paste(msg, "For a general linear model (ADVAN5) use $PLUGIN k2expm.")
+      }
+      stop(msg, call. = FALSE)
     }
     # Non-depot compartments --------------------------------------------
     ncmt <- switch(

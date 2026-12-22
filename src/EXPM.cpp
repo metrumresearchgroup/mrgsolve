@@ -18,7 +18,7 @@
 /**
  * @file EXPM.cpp
  *
- * Linear system solver for advan 14 ($PLUGIN k2expm); see EXPM.h.
+ * Linear system solver for advan 5, the general linear model ($PLUGIN k2expm); see EXPM.h.
  */
 
 #include <algorithm>

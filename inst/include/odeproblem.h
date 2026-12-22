@@ -264,7 +264,7 @@ public:
   std::vector<int> On; ///< compartment on/off indicator
   databox d; ///< various data passed to model functions
   
-  int Advan;  ///< simulation mode: 1/2/3/4/11/12 (PK models) 14 (linear, matrix exponential), or 13/54/76 (odes)
+  int Advan;  ///< simulation mode: 1/2/3/4/11/12 (PK models), 5 (general linear, matrix exponential), or 13/54/76 (odes)
   SolverSet* Solvers; ///< not owned; set by DEVTRAN
   std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
   std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation
