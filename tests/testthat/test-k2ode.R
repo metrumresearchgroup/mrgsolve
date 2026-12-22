@@ -390,6 +390,92 @@ test_that("k2expm notices a matrix that changes after it was decomposed", {
   expect_equal(as.data.frame(b), as.data.frame(a), tolerance = 1e-6)
 })
 
+# Dosing and steady-state variations; each is compared with lsoda ----
+
+k2_pair <- function(name, code) {
+  list(
+    ode = mcode(paste0(name, "-ode"), paste("$PLUGIN k2ode", code), 
+                rtol = 1e-10, atol = 1e-12),
+    expm = mcode(paste0(name, "-expm"), paste("$PLUGIN k2expm", code))
+  )
+}
+
+k2_same <- function(pair, data, tolerance = 1e-6, ...) {
+  sim <- if(inherits(data, "ev")) mrgsim_e else mrgsim_d
+  a <- as.data.frame(sim(pair$ode, data, ...))
+  b <- as.data.frame(sim(pair$expm, data, ...))
+  expect_equal(b, a, tolerance = tolerance)
+  invisible(b)
+}
+
+test_that("k2expm steady state with infusions", {
+  pair <- k2_pair("k2e-ssinf", code_expm)
+  # infusion shorter than the interval, into the depot and central
+  e <- ev(amt = 100, rate = 25, cmt = 1, ii = 12, ss = 1, addl = 2)
+  k2_same(pair, e, end = 60, delta = 0.5)
+  e <- ev(amt = 100, rate = 25, cmt = 2, ii = 12, ss = 1, addl = 2)
+  k2_same(pair, e, end = 60, delta = 0.5)
+  # infusion longer than the interval: overlapping infusions at steady state
+  e <- ev(amt = 100, rate = 100/15, cmt = 2, ii = 12, ss = 1, addl = 2)
+  k2_same(pair, e, end = 60, delta = 0.5)
+  # duration is exactly the interval
+  e <- ev(amt = 100, rate = 100/12, cmt = 2, ii = 12, ss = 1, addl = 2)
+  k2_same(pair, e, end = 60, delta = 0.5)
+  # constant infusion to steady state (ii = 0, ss = 1, rate only)
+  e <- ev(amt = 0, rate = 5, cmt = 2, ss = 1, ii = 0)
+  k2_same(pair, e, end = 24, delta = 1)
+})
+
+test_that("k2expm steady state with ss = 2 and a steady state dose mid-run", {
+  pair <- k2_pair("k2e-ss2", code_expm)
+  e <- ev(amt = 100, cmt = 1, ii = 12, addl = 2) + 
+    ev(amt = 50, cmt = 1, ii = 12, ss = 2, time = 6, addl = 2)
+  k2_same(pair, e, end = 72, delta = 0.5)
+  e <- ev(amt = 100, cmt = 1, ii = 24, ss = 1, addl = 1) +
+    ev(amt = 60, cmt = 2, rate = 20, ii = 24, ss = 1, time = 12, addl = 1)
+  k2_same(pair, e, end = 72, delta = 0.5)
+})
+
+test_that("k2expm infusions with rate = -1 and -2 (rate and duration in $MAIN)", {
+  code <- sub("$TABLE", "R_CENT = 8;\nD_GUT = 4;\n$TABLE", code_expm, fixed = TRUE)
+  pair <- k2_pair("k2e-modelrate", code)
+  e <- ev(amt = 60, cmt = 2, rate = -1) 
+  k2_same(pair, e, end = 48, delta = 0.5)
+  e <- ev(amt = 60, cmt = 1, rate = -2, ii = 12, addl = 2, ss = 1)
+  k2_same(pair, e, end = 48, delta = 0.5)
+})
+
+test_that("k2expm zero rate, zero amount, and overlapping infusions", {
+  pair <- k2_pair("k2e-zero", code_expm)
+  # rate = 0 is a bolus; amt = 0 does nothing
+  d <- data.frame(
+    ID = 1, time = c(0, 0, 2, 4, 6, 6), amt = c(100, 0, 0, 50, 40, 0), 
+    cmt = c(1, 2, 2, 2, 2, 1), rate = c(0, 0, 0, 0, 10, 0), 
+    evid = c(1, 1, 1, 1, 1, 1)
+  )
+  k2_same(pair, d, end = 48, delta = 0.5)
+  # overlapping infusions into one compartment, and into two at once
+  e <- ev(amt = 100, cmt = 2, rate = 10) + ev(amt = 100, cmt = 2, rate = 20, time = 3) +
+    ev(amt = 50, cmt = 1, rate = 5, time = 4)
+  k2_same(pair, e, end = 48, delta = 0.5)
+  # infusion that ends exactly on an observation time
+  e <- ev(amt = 100, cmt = 2, rate = 20)
+  k2_same(pair, e, end = 24, delta = 0.5)
+})
+
+test_that("k2expm compartment off, reset, and dose records", {
+  pair <- k2_pair("k2e-evid", code_expm)
+  d <- data.frame(
+    ID = 1, time = c(0, 4, 8, 12, 16, 20, 24), cmt = c(1, 3, 3, 1, 2, 1, 1), 
+    evid = c(1, 2, 2, 4, 1, 1, 0), amt = c(100, 0, 0, 80, 40, 30, 0), 
+    rate = c(0, 0, 0, 0, 10, 0, 0)
+  )
+  k2_same(pair, d, end = 48, delta = 0.5)
+  d <- data.frame(ID = 1, time = c(0, 10, 12, 20), evid = c(1, 3, 1, 0),
+                  amt = c(100, 0, 50, 0), cmt = 1)
+  k2_same(pair, d, end = 48, delta = 0.5)
+})
+
 test_that("k2expm errors for a model that is not linear", {
   mod <- mcode("k2expm-nonlin", '
 $PLUGIN k2expm
