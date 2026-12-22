@@ -10,6 +10,7 @@ PKMODEL(
   cmt = NULL,
   advan = NULL,
   trans = NULL,
+  auc = FALSE,
   env = list(),
   pos = 1,
   ...
@@ -31,6 +32,11 @@ appropriate compartments are registered to the model unless specified
 elsewhere (see \strong{Details}).}
 
 \item{trans}{the parameterization for the PK model; must be 1, 2, 4, or 11.}
+
+\item{auc}{logical; if \code{TRUE}, add a trailing compartment named \code{AUC}
+(unless the model already registers compartments elsewhere; see \strong{Details})
+that accumulates the area under the central compartment concentration
+curve (amount in the central compartment divided by the central volume).}
 
 \item{env}{parse environment.}
 
@@ -78,9 +84,22 @@ compartments will \emph{not} be added in case (1) the model contains a \verb{$CM
 block (2) the model contains a \verb{$INIT} block or (3) no compartments have
 been registered in the model at the time \verb{$PKMODEL} is processed (for
 example, via \verb{$YAML}).
+
+When \code{auc = TRUE}, one extra compartment is added after the PK
+compartments, named \code{AUC} by default. If \code{cmt} is also given, it should
+list only the PK compartments and \code{AUC} is appended. If compartments
+come from \verb{$CMT} or \verb{$INIT}, the last one must be the AUC compartment.
+The AUC is held (not accumulated) while advancing to steady state, so
+it is zero at the start of the steady-state dosing interval.
 }
 \examples{
 \dontrun{
+code <- '
+$PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
+$PKMODEL advan = 4, auc = TRUE
+'
+mod <- mcode("pk2-auc-example", code)
+
 code <- '
 $PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
 $PKMODEL ncmt = 2, depot = TRUE, cmt = "GUT CENT PERIPH"

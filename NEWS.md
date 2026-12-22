@@ -1,5 +1,12 @@
 # mrgsolve (development version)
 
+- Added `auc = TRUE` to `$PKMODEL` to accumulate the area under the central 
+  compartment concentration curve in an extra, trailing `AUC` compartment for 
+  the closed-form models (`advan` 1, 2, 3, 4, 11, 12). The AUC is derived from 
+  a mass balance on the closed-form solution (no extra exponentials), so it 
+  adds only a few percent to run time and only when requested. The extra 
+  compartment can also be declared in `$CMT` / `$INIT`. 
+
 - Added the `lincmt` plugin to specify a linear compartment model with rate 
   constants, following NONMEM (e.g., `K12`, `K21`, `K10`). Use 
   `$PLUGIN lincmt` and declare the compartments with `$CMT` or `$INIT`; the 

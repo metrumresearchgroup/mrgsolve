@@ -759,6 +759,10 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' appropriate compartments are registered to the model unless specified 
 #' elsewhere (see **Details**).
 #' @param trans the parameterization for the PK model; must be 1, 2, 4, or 11.
+#' @param auc logical; if `TRUE`, add a trailing compartment named `AUC` 
+#' (unless the model already registers compartments elsewhere; see **Details**)
+#' that accumulates the area under the central compartment concentration 
+#' curve (amount in the central compartment divided by the central volume).
 #' @param env parse environment.
 #' @param pos block position number.
 #' @param ... not used.
@@ -799,8 +803,21 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' been registered in the model at the time `$PKMODEL` is processed (for 
 #' example, via `$YAML`). 
 #'
+#' When `auc = TRUE`, one extra compartment is added after the PK 
+#' compartments, named `AUC` by default. If `cmt` is also given, it should 
+#' list only the PK compartments and `AUC` is appended. If compartments 
+#' come from `$CMT` or `$INIT`, the last one must be the AUC compartment. 
+#' The AUC is held (not accumulated) while advancing to steady state, so 
+#' it is zero at the start of the steady-state dosing interval. 
+#'
 #' @examples
 #' \dontrun{
+#' code <- '
+#' $PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
+#' $PKMODEL advan = 4, auc = TRUE
+#' '
+#' mod <- mcode("pk2-auc-example", code)
+#'
 #' code <- '
 #' $PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
 #' $PKMODEL ncmt = 2, depot = TRUE, cmt = "GUT CENT PERIPH"
@@ -817,7 +834,7 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' @seealso [BLOCK_PARSE]
 #' @md
 PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
-                    trans = NULL, env = list(), pos = 1, ...) {
+                    trans = NULL, auc = FALSE, env = list(), pos = 1, ...) {
   
   if(is.numeric(advan)) {
     if(!(advan %in% c(1, 2, 3, 4, 11, 12))) {
@@ -840,7 +857,8 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     cmt <- cvec_cs(cmt)
     total <- length(cmt)
     ncmt <- total - as.integer(depot)
-    init <- as.list(vector(mode = "numeric", length = total))
+    if(auc) cmt <- c(cmt, "AUC")
+    init <- as.list(vector(mode = "numeric", length = length(cmt)))
     names(init) <- cmt
     env[["init"]][[pos]] <- init
   }
@@ -849,8 +867,10 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
   no_init <- no_init && all(sapply(env$init, is.null))
   if(no_init) {
     total <- ncmt + as.integer(depot)
-    init <- as.list(vector(mode = "numeric", length = total))
-    names(init) <- paste0("A", seq(total))
+    cmt <- paste0("A", seq(total))
+    if(auc) cmt <- c(cmt, "AUC")
+    init <- as.list(vector(mode = "numeric", length = length(cmt)))
+    names(init) <- cmt
     env[["init"]][[pos]] <- init
   }
   # ----------------------------------------------------------------------
@@ -861,7 +881,7 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     advan <- pick_advan(ncmt, depot)
   }
   stopifnot(ncmt %in% c(1L, 2L, 3L))
-  return(list(advan = advan, trans = trans, n = ncmt))
+  return(list(advan = advan, trans = trans, n = ncmt, auc = isTRUE(auc)))
 }
 
 ## Collect PKMODEL information; hopefully will be deprecating ADVAN2 and ADVAN4 soon

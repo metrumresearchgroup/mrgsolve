@@ -597,3 +597,47 @@ test_that("compartments are not added when supplied elsewhere", {
   expect_length(init(mod), 2)
   expect_equal(names(init(mod)), c("xx", "zz"))
 })
+
+test_that("auc = TRUE adds an AUC compartment to closed-form models", {
+  code <- "$PARAM CL = 1.3, V2 = 20, Q = 2, V3 = 10, KA = 0.9\n"
+  mod <- mcode("pk2-auc", paste0(code, "$PKMODEL advan = 4, auc = TRUE"), 
+               compile = FALSE)
+  expect_equal(names(init(mod)), c("A1", "A2", "A3", "AUC"))
+  mod <- mcode("pk2-auc-cmt", paste0(
+    code, "$PKMODEL ncmt = 2, depot = TRUE, cmt = 'GUT CENT PERIPH', auc = TRUE"
+  ), compile = FALSE)
+  expect_equal(names(init(mod)), c("GUT", "CENT", "PERIPH", "AUC"))
+  expect_error(
+    mcode("pk2-auc-bad", paste0(code, "$CMT GUT CENT PERIPH\n$PKMODEL advan = 4, auc = TRUE"), 
+          compile = FALSE),
+    "AUC"
+  )
+})
+
+test_that("closed-form AUC matches ODE, infusion and steady state", {
+  par <- "$PARAM CL = 1.3, V2 = 20, Q = 2, V3 = 10, KA = 0.9\n"
+  mod <- mcode("pk2-auc-sim", paste0(par, "$PKMODEL advan = 4, auc = TRUE"), 
+               quiet = TRUE)
+  ode <- mcode("pk2-auc-ode", paste0(
+    par, "$CMT A1 A2 A3 AUC\n$ODE\n", 
+    "dxdt_A1 = -KA*A1;\n",
+    "dxdt_A2 = KA*A1 - (CL+Q)/V2*A2 + Q/V3*A3;\n",
+    "dxdt_A3 = Q/V2*A2 - Q/V3*A3;\n",
+    "dxdt_AUC = A2/V2;"
+  ), quiet = TRUE, rtol = 1e-12, atol = 1e-14)
+  dose <- ev(amt = 100) + ev(amt = 50, cmt = 2, time = 5, rate = 10) + 
+    ev(amt = 100, time = 24)
+  a <- as.data.frame(mrgsim(mod, dose, end = 72, delta = 0.5))
+  b <- as.data.frame(mrgsim(ode, dose, end = 72, delta = 0.5))
+  expect_equal(a$AUC, b$AUC, tolerance = 1e-9)
+  expect_equal(a$A2, b$A2, tolerance = 1e-6)
+  # AUC over one steady-state interval is dose / CL
+  ss <- ev(amt = 100, ii = 12, ss = 1)
+  out <- as.data.frame(mrgsim(mod, ss, end = 12, delta = 12))
+  expect_equal(out$AUC[out$time == 0][1], 0)
+  expect_equal(out$AUC[out$time == 12], 100/1.3, tolerance = 1e-6)
+  # AUC compartment does not change the other compartments
+  plain <- mcode("pk2-plain", paste0(par, "$PKMODEL advan = 4"), quiet = TRUE)
+  p <- as.data.frame(mrgsim(plain, dose, end = 72, delta = 0.5))
+  expect_equal(a[, c("A1", "A2", "A3")], p[, c("A1", "A2", "A3")], tolerance = 1e-12)
+})
