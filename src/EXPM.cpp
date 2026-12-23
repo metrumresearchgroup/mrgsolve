@@ -196,7 +196,7 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
   // The $ODE function without the infusion rate; only the On/Off flag is 
   // applied
   auto model_derivs = [&](double* yy, double* out) {
-    prob->call_model_derivs(&t, yy, out);
+    prob->call_derivs_no_infusion(&t, yy, out);
   };
   
   // Is f(v) = A v + Rm for a freshly probed matrix? This is the linearity 
@@ -249,6 +249,7 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
     eig_tried = false;
     eig_ok = false;
     e_w.clear();
+    e_dt = -1.0;
     key_dt = -1.0;
   }
   ++uses;
@@ -319,12 +320,21 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
         }
         e_w.assign(w, w + n);
       }
+      if(e_dt != dt) {
+        e_exr.resize(n);
+        e_phr.resize(n);
+        for(int k = 0; k < n; ++k) {
+          const double z = e_lr[k] * dt;
+          e_exr[k] = std::exp(z);
+          e_phr[k] = dt * phi1(z);
+        }
+        e_dt = dt;
+      }
       e_outr.resize(n);
       for(int k = 0; k < n; ++k) {
         double ck = 0.0;
         for(int j = 0; j < n; ++j) ck += e_Vir[k * n + j] * prob->Y[j];
-        const double z = e_lr[k] * dt;
-        e_outr[k] = std::exp(z) * ck + dt * phi1(z) * e_dr[k];
+        e_outr[k] = e_exr[k] * ck + e_phr[k] * e_dr[k];
       }
       for(int i = 0; i < n; ++i) {
         double sum = 0.0;
@@ -342,12 +352,21 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
         }
         e_w.assign(w, w + n);
       }
+      if(e_dt != dt) {
+        e_ex.resize(n);
+        e_ph.resize(n);
+        for(int k = 0; k < n; ++k) {
+          const cd z = e_lam[k] * dt;
+          e_ex[k] = std::exp(z);
+          e_ph[k] = dt * phi1(z);
+        }
+        e_dt = dt;
+      }
       e_out.resize(n);
       for(int k = 0; k < n; ++k) {
         cd ck = 0.0;
         for(int j = 0; j < n; ++j) ck += e_Vi[k * n + j] * prob->Y[j];
-        const cd z = e_lam[k] * dt;
-        e_out[k] = std::exp(z) * ck + dt * phi1(z) * e_d[k];
+        e_out[k] = e_ex[k] * ck + e_ph[k] * e_d[k];
       }
       for(int i = 0; i < n; ++i) {
         cd sum = 0.0;

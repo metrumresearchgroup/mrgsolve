@@ -57,6 +57,9 @@ private:
   std::vector<std::complex<double>> e_lam, e_V, e_Vi, e_d, e_out; ///< complex case
   std::vector<double> e_lr, e_Vr, e_Vir, e_dr, e_outr;            ///< real case
   std::vector<double> e_w; ///< Rm + R0 that e_d / e_dr were made from
+  double e_dt = -1.0;      ///< dt that e_ex / e_ph were made for
+  std::vector<double> e_exr, e_phr;                    ///< exp(z), dt phi1(z); real
+  std::vector<std::complex<double>> e_ex, e_ph;        ///< same; complex
   
   // Last matrix exponential, used when there is no usable decomposition
   std::vector<double> xaug;   ///< augmented matrix with the current R0
