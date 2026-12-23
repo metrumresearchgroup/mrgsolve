@@ -166,7 +166,7 @@ solver_name <- function(x) {
   names(GLOBALS$SOLVERS)[i]
 }
 
-#' Get or set the ODE solver
+#' Get or set the ODE or linear compartment solver
 #'
 #' With no `name`, `solver()` returns the name of the solver for the model; 
 #' with a `name`, it returns the model with that solver selected. 
@@ -180,30 +180,68 @@ solver_name <- function(x) {
 #' [custom_tol()] and friends for vector tolerances.
 #' 
 #' @details
-#' * `"lsoda"` (the default) switches automatically between stiff and 
-#'   non-stiff methods.
-#' * `"tsit"` is the Tsitouras 5(4) explicit Runge-Kutta method for non-stiff 
-#'   models.
-#' * `"vern"` is the Verner 7(6) explicit Runge-Kutta method for non-stiff 
-#'   models.
+#' * `"lsoda"` (the default) switches automatically between a non-stiff 
+#'   (Adams) and a stiff (BDF) method, so it is the safe choice when you don't 
+#'   know whether a model is stiff. 
+#' * `"tsit"` is the Tsitouras 5(4) explicit Runge-Kutta method (tsit54) for 
+#'   non-stiff models. It can be faster than `"lsoda"` at moderate tolerances 
+#'   (e.g. 1E-5) but is slow or fails on stiff models.
+#' * `"vern"` is the Verner 7(6) explicit Runge-Kutta method (vern76), also for 
+#'   non-stiff models only. At the same tolerance it is much more accurate than 
+#'   `"tsit"`, and it is faster when output times are sparse compared with the 
+#'   step size. Its dense output costs extra derivative evaluations, so with 
+#'   output at very many times it is no faster than `"tsit"`.
 #' * `"expm"` solves a linear system with the matrix exponential (NONMEM's 
 #'   ADVAN5, general linear model). It is available for models with 
 #'   `$PLUGIN lincmt`, where the `dxdt` equations are generated from rate 
 #'   constants; the model must be linear in the compartments. The plugin 
 #'   selects it by default and `solver(mod, "lsoda")` switches back to an ODE 
-#'   solver. The `rtol`, `atol` and `maxsteps` settings do not 
-#'   apply.
+#'   solver. The `rtol`, `atol` and `maxsteps` settings do not apply.
+#' 
+#' Choosing a solver:
+#' 
+#' * Start with `"lsoda"`; use it for any stiff model and whenever you are not 
+#'   sure.
+#' * For a non-stiff model, try `"tsit"` (moderate tolerances or dense output 
+#'   times) or `"vern"` (tighter tolerances or sparse output times) and compare 
+#'   the run time with `"lsoda"`. Set `verbose = TRUE` to see the number of 
+#'   steps taken.
+#' * For a linear model (`$PLUGIN lincmt`) use `"expm"` unless you need to 
+#'   compare with an ODE solver.
 #' 
 #' A solver is never switched automatically; if `"tsit"` or `"vern"` cannot 
-#' solve the problem (for example, the model is stiff) the simulation stops and
-#' you should use `"lsoda"`. See [solversettings] for more detail on the 
-#' solvers and how the other settings apply to each.
+#' solve the problem (too many steps or a step size that becomes too small, for 
+#' example, because the model is stiff) the simulation stops with a message and 
+#' you should use `"lsoda"`. The explicit solvers check for stiffness with the 
+#' `stiffsteps` setting. 
 #' 
 #' Tolerances can be set for individual compartments with [custom_tol()],
-#' [custom_rtol()] and [custom_atol()]; these apply to all of the solvers. 
+#' [custom_rtol()] and [custom_atol()]; these apply to all of the ODE solvers. 
 #' 
 #' Models that are not solved with ODEs (closed-form `$PKMODEL` models) have no 
 #' solver; `solver()` returns `NA` for these and it is an error to set one.
+#' 
+#' @section The matrix exponential solver:
+#' 
+#' For a linear system `dx/dt = A x + R`, where `R` is the constant input rate 
+#' (infusions) over the advance, the solution over an interval of length `dt` 
+#' is `x(dt) = exp(A dt) x(0) + dt phi1(A dt) R`, with 
+#' `phi1(z) = (exp(z) - 1) / z`. There is no step-size control, so the result 
+#' is accurate to about machine precision (around 1E-13) and does not depend 
+#' on `rtol` or `atol`.
+#' 
+#' At each advance the solver probes the model for `A` and `R` by evaluating 
+#' the `dxdt` equations at test vectors, then checks that the system is 
+#' linear; a model that is not linear in the compartments stops with an error. 
+#' Parameters (and therefore `A`) can change at any record. 
+#' 
+#' When `A` is unchanged across several advances, the solver decomposes it into 
+#' eigenvalues and eigenvectors and reuses the decomposition (real arithmetic 
+#' when the eigenvalues are real, complex otherwise), which is cheaper than 
+#' forming a new exponential. If the decomposition is not well conditioned 
+#' (repeated or nearly repeated eigenvalues, for example) or `A` keeps 
+#' changing, the solver uses the exponential of the augmented matrix 
+#' `[A R; 0 0]` instead. 
 #' 
 #' @return 
 #' When `name` is `NULL`, a character string with the solver name (`NA` for 
