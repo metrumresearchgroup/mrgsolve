@@ -199,8 +199,10 @@ public:
   int  advan(){return Advan;}
   /// true when advan selects an ODE solver (13 lsoda, 54 tsit54, 76 vern76)
   bool is_ode() const {return Advan == 13 || Advan == 54 || Advan == 76;}
-  void advance_closed_form(const double& tfrom, const double& tto);
-  void advance_closed_form_(const double& tfrom, const double& tto);
+  /// pkmodel AUC (Nauc == 1): advan2/4/11 call auc_mass_in() before and 
+  /// auc_update() after the advance; AUC gained is mass lost / CL
+  double auc_mass_in(const double& dt) const;
+  void auc_update(const double& mass_in);
   void advan2(const double& tfrom, const double& tto);
   void advan4(const double& tfrom, const double& tto);
   void advan11(const double& tfrom, const double& tto);

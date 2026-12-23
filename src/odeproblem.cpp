@@ -409,8 +409,14 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
   }
   
   switch(Advan) {
-  case 1: case 2: case 3: case 4: case 11: case 12:
-    advance_closed_form(tfrom, tto);
+  case 1: case 2:
+    this->advan2(tfrom,tto);
+    return;
+  case 3: case 4:
+    this->advan4(tfrom,tto);
+    return;
+  case 11: case 12:
+    this->advan11(tfrom,tto);
     return;
   case 5:
     Solvers->expm->update(this, tfrom, tto);
@@ -445,41 +451,36 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
   }
 }
 
-void odeproblem::advance_closed_form(const double& tfrom, const double& tto) {
-  
-  if(Nauc == 0) {
-    advance_closed_form_(tfrom, tto);
-    return;
-  }
-  
-  // The only loss from the system is clearance from the central compartment, 
-  // so the AUC gained over the interval is the mass that left (mass in plus 
-  // infusion minus mass remaining) divided by CL; no extra exponentials
-  const int n = Neq - Nauc;
-  const double dt = tto - tfrom;
+// Closed-form models with a trailing AUC compartment: the only loss from the 
+// system is clearance, so the AUC gained over an interval is the mass that 
+// left (mass in plus infusion minus mass remaining) divided by CL; no extra 
+// exponentials. Call auc_mass_in() before and auc_update() after the advance.
+double odeproblem::auc_mass_in(const double& dt) const {
+  if(Nauc == 0) return 0;
+  const int ncmt = Neq - Nauc;
   double mass = 0;
-  for(int i = 0; i < n; ++i) mass += Y[i] + R0[i]*dt;
-  advance_closed_form_(tfrom, tto);
-  for(int i = 0; i < n; ++i) mass -= Y[i];
+  for(int i = 0; i < ncmt; ++i) mass += Y[i] + R0[i]*dt;
+  return mass;
+}
+
+void odeproblem::auc_update(const double& mass_in) {
+  if(Nauc == 0) return;
   // AUC is held (not accumulated) while advancing to steady state, like an 
   // ODE accumulator guarded by SS_ADVANCE. Compartments that are off do not 
   // accumulate.
-  if(!ss_flag && On[n]) Y[n] += mass/MRGSOLVE_GET_PRED_CL;
-}
-
-void odeproblem::advance_closed_form_(const double& tfrom, const double& tto) {
-  switch(Advan) {
-  case 1: case 2:   advan2(tfrom, tto);  return;
-  case 3: case 4:   advan4(tfrom, tto);  return;
-  default:          advan11(tfrom, tto); return;
-  }
+  const int ncmt = Neq - Nauc;
+  if(ss_flag || !On[ncmt]) return;
+  double mass = mass_in;
+  for(int i = 0; i < ncmt; ++i) mass -= Y[i];
+  Y[ncmt] += mass/MRGSOLVE_GET_PRED_CL;
 }
 
 void odeproblem::advan2(const double& tfrom, const double& tto) {
-  const int neq = Neq - Nauc; // closed-form compartments; AUC (if any) is last
   
   
   double dt = tto-tfrom;
+  const bool hasdepot = Neq - Nauc == 2;
+  const double auc_mass = this->auc_mass_in(dt);
   
   if(MRGSOLVE_GET_PRED_CL <= 0) {
     Rcpp::stop("pred_CL has a 0 or negative value.");
@@ -509,12 +510,12 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
   double init0 = 0, init1 = 0;
   int eqoffset = 0;
   
-  if(neq==1) {
+  if(!hasdepot) {
     init0 = 0;
     init1 = this->y(0);
     eqoffset = 1;
   }
-  if(neq==2) {
+  if(hasdepot) {
     init0 = this->y(0);
     init1 = this->y(1);
   }
@@ -522,7 +523,7 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
   
   double pred0 = 0, pred1 = 0;
   
-  if(neq ==2) {
+  if(hasdepot) {
     if((init0!=0) || (R0[0]!=0)) {
       
       pred0 = init0*exp(-ka*dt);//+ R0[0]*(1-exp(-ka*dt))/ka;
@@ -545,20 +546,22 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
       PolyExp(dt,0.0  ,R0[1-eqoffset],dt ,0.0,false,a,alpha,1);
   }
   
-  if(neq==2) {
+  if(hasdepot) {
     this->y(0,pred0);
     this->y(1,pred1);
   }
-  if(neq==1) {
+  if(!hasdepot) {
     this->y(0,pred1);
   }
+  this->auc_update(auc_mass);
 }
 
 
 void odeproblem::advan4(const double& tfrom, const double& tto) {
-  const int neq = Neq - Nauc; // closed-form compartments; AUC (if any) is last
   
   double dt = tto - tfrom;
+  const bool hasdepot = Neq - Nauc == 3;
+  const double auc_mass = this->auc_mass_in(dt);
   
   // Make sure parameters are valid
   if (MRGSOLVE_GET_PRED_VC <=  0) Rcpp::stop("pred_VC has a 0 or negative  value.");
@@ -577,11 +580,11 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   
   int eqoffset = 0;
   
-  if(neq == 2) {
+  if(!hasdepot) {
     init0 = 0; init1 = this->y(0); init2 = this->y(1);
     eqoffset = 1;
   }
-  if(neq ==3) {
+  if(hasdepot) {
     init0 = this->y(0); init1 = this->y(1); init2 = this->y(2);
   }
   
@@ -591,7 +594,7 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   alpha[1] = (ksum - sqrt(ksum*ksum-4.0*k10*k21))/2.0;
   alpha[2] = ka;
   
-  if(neq==3) { // only do the absorption compartment if we have 3
+  if(hasdepot) { // only do the absorption compartment if there is a depot
     if((init0 != 0) || (R0[0] != 0)) {
       
       pred0 = init0*exp(-ka*dt);// + R0[0]*(1.0-exp(-ka*dt))/ka;
@@ -653,22 +656,24 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
       PolyExp(dt,0,R0[2-eqoffset],dt,0,false,a,alpha,2);
   }
   
-  if(neq ==2) {
+  if(!hasdepot) {
     this->y(0,pred1);
     this->y(1,pred2);
   }
-  if(neq ==3) {
+  if(hasdepot) {
     this->y(0,pred0);
     this->y(1,pred1);
     this->y(2,pred2);
   }
+  this->auc_update(auc_mass);
 }
 
 
 void odeproblem::advan11(const double& tfrom, const double& tto) {
-  const int neq = Neq - Nauc; // closed-form compartments; AUC (if any) is last
 
   double dt = tto - tfrom;
+  const bool hasdepot = Neq - Nauc == 4;
+  const double auc_mass = this->auc_mass_in(dt);
 
   if(MRGSOLVE_GET_PRED_CL  <= 0) Rcpp::stop("pred_CL has a 0 or negative value.");
   if(MRGSOLVE_GET_PRED_VC  <= 0) Rcpp::stop("pred_VC has a 0 or negative value.");
@@ -718,18 +723,18 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
   double pred0=0, pred1=0, pred2=0, pred3=0;
   int eqoffset = 0;
 
-  if(neq == 3) {
+  if(!hasdepot) {
     init0 = 0;
     init1 = this->y(0); init2 = this->y(1); init3 = this->y(2);
     eqoffset = 1;
   }
-  if(neq == 4) {
+  if(hasdepot) {
     init0 = this->y(0);
     init1 = this->y(1); init2 = this->y(2); init3 = this->y(3);
   }
 
   // Absorption compartment contribution
-  if(neq == 4) {
+  if(hasdepot) {
     if((init0 != 0) || (R0[0] != 0)) {
 
       pred0 = init0 * exp(-ka * dt);
@@ -861,17 +866,18 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
       PolyExp(dt,0,R0[3-eqoffset],dt,0,false,a,alpha,3);
   }
 
-  if(neq == 3) {
+  if(!hasdepot) {
     this->y(0,pred1);
     this->y(1,pred2);
     this->y(2,pred3);
   }
-  if(neq == 4) {
+  if(hasdepot) {
     this->y(0,pred0);
     this->y(1,pred1);
     this->y(2,pred2);
     this->y(3,pred3);
   }
+  this->auc_update(auc_mass);
 }
 
 

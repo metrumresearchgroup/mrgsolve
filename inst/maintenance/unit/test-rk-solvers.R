@@ -60,7 +60,7 @@ cols_pkpd <- c("EV", "CENT", "PERIPH", "RESP")
 test_that("solver slot defaults to lsoda and can be updated", {
   expect_identical(mod_pkpd@advan, 13)
   expect_match(capture.output(show(mod_pkpd)), "^  lsoda:", all = FALSE)
-  expect_match(capture.output(show(mod_pk)), "^  closed form:", all = FALSE)
+  expect_match(capture.output(show(mod_pk)), "^  pkmodel:", all = FALSE)
   expect_false(any(grepl("lsoda", capture.output(show(mod_pk)))))
   expect_error(update(mod_pkpd, solver = "foo"), "solver must be")
   
