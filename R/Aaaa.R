@@ -103,11 +103,11 @@ block_list <- c("ENV", "PROB", "PARAM", "INIT",
                 "PKMODEL", "PLUGIN", "INCLUDE", "NAMESPACE",
                 "OMEGA", "SIGMA", "SET","GLOBAL", "CAPTURE", 
                 "PREAMBLE", "PRED", "BLOCK", "TRANSIT", "YAML", "NMEXT", 
-                "INPUT", "EVENT")
+                "INPUT", "EVENT", "LINCMT")
 
 block_list_single <- c("MAIN", "SET", "GLOBAL", "PREAMBLE", "PRED", "PKMODEL", 
                        "ENV", "CMTN", "INCLUDE", "NAMESPACE", "BLOCK", 
-                       "TRANSIT", "YAML", "EVENT")
+                       "TRANSIT", "YAML", "EVENT", "LINCMT")
 
 Reserved_cvar <- c("SOLVERTIME","table","ETA","EPS", "AMT", "CMT",
                    "ID", "TIME", "EVID","simeps", "self", "simeta",

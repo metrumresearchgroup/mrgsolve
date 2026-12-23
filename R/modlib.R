@@ -165,7 +165,7 @@ object_dir <- function() {
 #' - `pk2`: two compartment pk model in closed-form
 #' - `pk3`: three compartment pk model in closed-form
 #' - `pk2lin`: two compartment pk model with first-order absorption and an `AUC`
-#'   compartment, solved with the matrix exponential (`$PLUGIN lincmt`); uses the
+#'   compartment, solved with the matrix exponential (`$LINCMT`); uses the
 #'   parameters of `pk2`
 #' - `popex`: a simple population pk model
 #'

@@ -40,8 +40,8 @@ step size. Its dense output costs extra derivative evaluations, so with
 output at very many times it is no faster than \code{"tsit"}.
 \item \code{"expm"} solves a linear system with the matrix exponential (NONMEM's
 ADVAN5, general linear model). It is available for models with
-\verb{$PLUGIN lincmt}, where the \code{dxdt} equations are generated from rate
-constants; the model must be linear in the compartments. The plugin
+a \verb{$LINCMT} block, where the \code{dxdt} equations are generated from rate
+constants; the model must be linear in the compartments. The block
 selects it by default and \code{solver(mod, "lsoda")} switches back to an ODE
 solver. The \code{rtol}, \code{atol} and \code{maxsteps} settings do not apply.
 }
@@ -54,7 +54,7 @@ sure.
 times) or \code{"vern"} (tighter tolerances or sparse output times) and compare
 the run time with \code{"lsoda"}. Set \code{verbose = TRUE} to see the number of
 steps taken.
-\item For a linear model (\verb{$PLUGIN lincmt}) use \code{"expm"} unless you need to
+\item For a linear model (\verb{$LINCMT}) use \code{"expm"} unless you need to
 compare with an ODE solver.
 }
 

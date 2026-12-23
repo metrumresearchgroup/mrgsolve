@@ -193,8 +193,8 @@ solver_name <- function(x) {
 #'   output at very many times it is no faster than `"tsit"`.
 #' * `"expm"` solves a linear system with the matrix exponential (NONMEM's 
 #'   ADVAN5, general linear model). It is available for models with 
-#'   `$PLUGIN lincmt`, where the `dxdt` equations are generated from rate 
-#'   constants; the model must be linear in the compartments. The plugin 
+#'   a `$LINCMT` block, where the `dxdt` equations are generated from rate 
+#'   constants; the model must be linear in the compartments. The block 
 #'   selects it by default and `solver(mod, "lsoda")` switches back to an ODE 
 #'   solver. The `rtol`, `atol` and `maxsteps` settings do not apply.
 #' 
@@ -206,7 +206,7 @@ solver_name <- function(x) {
 #'   times) or `"vern"` (tighter tolerances or sparse output times) and compare 
 #'   the run time with `"lsoda"`. Set `verbose = TRUE` to see the number of 
 #'   steps taken.
-#' * For a linear model (`$PLUGIN lincmt`) use `"expm"` unless you need to 
+#' * For a linear model (`$LINCMT`) use `"expm"` unless you need to 
 #'   compare with an ODE solver.
 #' 
 #' A solver is never switched automatically; if `"tsit"` or `"vern"` cannot 
@@ -633,7 +633,7 @@ setMethod("names", "mrgmod", function(x) {
 #' - `code`: model source code from `cfile`
 #' - `details`: model details data frame
 #' - `lincmt`: the `dxdt` equations generated from the rate constants; only
-#'   present when the model uses `$PLUGIN lincmt`
+#'   present when the model uses `$LINCMT`
 #' - `nm_import`: a character vector listing the names of nonmem output files
 #'   that were read to import estimates from a completed nonmem run
 #' - `cpp_variables`: a data frame listing variables internal to the model 

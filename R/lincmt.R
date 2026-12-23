@@ -1,11 +1,33 @@
-# $PLUGIN lincmt: NONMEM-style rate constants to ODEs for linear compartment 
+# $LINCMT: NONMEM-style rate constants to ODEs for linear compartment 
 # models.
 #
 # Rate constants are plain symbols: K12 is compartment 1 to 2, K10 is
 # compartment 1 to output. When there are 10 or more compartments the names
 # must be separated with an underscore (K1_12, K12_2, K10_0) because K122 and
-# K112 can't be parsed uniquely. The model is solved with the ODE solvers;
-# we generate the dxdt equations from the K symbols.
+# K112 can't be parsed uniquely. The default solver is the
+# matrix exponential (the equations are linear); we generate the dxdt equations 
+# from the K symbols and the code in the block follows them.
+
+# $LINCMT replaces $ODE (and $DES), so it can't be combined with them or 
+# with the other ways of specifying the dynamics.
+#
+# blocks: block names after aliases and partial matches are expanded
+# incoming: the names as the user wrote them
+check_lincmt_blocks <- function(blocks, incoming) {
+  conflict <- c("ODE", "PKMODEL", "PRED")
+  found <- blocks %in% conflict
+  if(any(found)) {
+    what <- paste0("$", incoming[found][1])
+    abort(
+      c(
+        paste0("$LINCMT can't be used with ", what, "."),
+        i = "Put additional derivative code in the $LINCMT block."
+      ),
+      call = NULL
+    )
+  }
+  invisible(NULL)
+}
 
 # Interpret the K symbols in a set of tokens.
 #
@@ -90,7 +112,7 @@ lincmt_symbols <- function(tokens, n) {
   if(any(bad)) {
     abort(
       c(
-        "Problem with rate constant name(s) for the lincmt plugin:",
+        "Problem with rate constant name(s) for $LINCMT:",
         setNames(paste0(ans$symbol[bad], ": ", ans$message[bad]), "*")
       ),
       call = NULL
@@ -98,15 +120,14 @@ lincmt_symbols <- function(tokens, n) {
   }
   if(!nrow(ans)) {
     stop(
-      "No rate constants (e.g., K12, K21, K10) were found for the lincmt ",
-      "plugin.", call. = FALSE
+      "No rate constants (e.g., K12, K21, K10) were found for $LINCMT.", call. = FALSE
     )
   }
   ans <- ans[, c("symbol", "from", "to"), drop = FALSE]
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate the $ODE code from the rate constants. Symbols are used as is, so a
+# Generate the derivative code from the rate constants. Symbols are used as is, so a
 # rate constant defined with #define must have its own parentheses if the
 # expression has an operator in it (e.g., #define K12 (CL/V)).
 #
@@ -137,13 +158,13 @@ lincmt_equations <- function(cmt, k) {
 # Candidate symbols are the parameter names and the variables that mread found
 # in the model code (`build$cpp_variables`; declarations with a type, 
 # #define and autodec). The generated equations go in front of the user's 
-# $ODE code, so rate constants set in $ODE, $TABLE or $EVENT would be stale
+# $LINCMT code, so rate constants set in $LINCMT, $TABLE or $EVENT would be stale
 # and are an error.
 lincmt_spec <- function(x, build) {
   cmt <- Cmt(x)
   if(!length(cmt)) {
     stop(
-      "$PLUGIN lincmt requires compartments; use $CMT or $INIT.", call. = FALSE
+      "$LINCMT requires compartments; use $CMT or $INIT.", call. = FALSE
     )
   }
   
@@ -153,7 +174,7 @@ lincmt_spec <- function(x, build) {
 
   k <- lincmt_symbols(c(Pars(x), vars), length(cmt))
 
-  # Variables in these contexts (see move_global2()) are assigned before $ODE
+  # Variables in these contexts (see move_global2()) are assigned before $LINCMT
   # runs; a rate constant defined anywhere else would be stale
   ok <- vars[context %in% c("global", "preamble", "main", "auto")]
   symbol <- k[["symbol"]]

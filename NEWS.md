@@ -1,12 +1,13 @@
 # mrgsolve (development version)
 
-- Added the `lincmt` plugin to specify a linear compartment model with rate 
-  constants, following NONMEM (e.g., `K12`, `K21`, `K10`). Use 
-  `$PLUGIN lincmt` and declare the compartments with `$CMT` or `$INIT`; the 
+- Added the `$LINCMT` block to specify a linear compartment model with rate 
+  constants, following NONMEM (e.g., `K12`, `K21`, `K10`). Add a `$LINCMT` 
+  block and declare the compartments with `$CMT` or `$INIT`; the 
   `dxdt` equations are generated from the rate constants found in `$MAIN`, 
   `$GLOBAL` and `$PARAM` (use `K1_12` style names when there are 10 or more 
-  compartments). The `$ODE` block is optional; any code in `$ODE` follows the 
-  generated equations and can add to them or define other compartments. Rate 
+  compartments). The block takes no arguments and its body is optional; any 
+  code in `$LINCMT` follows the generated equations (so `$LINCMT` replaces 
+  `$ODE`; the two can't be used together or with `$PKMODEL` or `$PRED`) and can add to them or define other compartments. Rate 
   constants are used as written in the generated equations; if one is defined 
   with `#define` and the expression has an operator in it, put parentheses 
   around it (e.g., `#define K12 (CL/V)`).
@@ -14,17 +15,17 @@
   The model is solved with the matrix exponential by default 
   (`solver = "expm"`, NONMEM's ADVAN5) rather than an ODE solver; use 
   `$SET solver = "lsoda"` (or `"tsit"`, `"vern"`) or `solver(mod, "lsoda")` to 
-  switch to an ODE solver, for example when `$ODE` adds a nonlinear term. 
+  switch to an ODE solver, for example when `$LINCMT` adds a nonlinear term. 
   The system must be linear in the compartments; the matrix is found from the 
-  `$ODE` code, so other compartments (e.g., AUC), infusions and covariates that 
+  `$LINCMT` and generated code, so other compartments (e.g., AUC), infusions and covariates that 
   change over time all work. Results are accurate to about 1e-10 and the 
   solution is typically several times faster than lsoda when individuals have 
-  many records. Explicit time in `$ODE` (e.g., `SOLVERTIME`) is evaluated at 
+  many records. Explicit time in `$LINCMT` (e.g., `SOLVERTIME`) is evaluated at 
   the start of each interval, so it is not supported.
 
 - Added the `pk2lin` model to the model library: a two-compartment model with 
   first-order absorption and an `AUC` compartment, with the parameters of `pk2`, 
-  solved with `$PLUGIN lincmt`.
+  solved with `$LINCMT`.
 
 - Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
   5(4) explicit Runge-Kutta solver for non-stiff models, 

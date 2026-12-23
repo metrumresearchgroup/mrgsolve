@@ -55,7 +55,7 @@ setAs("NULL", "character", function(from) character(0))
 #' \item hmax - see \code{HMAX} in \code{\link{solversettings}}
 #' \item stiffsteps - see \code{stiffsteps} in \code{\link{solversettings}}
 #' \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
-#' \item solver - \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"} (linear \code{lincmt} models); see \code{\link{solversettings}}
+#' \item solver - \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"} (linear \code{$LINCMT} models); see \code{\link{solversettings}}
 #' \item start, end, delta, add
 #' \item tscale
 #' \item request
@@ -141,9 +141,9 @@ setMethod("update", "mrgmod", function(object, ..., merge=TRUE, open=FALSE,
     }
     # Closed-form models (advan < 13) do not use an ODE solver; ignore
     if(object@advan %in% GLOBALS$SOLVERS) {
-      if(solver == "expm" && !("lincmt" %in% object@plugin)) {
+      if(solver == "expm" && is.null(shlib(object)[["lincmt"]])) {
         stop(
-          "solver = \"expm\" requires a linear model with $PLUGIN lincmt.", 
+          "solver = \"expm\" requires a linear model with a $LINCMT block.", 
           call. = FALSE
         )
       }

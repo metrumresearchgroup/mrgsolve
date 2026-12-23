@@ -40,8 +40,8 @@ handle_spec_block.default <- function(x, ...) {
 #' Functions to parse code blocks
 #' 
 #' Most of the basic blocks are listed in this help topic.  
-#' But see also [PKMODEL()] which has more-involved 
-#' options and is documented separately.
+#' But see also [PKMODEL()] and [LINCMT] which have more-involved 
+#' options and are documented separately.
 #' 
 #' @param x data
 #' @param env parse environment
@@ -814,7 +814,7 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' mod <- mcode("advan12-example", code)
 #' }
 #'
-#' @seealso [BLOCK_PARSE]
+#' @seealso [LINCMT], [BLOCK_PARSE]
 #' @md
 PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
                     trans = NULL, env = list(), pos = 1, ...) {
@@ -823,7 +823,7 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     if(!(advan %in% c(1, 2, 3, 4, 11, 12))) {
       msg <- "advan must be 1, 2, 3, 4, 11, or 12."
       if(advan == 5) {
-        msg <- paste(msg, "For a general linear model (ADVAN5) use $PLUGIN lincmt.")
+        msg <- paste(msg, "For a general linear model (ADVAN5) use $LINCMT.")
       }
       stop(msg, call. = FALSE)
     }
@@ -863,6 +863,121 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
   stopifnot(ncmt %in% c(1L, 2L, 3L))
   return(list(advan = advan, trans = trans, n = ncmt))
 }
+
+#' Specify a linear compartment model with rate constants
+#'
+#' `$LINCMT` generates the `dxdt` equations for a linear compartment model from
+#' rate constants, following NONMEM's ADVAN5 (general linear model). The block 
+#' takes no arguments. Its presence requests the generated equations and its 
+#' optional body is code that runs immediately after them.
+#' 
+#' @details
+#' `$LINCMT` is one of three ways to describe the dynamics of a model: 
+#' `$PKMODEL` selects a standard PK structure (closed-form solution), 
+#' `$LINCMT` gives the compartments and transfer rates (matrix exponential 
+#' solution by default) and `$ODE` gives explicit derivatives (numerical 
+#' integration). A model uses one of them; `$LINCMT` can't be combined with 
+#' `$ODE`, `$DES`, `$PKMODEL` or `$PRED`, and only one `$LINCMT` block is 
+#' allowed.
+#' 
+#' **Compartments**
+#' 
+#' Declare the compartments with `$CMT` or `$INIT`. They are numbered in the 
+#' order they are declared.
+#' 
+#' **Rate constants**
+#' 
+#' Rate constants are plain symbols: `K12` is the rate of transfer from 
+#' compartment 1 to compartment 2 and `K10` is elimination from compartment 1 
+#' (`0` is the output). The generated equation for each compartment is the 
+#' inflow from the other compartments minus the outflow.
+#' 
+#' - Rate constants are found in `$PARAM`, `$GLOBAL` (e.g., `#define`) and 
+#'   `$MAIN`; they must be defined before the derivative code runs, so a rate 
+#'   constant defined in `$LINCMT`, `$TABLE` or `$EVENT` is an error.
+#' - When the model has 10 or more compartments use an underscore to separate 
+#'   the numbers (e.g., `K1_12`, `K12_2`, `K10_0`) because `K122` can't be 
+#'   interpreted uniquely. The underscore form can be used for any number of 
+#'   compartments.
+#' - Symbols are used as written in the generated equations; if a rate constant 
+#'   is defined with `#define` and the expression has an operator in it, put 
+#'   parentheses around it (e.g., `#define K12 (CL/V)`).
+#' - Each flow can be defined only once (`K12` and `K1_2` can't both appear) 
+#'   and a flow can't be from a compartment to itself.
+#' 
+#' **Code in the block**
+#' 
+#' The body of `$LINCMT` follows the generated equations in the derivative 
+#' function. Use it to add compartments that are not part of the transfer 
+#' network (e.g., an `AUC` compartment) or to modify the generated balances. 
+#' An assignment with `=` replaces the generated derivative for that 
+#' compartment; use `+=` or `-=` to modify it. The generated equations are 
+#' available from `as.list(mod)[["lincmt"]]` or `mod$lincmt`.
+#' 
+#' **Linearity**
+#' 
+#' The model must be linear in the compartments: each derivative is a sum of 
+#' the compartment amounts multiplied by coefficients that depend only on 
+#' parameters, covariates and `$MAIN` values (they are held constant from record 
+#' to record, so covariates that change over time are fine). Code in the block
+#' should stick to the rate constants and linear terms such as 
+#' `dxdt_AUC = CENT/V2`. Terms that are nonlinear in the compartments (e.g., 
+#' saturable elimination), terms with no compartment in them (e.g., a constant 
+#' input) and explicit time (e.g., `SOLVERTIME`) are not supported by the 
+#' matrix exponential. Linearity can't be established for arbitrary code, so 
+#' this is the responsibility of the model author. mrgsolve checks that the 
+#' model is linear at run time and stops with an error when it is not, but 
+#' that check isn't a guarantee.
+#' 
+#' **Solver**
+#' 
+#' The default solver is the matrix exponential (`solver = "expm"`). An 
+#' explicit solver chosen with `$SET`, `mread()` or `solver()` is respected 
+#' and the solver is never switched silently; use an ODE solver (e.g., 
+#' `"lsoda"`) when the model isn't linear or to compare with `"expm"`. See 
+#' [solversettings].
+#' 
+#' @examples
+#' \dontrun{
+#' # Two-compartment model with first-order absorption
+#' code <- '
+#' $PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
+#' $CMT EV CENT PERIPH
+#' 
+#' $MAIN
+#' double K12 = KA;
+#' double K20 = CL/V2;
+#' double K23 = Q/V2;
+#' double K32 = Q/V3;
+#' 
+#' $LINCMT
+#' 
+#' $TABLE
+#' capture CP = CENT/V2;
+#' '
+#' mod <- mcode("lincmt-example", code)
+#' 
+#' # Add an AUC compartment; hold it while advancing to steady state
+#' code <- '
+#' $PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
+#' $CMT EV CENT PERIPH AUC
+#' 
+#' $MAIN
+#' double K12 = KA;
+#' double K20 = CL/V2;
+#' double K23 = Q/V2;
+#' double K32 = Q/V3;
+#' 
+#' $LINCMT
+#' dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V2;
+#' '
+#' mod <- mcode("lincmt-auc-example", code)
+#' }
+#'
+#' @seealso [PKMODEL()], [solversettings], [BLOCK_PARSE]
+#' @name LINCMT
+#' @md
+NULL
 
 ## Collect PKMODEL information; hopefully will be deprecating ADVAN2 and ADVAN4 soon
 collect_subr <- function(x, what = "PKMODEL") {
