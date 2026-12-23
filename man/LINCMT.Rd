@@ -60,10 +60,11 @@ the compartment amounts multiplied by coefficients that depend only on
 parameters, covariates and \verb{$MAIN} values (they are held constant from record
 to record, so covariates that change over time are fine). Code in the block
 should stick to the rate constants and linear terms such as
-\code{dxdt_AUC = CENT/V2}. Terms that are nonlinear in the compartments (e.g.,
-saturable elimination), terms with no compartment in them (e.g., a constant
-input) and explicit time (e.g., \code{SOLVERTIME}) are not supported by the
-matrix exponential. Linearity can't be established for arbitrary code, so
+\code{dxdt_AUC = CENT/V2}. A constant input (a term with no compartment in it)
+is allowed, but terms that are nonlinear in the compartments (e.g.,
+saturable elimination) and explicit time (e.g., \code{SOLVERTIME}) are not
+supported by the matrix exponential; write a model like that with \verb{$ODE}.
+Linearity can't be established for arbitrary code, so
 this is the responsibility of the model author. mrgsolve checks that the
 model is linear at run time and stops with an error when it is not, but
 that check isn't a guarantee.
