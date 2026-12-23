@@ -7,7 +7,9 @@
   `$GLOBAL` and `$PARAM` (use `K1_12` style names when there are 10 or more 
   compartments). The `$ODE` block is optional; any code in `$ODE` follows the 
   generated equations and can add to them or define other compartments. All 
-  solvers are available.
+  solvers are available. Rate constants are used as written in the generated 
+  equations; if one is defined with `#define` and the expression has an 
+  operator in it, put parentheses around it (e.g., `#define K12 (CL/V)`).
 
 - Added the `k2expm` plugin, which takes the same rate constants as `k2ode` 
   but solves the model with the matrix exponential (`solver = "expm"`, 

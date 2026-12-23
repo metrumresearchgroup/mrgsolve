@@ -594,6 +594,8 @@ setMethod("names", "mrgmod", function(x) {
 #' - `random`: names and labels of `$OMEGA` and `$SIGMA`
 #' - `code`: model source code from `cfile`
 #' - `details`: model details data frame
+#' - `k2ode`: the `dxdt` equations generated from the rate constants; only
+#'   present when the model uses `$PLUGIN k2ode` or `k2expm`
 #' - `nm_import`: a character vector listing the names of nonmem output files
 #'   that were read to import estimates from a completed nonmem run
 #' - `cpp_variables`: a data frame listing variables internal to the model 
@@ -655,6 +657,7 @@ setMethod("as.list", "mrgmod", function(x, deep = FALSE, ...) {
       advan <- x@advan
       functions <- funset(x)
     }
+    if(!is.null(shlib(x)[["k2ode"]])) k2ode <- shlib(x)[["k2ode"]]
     cpp_variables <- shlib(x)[["cpp_variables"]]
     nm_import <- shlib(x)[["nm_import"]]
     details <- x@annot

@@ -55,6 +55,8 @@ returned as well as a summary of internal model functions (with a call to
 \item \code{random}: names and labels of \verb{$OMEGA} and \verb{$SIGMA}
 \item \code{code}: model source code from \code{cfile}
 \item \code{details}: model details data frame
+\item \code{k2ode}: the \code{dxdt} equations generated from the rate constants; only
+present when the model uses \verb{$PLUGIN k2ode} or \code{k2expm}
 \item \code{nm_import}: a character vector listing the names of nonmem output files
 that were read to import estimates from a completed nonmem run
 \item \code{cpp_variables}: a data frame listing variables internal to the model

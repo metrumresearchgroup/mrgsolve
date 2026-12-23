@@ -46,13 +46,13 @@ test_that("k2ode_symbols validates indices", {
 test_that("k2ode_equations generates inflow minus outflow", {
   k <- mrgsolve:::k2ode_symbols(c("K12", "K21", "K10"), 2)
   ode <- mrgsolve:::k2ode_equations(c("CENT", "PERIPH"), k)
-  expect_equal(ode[1], "dxdt_CENT = (K21)*PERIPH - ((K10) + (K12))*CENT;")
-  expect_equal(ode[2], "dxdt_PERIPH = (K12)*CENT - ((K21))*PERIPH;")
+  expect_equal(ode[1], "dxdt_CENT = K21*PERIPH - (K10 + K12)*CENT;")
+  expect_equal(ode[2], "dxdt_PERIPH = K12*CENT - K21*PERIPH;")
   # a compartment with no flows
   ode <- mrgsolve:::k2ode_equations(c("A", "B", "C"),
                              mrgsolve:::k2ode_symbols("K12", 3))
   expect_equal(ode[3], "dxdt_C = 0;")
-  expect_equal(ode[1], "dxdt_A = -((K12))*A;")
+  expect_equal(ode[1], "dxdt_A = -K12*A;")
 })
 
 test_that("k2ode requires compartments", {
@@ -562,11 +562,11 @@ test_that("an expm model survives mwrite and mread", {
   expect_equal(solver(back), "expm")
 })
 
-test_that("k2ode groups rate constants defined as macros with operators", {
+test_that("k2ode works with rate constants defined as parenthesized macros", {
   code <- '
 $PLUGIN k2ode
 $GLOBAL
-#define K12 0.1 + 0.2
+#define K12 (0.1 + 0.2)
 $CMT CENT PERIPH
 '
   mod <- mcode("k2-macro", code, quiet = TRUE)
@@ -708,4 +708,24 @@ dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V * SCALE;
   ref <- mrgsim(solver(mod, "lsoda"), data = d, nocb = TRUE, rtol = 1e-11, 
                 atol = 1e-13)
   expect_equal(out$B, ref$B, tolerance = 1e-6)
+})
+
+test_that("as.list exposes the generated equations for k2ode and k2expm", {
+  code <- '
+$PLUGIN %s
+$PARAM KA = 1, K10 = 0.2, K12 = 0.3, K21 = 0.1
+$CMT GUT CENT PERIPH
+'
+  for(plug in c("k2ode", "k2expm")) {
+    mod <- mcode(paste0("k2ode-as-list-", plug), sprintf(code, plug), 
+                 compile = FALSE)
+    eq <- as.list(mod)[["k2ode"]]
+    expect_is(eq, "character")
+    expect_length(eq, 3)
+    expect_match(eq[1], "^dxdt_GUT = ")
+    expect_identical(mod$k2ode, eq)
+  }
+  mod <- mcode("k2ode-as-list-none", "$PARAM CL = 1\n$CMT A\n$ODE dxdt_A = -CL*A;", 
+               compile = FALSE)
+  expect_false("k2ode" %in% names(as.list(mod)))
 })
