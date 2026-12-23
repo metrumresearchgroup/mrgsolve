@@ -60,6 +60,8 @@ cols_pkpd <- c("EV", "CENT", "PERIPH", "RESP")
 test_that("solver slot defaults to lsoda and can be updated", {
   expect_identical(mod_pkpd@advan, 13)
   expect_match(capture.output(show(mod_pkpd)), "^  lsoda:", all = FALSE)
+  expect_match(capture.output(show(mod_pk)), "^  closed form:", all = FALSE)
+  expect_false(any(grepl("lsoda", capture.output(show(mod_pk)))))
   expect_error(update(mod_pkpd, solver = "foo"), "solver must be")
   
   mod <- update(mod_pkpd, solver = "tsit")
@@ -356,6 +358,93 @@ test_that("values computed in $ODE reflect the state at each record", {
   expect_equal(out$CPG, out$CPT)
   out <- mrgsim_df(mod, events = e, end = 48, delta = 0.5, solver = "vern")
   expect_equal(out$CPG, out$CPT)
+})
+
+test_that("$ODE values are current when an interior record precedes an endpoint", {
+  # hmax forces several steps per record so that an interior record is
+  # interpolated from a step that a later exact-endpoint record reuses
+  mod <- mcode("rk-global-interior", '
+  $PARAM K = 0.1, V = 10
+  $CMT CENT
+  $ODE
+  double CP = CENT / V;
+  dxdt_CENT = -K * CENT;
+  $TABLE
+  capture CHECK = CENT / V;
+  $CAPTURE CP
+  ', quiet = TRUE)
+  for(solver in c("tsit", "vern")) {
+    out <- mrgsim_df(mod, ev(amt = 100), solver = solver, end = 0.4, 
+                     delta = 0.05, hmax = 0.1, rtol = 1e-4)
+    out <- out[out$time > 0, ]
+    expect_equal(out$CP, out$CHECK)
+  }
+})
+
+test_that("output times near a large time origin are interpolated", {
+  # Within 1e-12 * t of the step end at t = 2^30 spans more than a step
+  mod <- mcode("rk-clock", '
+  $INIT X = 1
+  $ODE
+  dxdt_X = 1024;
+  ', quiet = TRUE)
+  for(solver in c("tsit", "vern")) {
+    for(origin in c(0, 2^30)) {
+      d <- data.frame(ID = 1, time = origin + (0:4) / 2048)
+      out <- mrgsim_df(mod, data = d, solver = solver, hmax = 1 / 1024, 
+                       rtol = 1e-6, atol = 1e-8)
+      expect_equal(out$X, 1 + 1024 * (d$time - origin), tolerance = 1e-6)
+    }
+  }
+})
+
+test_that("a valid hmin is tried before the step is declared too small", {
+  # Zero initial amount gives a tiny first trial step, below hmin
+  mod <- mcode("rk-hmin", '
+  $INIT X = 0
+  $ODE
+  dxdt_X = 1024;
+  ', quiet = TRUE)
+  for(solver in c("lsoda", "tsit", "vern")) {
+    out <- mrgsim_df(mod, solver = solver, hmin = 0.001, end = 1, delta = 1)
+    expect_equal(out$X, c(0, 1024))
+  }
+  
+  # Still an error when even the minimum step does not meet the tolerance
+  stiff <- mcode("rk-hmin-stiff", '
+  $PARAM K = 1e6
+  $CMT A B
+  $ODE
+  dxdt_A = -K * (A - B);
+  dxdt_B = 1 - B;
+  ', quiet = TRUE)
+  for(solver in c("tsit", "vern")) {
+    capture.output(
+      x <- try(mrgsim(stiff, init = list(A = 1), end = 10, solver = solver, 
+                      hmin = 0.1), silent = TRUE), 
+      type = "message"
+    )
+    expect_s3_class(x, "try-error")
+  }
+})
+
+test_that("negative tolerances and step bounds are rejected", {
+  mod <- mcode("rk-neg", '
+  $INIT X = 1
+  $ODE
+  dxdt_X = -X;
+  ', quiet = TRUE)
+  for(solver in c("tsit", "vern")) {
+    m <- update(mod, solver = solver)
+    expect_error(mrgsim(update(m, rtol = -1)), "rtol must be non-negative")
+    expect_error(mrgsim(update(m, atol = -1)), "atol must be non-negative")
+    expect_error(mrgsim(update(m, hmin = -1)), "hmin must be non-negative")
+    expect_error(mrgsim(update(m, hmax = -1)), "hmax must be non-negative")
+    # zero is meaningful for the step bounds and for either tolerance alone
+    expect_s4_class(mrgsim(update(m, hmin = 0, hmax = 0)), "mrgsims")
+    expect_s4_class(mrgsim(update(m, rtol = 0, atol = 1e-8)), "mrgsims")
+    expect_s4_class(mrgsim(update(m, rtol = 1e-8, atol = 0)), "mrgsims")
+  }
 })
 
 test_that("vern gives the same answer whatever output times are asked for", {

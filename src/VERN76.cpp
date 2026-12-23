@@ -49,6 +49,13 @@ VERN76::VERN76(int neq, const Rcpp::S4& mod) {
     rtol_.assign(nn, Rtol);
     atol_.assign(nn, Atol);
   }
+
+  if(hmax < 0) Rcpp::stop("[vern] hmax must be non-negative.");
+  if(hmin < 0) Rcpp::stop("[vern] hmin must be non-negative.");
+  for(int j = 0; j < n; ++j) {
+    if(!(rtol_[j] >= 0)) Rcpp::stop("[vern] rtol must be non-negative.");
+    if(!(atol_[j] >= 0)) Rcpp::stop("[vern] atol must be non-negative.");
+  }
   
   t = 0.0; tn = 0.0; hlast = 0.0; hnext = 0.0; qold = 1e-4;
   have_step = false; extras_ready = false;
@@ -203,7 +210,7 @@ void VERN76::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
     
     // An earlier step may already cover tout
     if(tout <= t) {
-      if(have_step && tout < t - 1e-12 * std::fabs(t)) {
+      if(have_step && tout < t) {
         interp(f, tout, y.data(), data);
       } else {
         std::copy(yc.begin(), yc.begin() + n, y.begin());
@@ -238,8 +245,14 @@ void VERN76::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
     }
     
     bool nonfinite = false;
+    bool tried_min = false;
     for(;;) { // step attempts
       
+      if(h < hmin && !tried_min && !nonfinite && std::isfinite(h)) {
+        // Try the minimum step before giving up
+        h = hmin;
+        tried_min = true;
+      }
       if(!std::isfinite(h) || t + h == t || h < hmin) {
         *istate = nonfinite ? -10 : -2;
         return;

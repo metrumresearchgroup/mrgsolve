@@ -106,7 +106,7 @@ print_mrgmod <- function(x,verbose=FALSE,...) {
   solvertxt <- list(solvertxt[1:3])
   solvertxt <- sapply(solvertxt, function(i) paste(i, collapse= " "))
   solvername <- solver_name(x)
-  if(is.na(solvername)) solvername <- "lsoda"
+  if(is.na(solvername)) solvername <- "closed form"
   solverheader <- sprintf(print_leading, paste0("  ", solvername, ":"))
   solvertxt <- paste0(solverheader, solvertxt)
   

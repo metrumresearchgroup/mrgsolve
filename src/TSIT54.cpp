@@ -53,6 +53,13 @@ TSIT54::TSIT54(int neq, const Rcpp::S4& mod) {
     atol_.assign(n, Atol);
   }
 
+  if(hmax < 0) Rcpp::stop("[tsit] hmax must be non-negative.");
+  if(hmin < 0) Rcpp::stop("[tsit] hmin must be non-negative.");
+  for(int j = 0; j < n; ++j) {
+    if(!(rtol_[j] >= 0)) Rcpp::stop("[tsit] rtol must be non-negative.");
+    if(!(atol_[j] >= 0)) Rcpp::stop("[tsit] atol must be non-negative.");
+  }
+
   t = 0.0; tn = 0.0; hlast = 0.0; hnext = 0.0; qold = 1e-4;
   have_step = false; fsal_pending = false; landed_ = false;
   nst = 0; nrej = 0; nfe = 0;
@@ -149,11 +156,12 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
 
     // An earlier step may already cover tout
     if(tout <= t) {
-      if(have_step && tout < t - 1e-12 * std::fabs(t)) {
+      if(have_step && tout < t) {
         interp(tout, y.data());
       } else {
         std::copy(yc, yc + n, y.begin());
-        landed_ = true;
+        // k7 is f(t, yc) only if this call took the step
+        landed_ = steps > 0;
       }
       std::copy(y.begin(), y.end(), ylast.begin());
       return;
@@ -185,8 +193,14 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
     }
 
     bool nonfinite = false;
+    bool tried_min = false;
     for(;;) { // step attempts
 
+      if(h < hmin && !tried_min && !nonfinite && std::isfinite(h)) {
+        // Try the minimum step before giving up
+        h = hmin;
+        tried_min = true;
+      }
       if(!std::isfinite(h) || t + h == t || h < hmin) {
         *istate = nonfinite ? -10 : -2;
         return;
