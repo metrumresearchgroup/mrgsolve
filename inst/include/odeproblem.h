@@ -116,6 +116,10 @@ public:
   /// re-initialize the solver for a new individual
   void solver_newid();
   /// Call the $ODE function, apply On/Off, but leave out the infusion rate
+  ///
+  /// Intentionally defined inline in the class body (rather than in
+  /// odeproblem.cpp) so the compiler can inline it into the caller; EXPM
+  /// calls it repeatedly when it probes the system matrix.
   void call_derivs_no_infusion(double *t, double *y, double *ydot) {
     Derivs(t,y,ydot,Init_value,Param,ss_flag);
     for(int i = 0; i < Neq; ++i) ydot[i] *= On[i];

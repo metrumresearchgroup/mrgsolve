@@ -22,7 +22,6 @@
  */
 
 #include <cmath>
-#include <cstring>
 #include <vector>
 #include "RcppInclude.h"
 #include "odeproblem.h"

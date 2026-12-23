@@ -56,10 +56,10 @@ public:
   void report() const;
   
   SolverType type;
-  std::unique_ptr<LSODA> lsoda;   ///< lsoda
-  std::unique_ptr<TSIT54> tsit54;   ///< tsit54
-  std::unique_ptr<VERN76> vern76;   ///< vern76
-  std::unique_ptr<EXPM> expm;       ///< expm
+  std::unique_ptr<LSODA>  lsoda;  ///< lsoda
+  std::unique_ptr<TSIT54> tsit54; ///< tsit54
+  std::unique_ptr<VERN76> vern76; ///< vern76
+  std::unique_ptr<EXPM>   expm;   ///< expm
 };
 
 #endif
