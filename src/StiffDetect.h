@@ -40,6 +40,8 @@
 #define STIFFDETECT_H
 
 #include <cmath>
+#include <climits>
+#include <Rcpp.h>
 
 class StiffDetect {
 public:
@@ -51,6 +53,18 @@ public:
     limit = limit_;
     bound = bound_;
     count = 0;
+  }
+  
+  /// Read stiffsteps from the model: a finite, non-negative whole number; 
+  /// only the first value is used
+  static int read_limit(SEXP x) {
+    Rcpp::NumericVector xv(x);
+    if(xv.size() < 1) Rcpp::stop("stiffsteps must be a number.");
+    const double v = xv[0]; // first value if longer than one
+    if(!std::isfinite(v) || v < 0 || v != std::floor(v) || v > INT_MAX) {
+      Rcpp::stop("stiffsteps must be a non-negative whole number.");
+    }
+    return static_cast<int>(v);
   }
   
   bool on() const {return limit > 0;}

@@ -53,7 +53,7 @@ VERN76::VERN76(int neq, const Rcpp::S4& mod) {
     atol_.assign(nn, Atol);
   }
 
-  stiff.configure(Rcpp::as<int>(mod.slot("stiffsteps")), VERN76_STIFF_BOUND);
+  stiff.configure(StiffDetect::read_limit(mod.slot("stiffsteps")), VERN76_STIFF_BOUND);
   if(hmax < 0) Rcpp::stop("[vern] hmax must be non-negative.");
   if(hmin < 0) Rcpp::stop("[vern] hmin must be non-negative.");
   for(int j = 0; j < n; ++j) {
@@ -273,8 +273,10 @@ void VERN76::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
       
       if(std::isfinite(err) && err <= 1.0) { // accept
         ++nst;
-        // A step cut short to hit tout says little about stiffness
-        if(stiff.on() && !truncated && stiff.accept()) {
+        // Steps cut short to hit tout or capped by hmax say little about 
+        // stiffness
+        const bool capped = hmax > 0 && h >= hmax;
+        if(stiff.on() && !truncated && !capped && stiff.accept()) {
           *istate = -11;
           return;
         }

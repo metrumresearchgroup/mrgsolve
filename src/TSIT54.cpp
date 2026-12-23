@@ -56,7 +56,7 @@ TSIT54::TSIT54(int neq, const Rcpp::S4& mod) {
     atol_.assign(n, Atol);
   }
 
-  stiff.configure(Rcpp::as<int>(mod.slot("stiffsteps")), TSIT54_STIFF_BOUND);
+  stiff.configure(StiffDetect::read_limit(mod.slot("stiffsteps")), TSIT54_STIFF_BOUND);
   if(hmax < 0) Rcpp::stop("[tsit] hmax must be non-negative.");
   if(hmin < 0) Rcpp::stop("[tsit] hmin must be non-negative.");
   for(int j = 0; j < n; ++j) {
@@ -233,8 +233,9 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
 
       if(std::isfinite(err) && err <= 1.0) { // accept
         ++nst;
-        // Stages 6 and 7 are both at the end of the step
-        if(stiff.on() && !truncated) {
+        // Stages 6 and 7 are both at the end of the step; steps cut short by 
+        // tout or capped by hmax say little about stability
+        if(stiff.on() && !truncated && !(hmax > 0 && h >= hmax)) {
           stiff.measure(n, h, k6, k7, ytmp, ynew, 
                         [&](int j) {return wt(j, yc[j], ynew[j]);});
           if(stiff.accept()) {
