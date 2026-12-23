@@ -863,9 +863,9 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
   }
   if(is.character(cmt)) {
     # Same as $CMT: the user names every compartment, including AUC; 
-    # check_pkmodel() validates the count
+    # check_pkmodel() validates the count; only infer ncmt when not supplied
     cmt <- cvec_cs(cmt)
-    if(is.null(advan)) {
+    if(is.null(advan) && missing(ncmt)) {
       ncmt <- length(cmt) - as.integer(depot) - as.integer(isTRUE(auc))
     }
     init <- as.list(vector(mode = "numeric", length = length(cmt)))

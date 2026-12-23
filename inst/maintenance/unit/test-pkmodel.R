@@ -614,6 +614,22 @@ test_that("auc = TRUE adds an AUC compartment to closed-form models", {
   )
 })
 
+test_that("explicit ncmt is not overwritten by cmt when auc = TRUE", {
+  code <- "$PARAM CL = 1.3, V2 = 20, Q = 2, V3 = 10\n"
+  expect_error(
+    mcode("pk2-auc-noauccmt", paste0(
+      code, "$PKMODEL ncmt = 2, cmt = 'CENT PERIPH', auc = TRUE"
+    ), compile = FALSE), 
+    "requires 3 compartments"
+  )
+  # ncmt is inferred from cmt when it is not supplied
+  mod <- mcode("pk1-auc-infer", paste0(
+    "$PARAM CL = 1, V = 10\n$PKMODEL cmt = 'CENT AUC', auc = TRUE"
+  ), compile = FALSE)
+  expect_equal(names(init(mod)), c("CENT", "AUC"))
+  expect_equal(mod@advan, 1)
+})
+
 test_that("closed-form AUC matches ODE, infusion and steady state", {
   par <- "$PARAM CL = 1.3, V2 = 20, Q = 2, V3 = 10, KA = 0.9\n"
   mod <- mcode("pk2-auc-sim", paste0(par, "$PKMODEL advan = 4, auc = TRUE"), 
