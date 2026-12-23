@@ -1026,6 +1026,14 @@ void odeproblem::advan(int x) {
   static const int pk_n[] = {0, 1, 2, 2, 3};
   int expected = x == 11 ? 3 : x == 12 ? 4 : (x >= 1 && x <= 4) ? pk_n[x] : Neq;
   Nauc = Neq - expected;
+  // Anything other than 0 or 1 means the compartments do not match the advan
+  if(Nauc < 0 || Nauc > 1) {
+    Rcpp::stop(
+      "[mrgsolve] advan " + std::to_string(x) + " requires " + 
+      std::to_string(expected) + " compartments (plus an optional trailing " +
+      "AUC compartment), but the model has " + std::to_string(Neq) + "."
+    );
+  }
 
   if((x==1) || (x ==2)) {
     a.assign(2,0.0);

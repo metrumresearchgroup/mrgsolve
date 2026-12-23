@@ -759,9 +759,9 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' appropriate compartments are registered to the model unless specified 
 #' elsewhere (see **Details**).
 #' @param trans the parameterization for the PK model; must be 1, 2, 4, or 11.
-#' @param auc logical; if `TRUE`, add a trailing compartment named `AUC` 
-#' (unless the model already registers compartments elsewhere; see **Details**)
-#' that accumulates the area under the central compartment concentration 
+#' @param auc logical; if `TRUE`, the model has one extra, trailing 
+#' compartment (named `AUC` unless you name compartments yourself; see 
+#' **Details**) that accumulates the area under the central compartment concentration 
 #' curve (amount in the central compartment divided by the central volume).
 #' @param env parse environment.
 #' @param pos block position number.
@@ -804,17 +804,19 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' example, via `$YAML`). 
 #'
 #' When `auc = TRUE`, one extra compartment is added after the PK 
-#' compartments, named `AUC` by default. If `cmt` is also given, it should 
-#' list only the PK compartments and `AUC` is appended. If compartments 
-#' come from `$CMT` or `$INIT`, the last one must be the AUC compartment. 
+#' compartments and named `AUC`. To use other names, add a `$CMT` (or `$INIT`) 
+#' block (or pass `cmt`) listing _all_ compartments with the AUC compartment 
+#' last; `$PKMODEL` only checks the number of compartments, not their names. 
+#' With `auc = FALSE` the number of compartments must match the PK model 
+#' exactly; a compartment named `AUC` is not treated specially.
+#'
 #' The AUC is held at its current value (not accumulated) while advancing 
 #' to steady state; this matches an ODE AUC compartment with `dxdt_AUC` set 
 #' to zero when `SS_ADVANCE` is true, including for `ss = 2`, where the 
 #' incoming state is added to the steady-state amounts as for any other 
 #' compartment. The AUC compartment 
 #' can be turned off (and cleared) with an `evid = 2` record and negative 
-#' `cmt`. When `auc = FALSE`, an extra trailing compartment is recognized as 
-#' the AUC compartment only if it is named `AUC`.
+#' `cmt`.
 #'
 #' @examples
 #' \dontrun{
@@ -860,10 +862,12 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     depot <- advan %in% c(2, 4, 12)
   }
   if(is.character(cmt)) {
+    # Same as $CMT: the user names every compartment, including AUC; 
+    # check_pkmodel() validates the count
     cmt <- cvec_cs(cmt)
-    total <- length(cmt)
-    ncmt <- total - as.integer(depot)
-    if(auc) cmt <- c(cmt, "AUC")
+    if(is.null(advan)) {
+      ncmt <- length(cmt) - as.integer(depot) - as.integer(isTRUE(auc))
+    }
     init <- as.list(vector(mode = "numeric", length = length(cmt)))
     names(init) <- cmt
     env[["init"]][[pos]] <- init

@@ -604,7 +604,7 @@ test_that("auc = TRUE adds an AUC compartment to closed-form models", {
                compile = FALSE)
   expect_equal(names(init(mod)), c("A1", "A2", "A3", "AUC"))
   mod <- mcode("pk2-auc-cmt", paste0(
-    code, "$PKMODEL ncmt = 2, depot = TRUE, cmt = 'GUT CENT PERIPH', auc = TRUE"
+    code, "$PKMODEL ncmt = 2, depot = TRUE, cmt = 'GUT CENT PERIPH AUC', auc = TRUE"
   ), compile = FALSE)
   expect_equal(names(init(mod)), c("GUT", "CENT", "PERIPH", "AUC"))
   expect_error(
@@ -660,7 +660,7 @@ test_that("steady-state AUC matches an ODE accumulator guarded by SS_ADVANCE", {
   }
 })
 
-test_that("trailing compartment is AUC only when auc = TRUE or named AUC", {
+test_that("trailing compartment is AUC only when auc = TRUE", {
   code <- "$PARAM CL = 1, V = 10\n"
   expect_error(
     mcode("pk1-extra-cmt", paste0(code, "$CMT GUT CENT\n$PKMODEL advan = 1"), 
@@ -672,10 +672,11 @@ test_that("trailing compartment is AUC only when auc = TRUE or named AUC", {
           compile = FALSE), 
     "AUC"
   )
-  expect_s4_class(
+  # a compartment named AUC is not detected by name
+  expect_error(
     mcode("pk1-named-auc", paste0(code, "$CMT CENT AUC\n$PKMODEL advan = 1"), 
           compile = FALSE), 
-    "mrgmod"
+    "requires 1 compartments"
   )
   expect_s4_class(
     mcode("pk1-custom-auc", paste0(code, "$CMT CENT EXPOSURE\n$PKMODEL advan = 1, auc = TRUE"), 

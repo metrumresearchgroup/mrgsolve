@@ -33,9 +33,9 @@ elsewhere (see \strong{Details}).}
 
 \item{trans}{the parameterization for the PK model; must be 1, 2, 4, or 11.}
 
-\item{auc}{logical; if \code{TRUE}, add a trailing compartment named \code{AUC}
-(unless the model already registers compartments elsewhere; see \strong{Details})
-that accumulates the area under the central compartment concentration
+\item{auc}{logical; if \code{TRUE}, the model has one extra, trailing
+compartment (named \code{AUC} unless you name compartments yourself; see
+\strong{Details}) that accumulates the area under the central compartment concentration
 curve (amount in the central compartment divided by the central volume).}
 
 \item{env}{parse environment.}
@@ -86,17 +86,19 @@ been registered in the model at the time \verb{$PKMODEL} is processed (for
 example, via \verb{$YAML}).
 
 When \code{auc = TRUE}, one extra compartment is added after the PK
-compartments, named \code{AUC} by default. If \code{cmt} is also given, it should
-list only the PK compartments and \code{AUC} is appended. If compartments
-come from \verb{$CMT} or \verb{$INIT}, the last one must be the AUC compartment.
+compartments and named \code{AUC}. To use other names, add a \verb{$CMT} (or \verb{$INIT})
+block (or pass \code{cmt}) listing \emph{all} compartments with the AUC compartment
+last; \verb{$PKMODEL} only checks the number of compartments, not their names.
+With \code{auc = FALSE} the number of compartments must match the PK model
+exactly; a compartment named \code{AUC} is not treated specially.
+
 The AUC is held at its current value (not accumulated) while advancing
 to steady state; this matches an ODE AUC compartment with \code{dxdt_AUC} set
 to zero when \code{SS_ADVANCE} is true, including for \code{ss = 2}, where the
 incoming state is added to the steady-state amounts as for any other
 compartment. The AUC compartment
 can be turned off (and cleared) with an \code{evid = 2} record and negative
-\code{cmt}. When \code{auc = FALSE}, an extra trailing compartment is recognized as
-the AUC compartment only if it is named \code{AUC}.
+\code{cmt}.
 }
 \examples{
 \dontrun{
