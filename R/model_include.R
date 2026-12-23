@@ -213,12 +213,8 @@ plugins[["paramset"]] <- list(
   name = "paramset"
 )
 
-plugins[["k2ode"]] <- list(
-  name = "k2ode"
-)
-
-plugins[["k2expm"]] <- list(
-  name = "k2expm"
+plugins[["lincmt"]] <- list(
+  name = "lincmt"
 )
 
 plugins[["nm-like"]] <- list(

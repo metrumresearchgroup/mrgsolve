@@ -1,4 +1,4 @@
-$PLUGIN k2expm
+$PLUGIN lincmt
 
 $PARAM @annotated @input
 CL   :  1 : Clearance (volume/time)

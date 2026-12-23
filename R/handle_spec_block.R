@@ -823,7 +823,7 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     if(!(advan %in% c(1, 2, 3, 4, 11, 12))) {
       msg <- "advan must be 1, 2, 3, 4, 11, or 12."
       if(advan == 5) {
-        msg <- paste(msg, "For a general linear model (ADVAN5) use $PLUGIN k2expm.")
+        msg <- paste(msg, "For a general linear model (ADVAN5) use $PLUGIN lincmt.")
       }
       stop(msg, call. = FALSE)
     }

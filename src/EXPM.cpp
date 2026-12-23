@@ -18,7 +18,7 @@
 /**
  * @file EXPM.cpp
  *
- * Linear system solver for advan 5, the general linear model ($PLUGIN k2expm); see EXPM.h.
+ * Linear system solver for advan 5, the general linear model ($PLUGIN lincmt); see EXPM.h.
  */
 
 #include <algorithm>
@@ -241,7 +241,8 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
     if(!is_linear(P)) {
       mat.clear();
       Rcpp::stop("[mrgsolve] the model is not linear in the compartments; "
-                   "k2expm can only be used with linear systems.");
+               "the expm solver requires a linear system; use "
+               "solver = \"lsoda\" for this model.");
     }
     mat.swap(tmp);
     if(uses > 0) run_avg = run_avg < 0 ? uses : 0.5 * (run_avg + uses);

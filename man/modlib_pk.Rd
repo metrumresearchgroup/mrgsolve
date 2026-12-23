@@ -32,8 +32,8 @@ potential for linear and nonlinear clearance.
 \item \code{pk1}: one compartment pk model in closed-form
 \item \code{pk2}: two compartment pk model in closed-form
 \item \code{pk3}: three compartment pk model in closed-form
-\item \code{pk2expm}: two compartment pk model with first-order absorption and an \code{AUC}
-compartment, solved with the matrix exponential (\verb{$PLUGIN k2expm}); uses the
+\item \code{pk2lin}: two compartment pk model with first-order absorption and an \code{AUC}
+compartment, solved with the matrix exponential (\verb{$PLUGIN lincmt}); uses the
 parameters of \code{pk2}
 \item \code{popex}: a simple population pk model
 }

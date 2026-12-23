@@ -35,10 +35,9 @@ models.
 models.
 \item \code{"expm"} solves a linear system with the matrix exponential (NONMEM's
 ADVAN5, general linear model). It is available for models with
-\verb{$PLUGIN k2ode} (or \code{k2expm}), where the \code{dxdt} equations are generated from
-rate constants; the model must be linear in the compartments.
-\verb{$PLUGIN k2expm} selects it by default and \code{solver(mod, "lsoda")} switches
-back to an ODE solver. The \code{rtol}, \code{atol} and \code{maxsteps} settings do not
+\verb{$PLUGIN lincmt}, where the \code{dxdt} equations are generated from rate
+constants; the model must be linear in the compartments. The plugin selects it by
+default and \code{solver(mod, "lsoda")} switches back to an ODE solver. The \code{rtol}, \code{atol} and \code{maxsteps} settings do not
 apply.
 }
 

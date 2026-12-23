@@ -1,4 +1,4 @@
-# $PLUGIN k2ode: NONMEM-style rate constants to ODEs for linear compartment 
+# $PLUGIN lincmt: NONMEM-style rate constants to ODEs for linear compartment 
 # models.
 #
 # Rate constants are plain symbols: K12 is compartment 1 to 2, K10 is
@@ -15,7 +15,7 @@
 # Returns a data frame with one row per name that looks like a rate constant:
 # `symbol`, `from`, `to` (-1 if the name can't be read) and `message`, which is
 # empty for a valid symbol and otherwise says what is wrong with it.
-k2ode_parse <- function(tokens, n) {
+lincmt_parse <- function(tokens, n) {
   tokens <- unique(tokens[!is.na(tokens)])
   # K<i>_<j> is always allowed; K<i><j> is the unseparated form (K1 is just
   # an ordinary name)
@@ -84,13 +84,13 @@ k2ode_parse <- function(tokens, n) {
 # Find the K symbols in a set of tokens; stop if any of them has a problem.
 #
 # Returns a data frame with columns `symbol`, `from`, `to` (to = 0 is output).
-k2ode_symbols <- function(tokens, n) {
-  ans <- k2ode_parse(tokens, n)
+lincmt_symbols <- function(tokens, n) {
+  ans <- lincmt_parse(tokens, n)
   bad <- nzchar(ans[["message"]])
   if(any(bad)) {
     abort(
       c(
-        "Problem with rate constant name(s) for the k2ode plugin:",
+        "Problem with rate constant name(s) for the lincmt plugin:",
         setNames(paste0(ans$symbol[bad], ": ", ans$message[bad]), "*")
       ),
       call = NULL
@@ -98,7 +98,7 @@ k2ode_symbols <- function(tokens, n) {
   }
   if(!nrow(ans)) {
     stop(
-      "No rate constants (e.g., K12, K21, K10) were found for the k2ode ",
+      "No rate constants (e.g., K12, K21, K10) were found for the lincmt ",
       "plugin.", call. = FALSE
     )
   }
@@ -111,8 +111,8 @@ k2ode_symbols <- function(tokens, n) {
 # expression has an operator in it (e.g., #define K12 (CL/V)).
 #
 # cmt: compartment names
-# k: data frame from k2ode_symbols()
-k2ode_equations <- function(cmt, k) {
+# k: data frame from lincmt_symbols()
+lincmt_equations <- function(cmt, k) {
   vapply(seq_along(cmt), FUN.VALUE = "", function(i) {
     inflow <- k[k$to == i, , drop = FALSE]
     outflow <- k[k$from == i, , drop = FALSE]
@@ -139,11 +139,11 @@ k2ode_equations <- function(cmt, k) {
 # #define and autodec). The generated equations go in front of the user's 
 # $ODE code, so rate constants set in $ODE, $TABLE or $EVENT would be stale
 # and are an error.
-k2ode_spec <- function(x, build) {
+lincmt_spec <- function(x, build) {
   cmt <- Cmt(x)
   if(!length(cmt)) {
     stop(
-      "$PLUGIN k2ode requires compartments; use $CMT or $INIT.", call. = FALSE
+      "$PLUGIN lincmt requires compartments; use $CMT or $INIT.", call. = FALSE
     )
   }
   
@@ -151,7 +151,7 @@ k2ode_spec <- function(x, build) {
   vars <- cppv[["var"]]
   context <- cppv[["context"]]
 
-  k <- k2ode_symbols(c(Pars(x), vars), length(cmt))
+  k <- lincmt_symbols(c(Pars(x), vars), length(cmt))
 
   # Variables in these contexts (see move_global2()) are assigned before $ODE
   # runs; a rate constant defined anywhere else would be stale
@@ -168,5 +168,5 @@ k2ode_spec <- function(x, build) {
     )
   }
   
-  k2ode_equations(cmt, k)
+  lincmt_equations(cmt, k)
 }

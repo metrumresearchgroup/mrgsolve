@@ -64,7 +64,7 @@ Slots that can be updated:
 \item hmax - see \code{HMAX} in \code{\link{solversettings}}
 \item stiffsteps - see \code{stiffsteps} in \code{\link{solversettings}}
 \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
-\item solver - \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"} (linear \code{k2ode} models); see \code{\link{solversettings}}
+\item solver - \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"} (linear \code{lincmt} models); see \code{\link{solversettings}}
 \item start, end, delta, add
 \item tscale
 \item request

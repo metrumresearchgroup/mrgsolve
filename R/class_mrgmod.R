@@ -188,10 +188,10 @@ solver_name <- function(x) {
 #'   models.
 #' * `"expm"` solves a linear system with the matrix exponential (NONMEM's 
 #'   ADVAN5, general linear model). It is available for models with 
-#'   `$PLUGIN k2ode` (or `k2expm`), where the `dxdt` equations are generated from 
-#'   rate constants; the model must be linear in the compartments. 
-#'   `$PLUGIN k2expm` selects it by default and `solver(mod, "lsoda")` switches 
-#'   back to an ODE solver. The `rtol`, `atol` and `maxsteps` settings do not 
+#'   `$PLUGIN lincmt`, where the `dxdt` equations are generated from rate 
+#'   constants; the model must be linear in the compartments. The plugin 
+#'   selects it by default and `solver(mod, "lsoda")` switches back to an ODE 
+#'   solver. The `rtol`, `atol` and `maxsteps` settings do not 
 #'   apply.
 #' 
 #' A solver is never switched automatically; if `"tsit"` or `"vern"` cannot 
@@ -594,8 +594,8 @@ setMethod("names", "mrgmod", function(x) {
 #' - `random`: names and labels of `$OMEGA` and `$SIGMA`
 #' - `code`: model source code from `cfile`
 #' - `details`: model details data frame
-#' - `k2ode`: the `dxdt` equations generated from the rate constants; only
-#'   present when the model uses `$PLUGIN k2ode` or `k2expm`
+#' - `lincmt`: the `dxdt` equations generated from the rate constants; only
+#'   present when the model uses `$PLUGIN lincmt`
 #' - `nm_import`: a character vector listing the names of nonmem output files
 #'   that were read to import estimates from a completed nonmem run
 #' - `cpp_variables`: a data frame listing variables internal to the model 
@@ -657,7 +657,7 @@ setMethod("as.list", "mrgmod", function(x, deep = FALSE, ...) {
       advan <- x@advan
       functions <- funset(x)
     }
-    if(!is.null(shlib(x)[["k2ode"]])) k2ode <- shlib(x)[["k2ode"]]
+    if(!is.null(shlib(x)[["lincmt"]])) lincmt <- shlib(x)[["lincmt"]]
     cpp_variables <- shlib(x)[["cpp_variables"]]
     nm_import <- shlib(x)[["nm_import"]]
     details <- x@annot

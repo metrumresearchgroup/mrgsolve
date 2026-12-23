@@ -1,21 +1,20 @@
 # mrgsolve (development version)
 
-- Added the `k2ode` plugin to specify a linear compartment model with rate 
+- Added the `lincmt` plugin to specify a linear compartment model with rate 
   constants, following NONMEM (e.g., `K12`, `K21`, `K10`). Use 
-  `$PLUGIN k2ode` and declare the compartments with `$CMT` or `$INIT`; the 
+  `$PLUGIN lincmt` and declare the compartments with `$CMT` or `$INIT`; the 
   `dxdt` equations are generated from the rate constants found in `$MAIN`, 
   `$GLOBAL` and `$PARAM` (use `K1_12` style names when there are 10 or more 
   compartments). The `$ODE` block is optional; any code in `$ODE` follows the 
-  generated equations and can add to them or define other compartments. All 
-  solvers are available. Rate constants are used as written in the generated 
-  equations; if one is defined with `#define` and the expression has an 
-  operator in it, put parentheses around it (e.g., `#define K12 (CL/V)`).
+  generated equations and can add to them or define other compartments. Rate 
+  constants are used as written in the generated equations; if one is defined 
+  with `#define` and the expression has an operator in it, put parentheses 
+  around it (e.g., `#define K12 (CL/V)`).
 
-- Added the `k2expm` plugin, which takes the same rate constants as `k2ode` 
-  but solves the model with the matrix exponential (`solver = "expm"`, 
-  NONMEM's ADVAN5) rather than an ODE solver; `solver(mod, "lsoda")` switches 
-  a `k2ode` or `k2expm` model between the matrix exponential and the ODE 
-  solvers. 
+  The model is solved with the matrix exponential by default 
+  (`solver = "expm"`, NONMEM's ADVAN5) rather than an ODE solver; use 
+  `$SET solver = "lsoda"` (or `"tsit"`, `"vern"`) or `solver(mod, "lsoda")` to 
+  switch to an ODE solver, for example when `$ODE` adds a nonlinear term. 
   The system must be linear in the compartments; the matrix is found from the 
   `$ODE` code, so other compartments (e.g., AUC), infusions and covariates that 
   change over time all work. Results are accurate to about 1e-10 and the 
@@ -23,9 +22,9 @@
   many records. Explicit time in `$ODE` (e.g., `SOLVERTIME`) is evaluated at 
   the start of each interval, so it is not supported.
 
-- Added the `pk2expm` model to the model library: a two-compartment model with 
+- Added the `pk2lin` model to the model library: a two-compartment model with 
   first-order absorption and an `AUC` compartment, with the parameters of `pk2`, 
-  solved with `$PLUGIN k2expm`.
+  solved with `$PLUGIN lincmt`.
 
 - Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
   5(4) explicit Runge-Kutta solver for non-stiff models, 

@@ -56,7 +56,7 @@ test_that("all modlib models", {
   expect_is(x[[1]],"mrgmod")
   expect_is(x[[2]],"mrgsims")
   
-  x <- test_lib("pk2expm")
+  x <- test_lib("pk2lin")
   expect_is(x[[1]],"mrgmod")
   expect_is(x[[2]],"mrgsims")
   
@@ -177,12 +177,12 @@ test_that("parameters with @input tag", {
   expect_all_equal(tag$tag, "input")
 })
 
-test_that("pk2expm matches pk2 and AUC is the integral of CP", {
+test_that("pk2lin matches pk2 and AUC is the integral of CP", {
   skip_if(
     Sys.getenv("_MRGSOLVE_SKIP_MODLIB_BUILD_") == "yes",
     message = "skipping modlib builds"
   )
-  expm <- mread("pk2expm", modlib())
+  expm <- mread("pk2lin", modlib())
   cf <- mread("pk2", modlib())
   expect_equal(param(expm), param(cf))
   expect_equal(names(init(expm)), c("EV", "CENT", "PERIPH", "AUC"))

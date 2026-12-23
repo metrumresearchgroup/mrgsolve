@@ -379,21 +379,18 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     vcmt <- unique(names(unlist(mread.env[["init"]][what])))
     spec[["ODE"]] <- c(spec[["ODE"]], paste0("dxdt_", vcmt, "=0;"))
   }
-  # k2ode: generate the ODEs from the K symbols; code in $ODE follows them
-  # k2expm: same equations, but solved with the matrix exponential
-  k2 <- intersect(c("k2ode", "k2expm"), names(plugin))
-  if(length(k2)) {
+  # lincmt: generate the ODEs from the K symbols; code in $ODE follows them.
+  # The default solver is the matrix exponential; an explicit solver wins
+  if("lincmt" %in% names(plugin)) {
     if(subr[["advan"]] != 13) {
-      stop("the ", k2[1], " plugin can't be used with $PKMODEL or $PRED.", 
+      stop("the lincmt plugin can't be used with $PKMODEL or $PRED.", 
            call. = FALSE)
     }
-    k2eq <- k2ode_spec(x, build)
-    spec[["ODE"]] <- c(k2eq, spec[["ODE"]])
+    lineq <- lincmt_spec(x, build)
+    spec[["ODE"]] <- c(lineq, spec[["ODE"]])
     # keep the generated equations so they can be inspected with as.list()
-    x@shlib[["k2ode"]] <- k2eq
-    # k2expm defaults to the matrix exponential; an explicit solver wins
-    if("k2expm" %in% k2 && is.null(SET[["solver"]]) && 
-       !("solver" %in% names(args))) {
+    x@shlib[["lincmt"]] <- lineq
+    if(is.null(SET[["solver"]]) && !("solver" %in% names(args))) {
       x@advan <- GLOBALS$SOLVERS[["expm"]]
     }
   }
