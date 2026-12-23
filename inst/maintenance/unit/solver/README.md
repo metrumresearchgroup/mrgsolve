@@ -16,9 +16,9 @@ Rscript compare-solvers.R
 | File | Purpose |
 |---|---|
 | `pk2cmt-ode.cpp` | ODE model; used for lsoda, tsit and vern via `solver()` |
-| `pk2cmt-expm.cpp` | Same model with `$PLUGIN k2expm`; solved with `solver = "expm"` |
+| `pk2cmt-expm.cpp` | Same model with `$PLUGIN lincmt`; solved with `solver = "expm"` |
 | `pk2cmt-pkmodel.cpp` | Same model with `$PKMODEL ncmt = 2, depot = TRUE, auc = TRUE` |
-| `pbpk-expm.cpp` | 16 compartment PBPK model (modlib `pbpk`) as rate constants for `$PLUGIN k2expm`; matches the lsoda solution of `pbpk` to ~1e-11; not yet in `compare-solvers.R` |
+| `pbpk-expm.cpp` | 16 compartment PBPK model (modlib `pbpk`) as rate constants for `$PLUGIN lincmt`; matches the lsoda solution of `pbpk` to ~1e-11; not yet in `compare-solvers.R` |
 | `compare-solvers.R` | Builds the scenarios, simulates every configuration, compares to the reference |
 
 ## Model conditions (all three models)

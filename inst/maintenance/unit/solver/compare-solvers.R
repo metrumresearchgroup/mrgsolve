@@ -8,7 +8,7 @@
 #
 # Models (this directory):
 # - pk2cmt-ode.cpp:     ODEs; used for lsoda, tsit and vern
-# - pk2cmt-expm.cpp:    k2expm plugin; solved with the matrix exponential
+# - pk2cmt-expm.cpp:    lincmt plugin; solved with the matrix exponential
 # - pk2cmt-pkmodel.cpp: $PKMODEL closed form
 #
 # All three models have the same compartments (EV, CENT, PERIPH, AUC), the

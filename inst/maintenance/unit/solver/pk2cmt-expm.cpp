@@ -1,8 +1,8 @@
 // Two compartment model, first-order absorption, AUC accumulator; 
-// rate constants solved with the matrix exponential (k2expm, solver = "expm").
+// rate constants solved with the matrix exponential (lincmt, solver = "expm").
 // CL scales with body weight (allometric, exponent 0.75); F, ALAG, D and R
 // are modeled for the EV and CENT compartments.
-$PLUGIN k2expm
+$PLUGIN lincmt
 
 $PARAM TVCL = 1.2, V2 = 20, Q = 2, V3 = 10, KA = 1, WT = 70
 
