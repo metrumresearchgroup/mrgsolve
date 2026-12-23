@@ -125,6 +125,7 @@ protomod <- list(model=character(0),
                  hmin=0,
                  hmax=0,
                  ixpr=0,
+                 stiffsteps=100,
                  itol=1, 
                  mxhnil=2,
                  shlib=list(date="",par="", cmt="", compiled=FALSE, 
@@ -295,6 +296,9 @@ valid.mrgmod <- function(object) {
 #' @slot mxhnil passed to \code{\link[=solversettings]{dlsoda}} 
 #' \code{<numeric>}
 #' @slot ixpr passed to \code{\link[=solversettings]{dlsoda}} \code{<numeric>}
+#' @slot stiffsteps number of consecutive stiff steps after which the \code{tsit} 
+#' and \code{vern} solvers stop; 0 turns the check off; see 
+#' \code{\link{solversettings}} \code{<numeric>}
 #' @slot itol passed to \code{\link[=solversettings]{dlsoda}} \code{<int>}; 
 #' \code{itol=1} indicates scalar values for \code{atol} and \code{rtol};
 #' \code{itol=4} indicates customized tolerances for each compartment 
@@ -596,6 +600,7 @@ setMethod("names", "mrgmod", function(x) {
 #' - `maxsteps`: see [solversettings]
 #' - `hmin`: see [solversettings]
 #' - `hmax`: see [solversettings]
+#' - `stiffsteps`: see [solversettings]
 #' - `itol`: 1 (use scalar values) or 4 (use customized values)
 #' - `itol_type`: either "scalar" (`itol = 1`) or "custom" (`itol = 4`) 
 #' - `envir`: the model environment
@@ -630,6 +635,7 @@ setMethod("as.list", "mrgmod", function(x, deep = FALSE, ...) {
     itol <- x@itol
     hmax <- x@hmax
     hmin <- x@hmin
+    stiffsteps <- x@stiffsteps
     maxsteps <- x@maxsteps
     custom_atol <- x@vec_atol
     custom_rtol <- x@vec_rtol

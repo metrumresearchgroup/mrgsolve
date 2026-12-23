@@ -78,7 +78,7 @@ GLOBALS$SOLVERS <- c(lsoda = 13, tsit = 54, vern = 76)
 GLOBALS$UPDATE_SINGLE <- c(
   "atol", "rtol", "ss_rtol", "ss_atol", "verbose", "debug", "preclean", "mindt",
   "digits", "ixpr", "mxhnil", "start", "end", "add", "delta", "maxsteps",
-  "hmin", "hmax", "tscale", "request"
+  "hmin", "hmax", "stiffsteps", "tscale", "request"
  )
 GLOBALS$UPDATE_OTHER <- c("param", "init", "omega", "sigma", "outvars", "solver")
 GLOBALS$UPDATE_ALL <- c(GLOBALS$UPDATE_SINGLE, GLOBALS$UPDATE_OTHER)

@@ -472,3 +472,54 @@ test_that("verbose reports steps for tsit and vern, not lsoda", {
   txt <- capture.output(mrgsim(mod, events = e, end = 48, solver = "vern"))
   expect_match(txt, "solver = vern; accepted steps: [0-9]+", all = FALSE)
 })
+
+test_that("tsit and vern stop when the model is stiff", {
+  quiet_try <- function(expr) {
+    msg <- capture.output(res <- try(expr, silent = TRUE), type = "message")
+    list(result = res, message = paste(msg, collapse = "\n"))
+  }
+  stiff <- mcode("rk-stiffsteps", '
+  $PARAM K = 1e4
+  $CMT A B
+  $ODE
+  dxdt_A = -K * A;
+  dxdt_B = -0.1 * B;
+  ', quiet = TRUE)
+  stiff <- update(stiff, init = list(A = 100, B = 100))
+  expect_equal(stiff@stiffsteps, 100)
+  expect_equal(as.list(stiff)$stiffsteps, 100)
+  for(solver in c("tsit", "vern")) {
+    x <- quiet_try(mrgsim(stiff, end = 10, solver = solver))
+    expect_s3_class(x$result, "try-error")
+    expect_match(x$message, paste0(solver, " returned with negative istate: -11"))
+    expect_match(x$message, "stiff")
+    expect_match(x$message, "solver = \"lsoda\"", fixed = TRUE)
+    
+    # Turned off: the solver finishes and agrees with lsoda
+    out <- mrgsim_df(stiff, end = 10, solver = solver, stiffsteps = 0)
+    ref <- mrgsim_df(stiff, end = 10, solver = "lsoda")
+    expect_equal(out$B, ref$B, tolerance = 1e-5)
+    
+    # More steps are allowed than the solver takes
+    out <- mrgsim_df(stiff, end = 10, solver = solver, stiffsteps = 1e6)
+    expect_equal(out$B, ref$B, tolerance = 1e-5)
+  }
+  expect_equal(update(stiff, stiffsteps = 5)@stiffsteps, 5)
+})
+
+test_that("stiffsteps does not stop a model that is not stiff", {
+  mod <- mcode("rk-nonstiff", '
+  $PARAM CL = 1, V = 20, KA = 1
+  $CMT GUT CENT
+  $ODE
+  dxdt_GUT = -KA * GUT;
+  dxdt_CENT = KA * GUT - CL / V * CENT;
+  ', quiet = TRUE)
+  data <- ev(amt = 100, ii = 24, addl = 20)
+  ref <- mrgsim_df(mod, data, end = 500, delta = 0.5)
+  for(solver in c("tsit", "vern")) {
+    out <- mrgsim_df(mod, data, end = 500, delta = 0.5, solver = solver,
+                     stiffsteps = 5)
+    expect_equal(out$CENT, ref$CENT, tolerance = 1e-5)
+  }
+})

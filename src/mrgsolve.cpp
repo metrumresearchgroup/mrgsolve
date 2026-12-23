@@ -134,6 +134,10 @@ void negative_istate_solver(const char* solver, int istate, int maxsteps, double
       Rcpp::Rcerr << "  itol > 1, indicating compartment-specific tolerances are in use." << std::endl << std::endl;
     }
     break;
+  case -11:
+    Rcpp::Rcerr << "  the model looks stiff: the step size is limited by stability, not accuracy." << std::endl;
+    Rcpp::Rcerr << "  use solver = \"lsoda\", or set stiffsteps = 0 to turn this check off." << std::endl << std::endl;
+    break;
   case -10:
     Rcpp::Rcerr << "  non-finite value (NaN or Inf) in derivatives or state." << std::endl << std::endl;
     break;

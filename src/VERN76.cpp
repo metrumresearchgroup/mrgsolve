@@ -30,6 +30,9 @@
 #include "VERN76.h"
 #include "coefficients/vern76_coefs.h"
 
+// h * rho at which a step is at the edge of the stability region
+#define VERN76_STIFF_BOUND 4.3
+
 VERN76::VERN76(int neq, const Rcpp::S4& mod) {
   n = neq;
   const size_t nn = static_cast<size_t>(std::max(n, 1));
@@ -50,6 +53,7 @@ VERN76::VERN76(int neq, const Rcpp::S4& mod) {
     atol_.assign(nn, Atol);
   }
 
+  stiff.configure(Rcpp::as<int>(mod.slot("stiffsteps")), VERN76_STIFF_BOUND);
   if(hmax < 0) Rcpp::stop("[vern] hmax must be non-negative.");
   if(hmin < 0) Rcpp::stop("[vern] hmin must be non-negative.");
   for(int j = 0; j < n; ++j) {
@@ -125,6 +129,13 @@ double VERN76::attempt(LSODA_ODE_SYSTEM_TYPE f, double h, dtype data) {
   stage_arg(10, h, ynew.data()); // ynew is scratch here
   f(t + h, ynew.data(), k(10), data);
   nfe += 9;
+  
+  // Stages 9 and 10 are both at the end of the step; ytmp and ynew still hold 
+  // their arguments
+  if(stiff.on()) {
+    stiff.measure(n, h, k(9), k(10), ytmp.data(), ynew.data(), 
+                  [&](int j) {return wt(j, yc[j], ynew[j]);});
+  }
   
   double err2 = 0;
   for(int j = 0; j < n; ++j) {
@@ -262,6 +273,11 @@ void VERN76::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
       
       if(std::isfinite(err) && err <= 1.0) { // accept
         ++nst;
+        // A step cut short to hit tout says little about stiffness
+        if(stiff.on() && !truncated && stiff.accept()) {
+          *istate = -11;
+          return;
+        }
         // PI controller for an error estimate of order 7
         const double q11 = std::pow(std::max(err, 1e-10), 0.7 / 7.0);
         double q = q11 / std::pow(qold, 0.4 / 7.0);

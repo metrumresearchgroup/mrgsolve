@@ -62,6 +62,7 @@ Slots that can be updated:
 \item mxhnil - see \code{MXHNIL} in \code{\link{solversettings}}
 \item hmin - see \code{HMIN} in \code{\link{solversettings}}
 \item hmax - see \code{HMAX} in \code{\link{solversettings}}
+\item stiffsteps - see \code{stiffsteps} in \code{\link{solversettings}}
 \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
 \item solver - \code{"lsoda"}, \code{"tsit"}, or \code{"vern"}; see \code{\link{solversettings}}
 \item start, end, delta, add

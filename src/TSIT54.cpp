@@ -31,6 +31,9 @@
 #include "TSIT54.h"
 #include "coefficients/tsit54_coefs.h"
 
+// h * rho at which a step is at the edge of the stability region
+#define TSIT54_STIFF_BOUND 3.25
+
 TSIT54::TSIT54(int neq, const Rcpp::S4& mod) {
   n = neq;
   ws.assign(11 * static_cast<size_t>(std::max(n, 1)), 0.0);
@@ -53,6 +56,7 @@ TSIT54::TSIT54(int neq, const Rcpp::S4& mod) {
     atol_.assign(n, Atol);
   }
 
+  stiff.configure(Rcpp::as<int>(mod.slot("stiffsteps")), TSIT54_STIFF_BOUND);
   if(hmax < 0) Rcpp::stop("[tsit] hmax must be non-negative.");
   if(hmin < 0) Rcpp::stop("[tsit] hmin must be non-negative.");
   for(int j = 0; j < n; ++j) {
@@ -229,6 +233,15 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
 
       if(std::isfinite(err) && err <= 1.0) { // accept
         ++nst;
+        // Stages 6 and 7 are both at the end of the step
+        if(stiff.on() && !truncated) {
+          stiff.measure(n, h, k6, k7, ytmp, ynew, 
+                        [&](int j) {return wt(j, yc[j], ynew[j]);});
+          if(stiff.accept()) {
+            *istate = -11;
+            return;
+          }
+        }
         // PI controller; Soderlind (2002) via Hairer, beta1 = 0.7/5,
         // beta2 = 0.4/5, safety 0.9, growth limited to [0.2, 10]
         const double q11 = std::pow(std::max(err, 1e-10), 0.14);

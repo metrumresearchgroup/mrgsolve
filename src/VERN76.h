@@ -29,6 +29,7 @@
 
 #include <vector>
 #include "LSODA.h"
+#include "StiffDetect.h"
 
 class VERN76 {
 public:
@@ -37,13 +38,13 @@ public:
   /**
    * Advance the system from tfrom to tout; see TSIT54::update(). Negative
    * istate codes: -1 too much work, -2 step size underflow, -10 non-finite
-   * derivatives.
+   * derivatives, -11 stiff (see stiffsteps).
    */
   void update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y, double tfrom,
               double tout, int* istate, bool land, dtype data);
   
   /// Start of a new individual: forget the step size
-  void reset() {hnext = 0.0; have_step = false;}
+  void reset() {hnext = 0.0; have_step = false; stiff.reset();}
   
   int Maxsteps;
   double Rtol;
@@ -67,6 +68,7 @@ private:
   double qold;
   bool have_step;
   bool extras_ready;
+  StiffDetect stiff;
   
   double* k(int i) {return &K[static_cast<size_t>(i - 1) * n];}
   double init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data);

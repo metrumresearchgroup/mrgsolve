@@ -28,6 +28,7 @@
 
 #include <vector>
 #include "LSODA.h"
+#include "StiffDetect.h"
 
 class TSIT54 {
 public:
@@ -42,7 +43,7 @@ public:
    * @param istate 1 means the state or the problem was changed outside the
    *   solver (restart); 2 means continue from the previous call. Set to 2 on
    *   return, or to a negative error code: -1 too much work, -2 step size
-   *   underflow, -10 non-finite derivatives
+   *   underflow, -10 non-finite derivatives, -11 stiff (see stiffsteps)
    * @param land if true, end a step exactly at tout rather than stepping past
    *   it and interpolating; use when the state is about to be changed
    */
@@ -55,7 +56,7 @@ public:
   const double* derivs() const {return k7;}
   
   /// Start of a new individual: forget the step size
-  void reset() {hnext = 0.0; have_step = false;}
+  void reset() {hnext = 0.0; have_step = false; stiff.reset();}
 
   int Maxsteps;
   double Rtol;
@@ -81,6 +82,7 @@ private:
   bool have_step;
   bool fsal_pending;
   bool landed_;
+  StiffDetect stiff;
 
   double init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data);
   void interp(double tout, double* y) const;
