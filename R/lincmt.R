@@ -16,7 +16,7 @@
 # blocks: block names after aliases and partial matches are expanded
 # incoming: the names as the user wrote them
 check_lincmt_blocks <- function(blocks, incoming) {
-  conflict <- c("ODE", "PKMODEL", "PRED")
+  conflict <- c("ODE", "PKMODEL", "PRED", "VCMT", "TRANSIT")
   found <- blocks %in% conflict
   if(any(found)) {
     what <- paste0("$", incoming[found][1])
@@ -131,10 +131,7 @@ lincmt_symbols <- function(tokens, n) {
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate the derivative code from the rate constants. Symbols are used as is, so a
-# rate constant defined with #define must have its own parentheses if the
-# expression has an operator in it (e.g., #define K12 (CL/V)).
-#
+# Generate balances, grouping macro expressions before multiplication.
 # cmt: compartment names
 # k: data frame from lincmt_symbols()
 lincmt_equations <- function(cmt, k) {
@@ -159,12 +156,12 @@ lincmt_equations <- function(cmt, k) {
 
 # Called from mread() after the model object is made. 
 #
-# Candidate symbols are the parameter names and the variables that mread found
+# Candidate symbols are parameter names (including $FIXED) and the variables that mread found
 # in the model code (`build$cpp_variables`; declarations with a type, 
 # #define and autodec). The generated equations go in front of the user's 
 # $LINCMT code, so rate constants set in $LINCMT, $TABLE or $EVENT would be stale
 # and are an error.
-lincmt_spec <- function(x, build) {
+lincmt_spec <- function(x, build, spec) {
   cmt <- Cmt(x)
   if(!length(cmt)) {
     stop(
@@ -176,22 +173,44 @@ lincmt_spec <- function(x, build) {
   vars <- cppv[["var"]]
   context <- cppv[["context"]]
 
-  k <- lincmt_symbols(c(Pars(x), vars), length(cmt))
+  k <- lincmt_symbols(c(Pars(x), names(x@fixed), vars), length(cmt))
 
-  # Variables in these contexts (see move_global2()) are assigned before $LINCMT
-  # runs; a rate constant defined anywhere else would be stale
-  ok <- vars[context %in% c("global", "preamble", "main", "auto")]
+  # autodec pools assignments across blocks. Check the original blocks
+  # before accepting an automatically declared rate.
+  ok <- vars[context %in% c("global", "preamble", "main")]
+  if(any(context == "auto")) {
+    early <- autodec_vars(spec, c("PREAMBLE", "MAIN"))
+    ok <- c(ok, intersect(vars[context == "auto"], early))
+  }
   symbol <- k[["symbol"]]
-  late <- symbol[symbol %in% vars & !(symbol %in% ok)]
+  assigned_late <- autodec_vars(spec, c("ODE", "TABLE", "EVENT"))
+  late <- intersect(symbol, union(setdiff(vars, ok), assigned_late))
   if(length(late)) {
     abort(
       c(
-        "Rate constant(s) must be defined in $MAIN, $GLOBAL or $PARAM, not in later blocks:",
+        "Rate constant(s) must be defined before $LINCMT (e.g. in $MAIN or $PARAM):",
         setNames(late, "*")
       ),
       call = NULL
     )
   }
   
+  macro <- symbol %in% build[["defines"]]
+  k$symbol[macro] <- sprintf("(%s)", symbol[macro])
   lincmt_equations(cmt, k)
+}
+
+# The derivative code can still be integrated by an ODE solver when
+# it depends on solver time. Keep this information across solver changes.
+check_expm <- function(x) {
+  info <- shlib(x)[["lincmt"]]
+  if(is.null(info)) {
+    stop('solver = "expm" requires a linear model with a $LINCMT block.', call. = FALSE)
+  }
+  if(info$uses_time) {
+    stop(
+      'SOLVERTIME in $LINCMT requires an ODE solver. Use solver = "lsoda".',
+      call. = FALSE
+    )
+  }
 }

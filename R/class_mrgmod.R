@@ -695,7 +695,7 @@ setMethod("as.list", "mrgmod", function(x, deep = FALSE, ...) {
       advan <- x@advan
       functions <- funset(x)
     }
-    if(!is.null(shlib(x)[["lincmt"]])) lincmt <- shlib(x)[["lincmt"]]
+    lincmt <- shlib(x)[["lincmt"]][["equations"]]
     cpp_variables <- shlib(x)[["cpp_variables"]]
     nm_import <- shlib(x)[["nm_import"]]
     details <- x@annot
@@ -889,7 +889,7 @@ summary.mrgmod <- function(object,...) {
 }
 
 blocks_ <- function(file,what) {
-  if(length(what)==0) what <- c("PARAM","MAIN", "ODE","DES", "TABLE")
+  if(length(what)==0) what <- c("PARAM","MAIN", "ODE","DES", "LINCMT", "TABLE")
   if(!file_exists(file)) wstop("can't find model file.")
   if(grepl("\\.Rmd$", file)) {
     bl <- modelparse_rmd(readLines(file, warn=FALSE))

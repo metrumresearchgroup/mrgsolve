@@ -278,7 +278,8 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   }
   
   # Subroutines
-  subr  <- collect_subr(spec)
+  subr <- collect_subr(spec)
+  if(lincmt) subr[["advan"]] <- GLOBALS$SOLVERS[["expm"]]
   
   # capture  ----
   capture_more <- capture
@@ -312,10 +313,11 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     modfile = basename(build[["modfile"]])
   )
   
-  # Mark the model before updates so a solver set in $SET or passed to mread()
-  # can be checked; the generated equations are added below
-  if(lincmt) x@shlib[["lincmt"]] <- character(0)
-  
+  if(lincmt) {
+    time <- if("nm-vars" %in% names(plugin)) "\\b(SOLVERTIME|T)\\b" else "\\bSOLVERTIME\\b"
+    x@shlib[["lincmt"]] <- list(uses_time = any(grepl(time, spec[["ODE"]])))
+  }
+
   # updates -----
   # First update with what we found in the model specification file
   x <- update(x, data = SET, open = TRUE, strict = FALSE)
@@ -392,18 +394,13 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     vcmt <- unique(names(unlist(mread.env[["init"]][what])))
     spec[["ODE"]] <- c(spec[["ODE"]], paste0("dxdt_", vcmt, "=0;"))
   }
-  # $LINCMT: generate the ODEs from the K symbols; code in the block follows 
-  # them. The default solver is the matrix exponential; an explicit solver wins
   if(lincmt) {
-    lineq <- lincmt_spec(x, build)
+    if(x@advan == GLOBALS$SOLVERS[["expm"]]) check_expm(x)
+    lineq <- lincmt_spec(x, build, spec)
     spec[["ODE"]] <- c(lineq, spec[["ODE"]])
-    # keep the generated equations so they can be inspected with as.list()
-    x@shlib[["lincmt"]] <- lineq
-    if(is.null(SET[["solver"]]) && !("solver" %in% names(args))) {
-      x@advan <- GLOBALS$SOLVERS[["expm"]]
-    }
+    x@shlib[["lincmt"]][["equations"]] <- lineq
   }
-  
+
   # more captures ----
   # Process @etas 1:n -----
   x <- capture_etas(x, mread.env)

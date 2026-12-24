@@ -139,14 +139,9 @@ setMethod("update", "mrgmod", function(object, ..., merge=TRUE, open=FALSE,
         call. = FALSE
       )
     }
-    # Closed-form models (advan < 13) do not use an ODE solver; ignore
+    # Closed-form $PKMODEL models do not use an ODE solver; ignore
     if(object@advan %in% GLOBALS$SOLVERS) {
-      if(solver == "expm" && is.null(shlib(object)[["lincmt"]])) {
-        stop(
-          "solver = \"expm\" requires a linear model with a $LINCMT block.", 
-          call. = FALSE
-        )
-      }
+      if(solver == "expm") check_expm(object)
       object@advan <- GLOBALS$SOLVERS[[solver]]
     }
   }
