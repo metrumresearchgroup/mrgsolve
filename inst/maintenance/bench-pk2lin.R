@@ -7,13 +7,29 @@ models <- list(pk2 = pk2, expm = pk2lin, expm_full = solver(pk2lin, "expm_full")
 set.seed(309)
 first <- sample(1:31, 24, replace = TRUE) / 16
 grids <- list(hourly = 0:48, irregular = c(0, cumsum(as.vector(rbind(first, 2 - first)))))
+dose_times <- list(hourly = 0, irregular = 0)
+
+# q24h dosing with observations only in the last dosing interval: hourly,
+# plus every 0.1 h within one hour of Cmax.
+doses <- c(0, 24, 48)
+last <- tail(doses, 1)
+fine <- last + seq(0.01, 24, 0.01)
+times <- c(doses, fine)
+cp <- mrgsim_d(pk2, data.frame(ID = 1, time = times, evid = as.integer(times %in% doses),
+                               amt = 100 * (times %in% doses), cmt = 1), output = "matrix")
+cp <- cp[cp[, "time"] >= last, ]
+tmax <- cp[which.max(cp[, "CP"]), "time"] - last
+dense <- sort(unique(round(c(0:24, seq(max(tmax - 1, 0), tmax + 1, 0.1)), 6)))
+grids$dense <- c(doses[-length(doses)], last + dense)
+dose_times$dense <- doses
 # Each solver occupies each timing position equally often.
 orders <- rbind(c(1, 2, 3), c(2, 3, 1), c(3, 1, 2),
                 c(3, 2, 1), c(2, 1, 3), c(1, 3, 2))
 for(grid in names(grids)) {
   times <- grids[[grid]]
   obs <- data.frame(ID = rep(1:2000, each = length(times)), time = times,
-                    evid = as.integer(times == 0), amt = 100 * (times == 0), cmt = 1)
+                    evid = as.integer(times %in% dose_times[[grid]]),
+                    amt = 100 * (times %in% dose_times[[grid]]), cmt = 1)
   simulate <- function(mod) mrgsim_d(mod, obs, output = "matrix")
   warm <- lapply(models, simulate)
   shared <- c("EV", "CENT", "PERIPH", "CP")
