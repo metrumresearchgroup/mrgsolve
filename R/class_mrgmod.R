@@ -239,7 +239,10 @@ solver_name <- function(x) {
 #' The solver reuses the last matrix exponential when the matrix, input
 #' and interval are unchanged. For repeated calculations with the same
 #' matrix it can reuse a well-conditioned eigendecomposition instead.
-#' The direct exponential also handles defective matrices.
+#' If large contributions nearly cancel when computing a compartment
+#' amount from the eigenvectors, the solver retries the interval using
+#' the direct matrix exponential. This safeguard cannot detect every
+#' loss of precision. The direct method also handles defective matrices.
 #'
 #' @return 
 #' When `name` is `NULL`, a character string with the solver name (`NA` for 

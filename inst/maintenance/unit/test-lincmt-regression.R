@@ -86,3 +86,74 @@ test_that("solver precedence and time dependence survive solver changes", {
   /* SOLVERTIME */'
   expect_equal(solver(read()), "expm")
 })
+
+test_that("small downstream amounts survive cancellation in real and complex modes", {
+  mod <- mcode("lin-modes", '
+  $PARAM K12 = 1e-6, K23 = 2e-6, K31 = 0
+  $CMT A B C
+  $LINCMT
+  ', quiet = TRUE)
+  # Enter the eigen path after two distinct intervals, then alternate
+  # irregular steps with repeats of the last direct transition.
+  t <- c(0, 1, 3, 7, 11, 13, 18, 21, 24, 31)
+  for(amt in c(1e12, 1e15)) {
+    d <- data.frame(ID = 1, time = t, evid = as.integer(t == 0),
+                    cmt = 1, amt = amt * (t == 0))
+    k <- 1 / sqrt(amt)
+    out <- mrgsim_df(mod, d, init = list(C = 1), param = list(K12 = k, K23 = 2*k))
+    expected <- 1 + amt * (-expm1(-k*t))^2
+    expect_lt(max(abs(out$C / expected - 1)), 1e-10)
+
+    # Equal rates around a loop give a Poisson number of transfers.
+    # C is occupied after 2, 5, 8, ... transfers. Here k*t <= 3.1e-5.
+    out <- mrgsim_df(mod, d, param = list(K12 = k, K23 = k, K31 = k))
+    expected <- amt * (dpois(2, k*t) + dpois(5, k*t))
+    expect_lt(max(abs(out$C - expected) / pmax(1, expected)), 1e-10)
+  }
+})
+
+test_that("repeated intervals respect input and matrix changes after decomposition", {
+  mod <- mcode("lin-transition", '
+  $PARAM K10 = 0.2, INPUT = 0
+  $CMT A
+  $LINCMT
+  dxdt_A += INPUT;
+  ', quiet = TRUE)
+  # Both matrices reach the eigen path with dt = 2. The second must
+  # discard the first matrix's factors even though the interval matches.
+  d <- data.frame(
+    ID = 1,
+    time = cumsum(c(0, 1, 2, 3, 2, 2, 2, 2, 1, 3, 2, 2, 2)),
+    K10 = c(rep(0.25, 8), rep(0.125, 5)),
+    INPUT = c(0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 0, 0)
+  )
+  out <- mrgsim_df(mod, d, init = list(A = 10), nocb = TRUE)
+  expected <- 10
+  for(i in 2:nrow(d)) {
+    z <- -d$K10[i] * (d$time[i] - d$time[i-1])
+    expected[i] <- expected[i-1] * exp(z) - d$INPUT[i] * expm1(z) / d$K10[i]
+  }
+  expect_equal(out$A, expected, tolerance = 1e-12)
+
+  expect_error(mrgsim(mod, param = list(K10 = 1e25, INPUT = 1e280), end = 1),
+               "non-finite.*probe.*scale")
+  expect_error(mrgsim(mod, param = list(K10 = -1000), end = 1),
+               "matrix exponential")
+  # The exponential is finite until the normalized input column is rescaled.
+  expect_error(mrgsim(mod, param = list(K10 = 0, INPUT = 1e308), end = 2, delta = 2),
+               "non-finite matrix exponential")
+})
+
+test_that("a one-bit change in a transfer rate invalidates the transition", {
+  mod <- mcode("lin-reservoir", '
+  $PARAM K12 = 0.25, OUT = 0
+  $CMT A B
+  $LINCMT
+  dxdt_A = 0;
+  dxdt_B -= OUT;
+  ', quiet = TRUE)
+  d <- data.frame(ID = 1, time = 0:2, K12 = c(0.25, 0.25, 0.25 + 2^-54))
+  out <- mrgsim_df(mod, d, init = list(A = 2^54), param = list(OUT = 2^52),
+                   nocb = TRUE)
+  expect_equal(out$B, c(0, 0, 1))
+})

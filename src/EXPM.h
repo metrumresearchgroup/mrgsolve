@@ -36,14 +36,15 @@ private:
 
   // Last transition, valid while A, total input and interval are unchanged.
   arma::mat transition;
-  double last_dt = -1;
+  double transition_dt = -1;
 
   // Use the same calculation for real eigenvalues and conjugate pairs.
   template<typename T> struct Eigen {
-    arma::Col<T> values, modes;
+    arma::Col<T> values, modes, decay, response;
+    double cached_dt = -1;
     arma::Mat<T> vectors, inverse;
     void prepare(const arma::Col<T>& lambda, const arma::Mat<T>& V);
-    void advance(const double* y, const arma::vec& input, double dt, arma::vec& next);
+    bool advance(const double* y, const arma::vec& input, double dt, arma::vec& next);
   };
   Eigen<double> real;
   Eigen<arma::cx_double> complex_pair;

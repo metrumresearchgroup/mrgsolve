@@ -25,6 +25,11 @@ EXPM::EXPM(int neq) :
   n(neq), candidate(n,n), offset(n, arma::fill::zeros), input(n, arma::fill::zeros),
   state(n), deriv(n), next(n) {}
 
+static void nonfinite_probe(double step) {
+  Rcpp::stop("[mrgsolve] non-finite derivative probe at amount scale %.6g; "
+             "check rates, inputs and units.", step);
+}
+
 // Sample the derivative at a mixture of amounts to catch common nonlinear
 // terms. This is a diagnostic, not a proof for arbitrary model code.
 void EXPM::check_linear(odeproblem* prob, double time, double step) {
@@ -38,11 +43,11 @@ void EXPM::check_linear(odeproblem* prob, double time, double step) {
       expected += term;
       scale += std::abs(term);
     }
-    if(!std::isfinite(scale) || !std::isfinite(deriv[i]) ||
-       std::abs(deriv[i] - expected) > 1e-9 * scale) {
+    if(!std::isfinite(scale) || !std::isfinite(deriv[i])) nonfinite_probe(step);
+    if(std::abs(deriv[i] - expected) > 1e-9 * scale) {
       Rcpp::stop("[mrgsolve] the model is not linear in the compartments; "
                  "the expm solver requires a linear system; use "
-                 "solver = \"lsoda\" for this model.");
+                 "solver = \"lsoda\" for this model (probe scale %.6g).", step);
     }
   }
 }
@@ -76,6 +81,7 @@ void EXPM::probe_system(odeproblem* prob, double time) {
   const bool new_matrix = A.is_empty() ||
     !std::equal(candidate.begin(), candidate.end(), A.begin());
   if(new_matrix || new_offset) {
+    if(!candidate.is_finite()) nonfinite_probe(h);
     check_linear(prob, time, 1);
     if(h != 1) check_linear(prob, time, h);
   }
@@ -84,12 +90,12 @@ void EXPM::probe_system(odeproblem* prob, double time) {
     misses = 0;
     real.values.reset();
     complex_pair.values.reset();
-    last_dt = -1;
+    transition_dt = -1;
   }
   for(int i = 0; i < n; ++i) {
     const double rate = offset[i] + prob->R0[i] * prob->On[i];
     if(!std::isfinite(rate)) Rcpp::stop("[mrgsolve] non-finite input rate.");
-    if(rate != input[i]) last_dt = -1;
+    if(rate != input[i]) transition_dt = -1;
     input[i] = rate;
   }
 }
@@ -177,6 +183,9 @@ void EXPM::Eigen<T>::prepare(const arma::Col<T>& lambda, const arma::Mat<T>& V) 
   if(!std::isfinite(condition) || condition >= 1e3) return;
   vectors = V;
   modes.set_size(lambda.n_elem);
+  decay.set_size(lambda.n_elem);
+  response.set_size(lambda.n_elem);
+  cached_dt = -1;
   values = lambda;
 }
 
@@ -206,30 +215,51 @@ static arma::cx_double phi1(arma::cx_double z) {
 
 // In eigenvector coordinates each component solves x' = lambda*x + r.
 template<typename T>
-void EXPM::Eigen<T>::advance(const double* y, const arma::vec& input,
-                             double dt, arma::vec& next) {
+bool EXPM::Eigen<T>::advance(const double* y, const arma::vec& input,
+                            double dt, arma::vec& next) {
   const int n = values.n_elem;
+  // These factors depend only on the eigenvalues and dt. A change in
+  // input requires a new projection, but leaves both factors valid.
+  if(cached_dt != dt) {
+    for(int i = 0; i < n; ++i) {
+      const T z = values[i] * dt;
+      decay[i] = std::exp(z);
+      response[i] = dt * phi1(z);
+    }
+    cached_dt = dt;
+  }
   for(int i = 0; i < n; ++i) {
     T x = 0, r = 0;
     for(int j = 0; j < n; ++j) {
       x += inverse(i,j) * y[j];
       r += inverse(i,j) * input[j];
     }
-    const T z = values[i] * dt;
-    modes[i] = std::exp(z) * x + dt * phi1(z) * r;
+    modes[i] = decay[i] * x + response[i] * r;
   }
   for(int i = 0; i < n; ++i) {
     T sum = 0;
-    for(int j = 0; j < n; ++j) sum += vectors(i,j) * modes[j];
+    double magnitude = 0;
+    for(int j = 0; j < n; ++j) {
+      const T term = vectors(i,j) * modes[j];
+      magnitude += std::abs(std::real(term)) + std::abs(std::imag(term));
+      sum += term;
+    }
+    // A well-conditioned basis can still lose a small compartment when
+    // reconstructing it from large modes. Retry the whole advance directly
+    // if cancellation costs more than about four decimal digits.
     next[i] = std::real(sum);
+    if(!std::isfinite(magnitude) || magnitude > 1e4 * std::abs(next[i])) {
+      return false;
+    }
   }
+  return true;
 }
 
 // For x' = A x + R, the last column of exp([A R; 0 0] dt) is the
 // response to R. It is linear in R. Normalize that column before taking
 // the exponential so that changing amount units cannot cause overscaling.
 void EXPM::advance_direct(const double* y, double dt) {
-  if(dt != last_dt) {
+  if(dt != transition_dt) {
     const double size = arma::norm(input, "inf");
     const int m = size > 0 ? n+1 : n;
     arma::mat X(m, m, arma::fill::zeros);
@@ -245,7 +275,11 @@ void EXPM::advance_direct(const double* y, double dt) {
       transition.col(n).head(n) *= dt;
       transition.col(n).head(n) *= size;
     }
-    last_dt = dt;
+    if(!transition.is_finite()) {
+      Rcpp::stop("[mrgsolve] non-finite matrix exponential for dt = %.6g; "
+                 "check rates, inputs and interval length.", dt);
+    }
+    transition_dt = dt;
   }
   for(int i = 0; i < n; ++i) {
     double sum = transition.n_cols > A.n_cols ? transition(i,n) : 0;
@@ -260,17 +294,20 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
   // Try once on the third cache miss for this matrix. A regular grid
   // can reuse its first transition indefinitely without a decomposition.
   constexpr int threshold = 3;
-  if(dt != last_dt && misses < threshold) {
-    ++misses;
-    if(misses == threshold) decompose();
+  const double* y = prob->Y.data();
+  bool advanced = false;
+  if(dt != transition_dt) {
+    if(misses < threshold) {
+      ++misses;
+      if(misses == threshold) decompose();
+    }
+    if(!real.values.is_empty()) {
+      advanced = real.advance(y, input, dt, next);
+    } else if(!complex_pair.values.is_empty()) {
+      advanced = complex_pair.advance(y, input, dt, next);
+    }
   }
-  if(!real.values.is_empty()) {
-    real.advance(prob->Y.data(), input, dt, next);
-  } else if(!complex_pair.values.is_empty()) {
-    complex_pair.advance(prob->Y.data(), input, dt, next);
-  } else {
-    advance_direct(prob->Y.data(), dt);
-  }
+  if(!advanced) advance_direct(y, dt);
   if(!next.is_finite()) {
     Rcpp::stop("[mrgsolve] non-finite expm result; check rates and amounts.");
   }
