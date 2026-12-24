@@ -157,3 +157,54 @@ test_that("a one-bit change in a transfer rate invalidates the transition", {
                    nocb = TRUE)
   expect_equal(out$B, c(0, 0, 1))
 })
+
+test_that("random linear systems agree with direct advances on the largest-amount scale", {
+  mod <- mcode("lin-normwise", '
+  $PARAM K10 = 0.5, K12 = 0.25, K23 = 0.125, K34 = 0.25, INPUT = 0
+  $CMT A B C D
+  $LINCMT
+  dxdt_A += INPUT;
+  ', quiet = TRUE)
+  cmts <- c("A", "B", "C", "D")
+  set.seed(3907)
+  for(trial in seq_len(12)) {
+    # Each matrix sees a direct transition hit, then three distinct intervals.
+    # Revisit the last direct transition and change input at a repeated eigen dt.
+    dt <- rep(c(1, 1, 2, 3, 2, 3, 3), 2)
+    d <- data.frame(ID = 1, time = c(0, cumsum(dt)),
+                    INPUT = c(0, rep(c(0, 0, 0, 0, 0, 0, 4), 2)))
+    # Dyadic rates keep the reconstructed matrix exact when the input changes.
+    for(k in c("K10", "K12", "K23", "K34")) {
+      rates <- sample(1:32, 2) / 64
+      d[[k]] <- rep(rates, c(8, 7))
+    }
+    initial <- setNames(10^runif(4, -4, 8), cmts)
+    out <- mrgsim_df(mod, d, init = as.list(initial), nocb = TRUE)
+    expected <- matrix(0, nrow(d), length(cmts), dimnames = list(NULL, cmts))
+    expected[1, ] <- initial
+    for(i in seq_along(dt)) {
+      # A fresh simulation with just one advance always uses the direct method.
+      pars <- as.list(d[i + 1, names(param(mod)), drop = FALSE])
+      step <- mrgsim_df(mod, init = as.list(expected[i, ]), param = pars,
+                        end = dt[i], delta = dt[i])
+      expected[i + 1, ] <- unlist(step[2, cmts])
+    }
+    error <- abs(as.matrix(out[cmts]) - expected)
+    expect_lt(max(error / apply(abs(expected), 1, max)), 1e-11)
+  }
+})
+
+test_that("direct-only propagation preserves a small upstream terminal amount", {
+  mod <- mcode("lin-direct-tail", '
+  $PARAM K12=.024, K13=.81, K10=1.36, K21=.023, K23=.56, K24=.002, K20=1.17,
+         K34=.01, K30=2.54, K43=1.03
+  $CMT A B C D
+  $LINCMT
+  ', solver = "expm_full", quiet = TRUE)
+  expect_identical(solver(mod), "expm_full")
+  obs <- data.frame(ID = 1, time = c(0, 0.01, 0.03, 0.1, 7, 10.5))
+  # No path connects D to B. A single direct advance supplies the reference.
+  ref <- mrgsim_df(mod, end = 10.5, delta = 10.5, init = list(B = 36))
+  out <- mrgsim_df(mod, obs, init = list(B = 36, D = 3e14))
+  expect_lt(abs(tail(out$B, 1) / tail(ref$B, 1) - 1), 1e-12)
+})

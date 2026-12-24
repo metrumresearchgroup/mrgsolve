@@ -9,7 +9,7 @@ solver(.x, name = NULL, ...)
 \arguments{
 \item{.x}{a model object.}
 
-\item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"};
+\item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, \code{"expm"}, or \code{"expm_full"};
 if \code{NULL} (the default), the current solver is returned.}
 
 \item{...}{other model settings to update, for example \code{rtol} or \code{atol};
@@ -44,6 +44,9 @@ a \verb{$LINCMT} block, where the \code{dxdt} equations are generated from rate
 constants; the model must be linear in the compartments. The block
 selects it by default and \code{solver(mod, "lsoda")} switches back to an ODE
 solver. The \code{rtol}, \code{atol} and \code{maxsteps} settings do not apply.
+\item \code{"expm_full"} uses the direct matrix exponential at every advance of
+a \verb{$LINCMT} model and reuses the transition for identical intervals,
+matrices and inputs. Use it when accuracy in small compartments matters.
 }
 
 Choosing a solver:
@@ -54,8 +57,8 @@ sure.
 times) or \code{"vern"} (tighter tolerances or sparse output times) and compare
 the run time with \code{"lsoda"}. Set \code{verbose = TRUE} to see the number of
 steps taken.
-\item For a linear model (\verb{$LINCMT}) use \code{"expm"} unless you need to
-compare with an ODE solver.
+\item For a linear model (\verb{$LINCMT}) start with \code{"expm"}. Compare with
+\code{"expm_full"} to check a small compartment's trajectory.
 }
 
 A solver is never switched automatically; if \code{"tsit"} or \code{"vern"} cannot
@@ -91,8 +94,11 @@ and interval are unchanged. For repeated calculations with the same
 matrix it can reuse a well-conditioned eigendecomposition instead.
 If large contributions nearly cancel when computing a compartment
 amount from the eigenvectors, the solver retries the interval using
-the direct matrix exponential. This safeguard cannot detect every
-loss of precision. The direct method also handles defective matrices.
+the direct matrix exponential. The direct method also handles defective matrices.
+
+The eigen path targets accuracy relative to the largest absolute compartment
+amount at each output time. A much smaller amount can have a larger relative
+error even with the cancellation safeguard.
 }
 
 \examples{

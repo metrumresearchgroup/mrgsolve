@@ -25,11 +25,13 @@ class odeproblem;
 
 class EXPM {
 public:
-  explicit EXPM(int neq);
+  static constexpr int direct_advan = 105;
+  EXPM(int neq, bool use_eigen);
   void update(odeproblem* prob, double tfrom, double tto);
 
 private:
   const int n;
+  const bool use_eigen;
   // The derivative function is A y + offset, before external infusions.
   arma::mat A, candidate;
   arma::vec offset, input, state, deriv, next;

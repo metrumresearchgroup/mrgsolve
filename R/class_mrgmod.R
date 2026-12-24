@@ -173,7 +173,7 @@ solver_name <- function(x) {
 #' Setting the solver is the same as `update(.x, solver = name)`.
 #' 
 #' @param .x a model object.
-#' @param name the solver to use: `"lsoda"`, `"tsit"`, `"vern"`, or `"expm"`; 
+#' @param name the solver to use: `"lsoda"`, `"tsit"`, `"vern"`, `"expm"`, or `"expm_full"`;
 #' if `NULL` (the default), the current solver is returned.
 #' @param ... other model settings to update, for example `rtol` or `atol`; 
 #' passed to [update()]; only scalar tolerances can be set this way; use 
@@ -197,7 +197,10 @@ solver_name <- function(x) {
 #'   constants; the model must be linear in the compartments. The block 
 #'   selects it by default and `solver(mod, "lsoda")` switches back to an ODE 
 #'   solver. The `rtol`, `atol` and `maxsteps` settings do not apply.
-#' 
+#' * `"expm_full"` uses the direct matrix exponential at every advance of
+#'   a `$LINCMT` model and reuses the transition for identical intervals,
+#'   matrices and inputs. Use it when accuracy in small compartments matters.
+#'
 #' Choosing a solver:
 #' 
 #' * Start with `"lsoda"`; use it for any stiff model and whenever you are not 
@@ -206,8 +209,8 @@ solver_name <- function(x) {
 #'   times) or `"vern"` (tighter tolerances or sparse output times) and compare 
 #'   the run time with `"lsoda"`. Set `verbose = TRUE` to see the number of 
 #'   steps taken.
-#' * For a linear model (`$LINCMT`) use `"expm"` unless you need to 
-#'   compare with an ODE solver.
+#' * For a linear model (`$LINCMT`) start with `"expm"`. Compare with
+#'   `"expm_full"` to check a small compartment's trajectory.
 #' 
 #' A solver is never switched automatically; if `"tsit"` or `"vern"` cannot 
 #' solve the problem (too many steps or a step size that becomes too small, for 
@@ -241,8 +244,11 @@ solver_name <- function(x) {
 #' matrix it can reuse a well-conditioned eigendecomposition instead.
 #' If large contributions nearly cancel when computing a compartment
 #' amount from the eigenvectors, the solver retries the interval using
-#' the direct matrix exponential. This safeguard cannot detect every
-#' loss of precision. The direct method also handles defective matrices.
+#' the direct matrix exponential. The direct method also handles defective matrices.
+#'
+#' The eigen path targets accuracy relative to the largest absolute compartment
+#' amount at each output time. A much smaller amount can have a larger relative
+#' error even with the cancellation safeguard.
 #'
 #' @return 
 #' When `name` is `NULL`, a character string with the solver name (`NA` for 

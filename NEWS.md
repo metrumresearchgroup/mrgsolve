@@ -8,6 +8,11 @@
   and requires linear dynamics with constant coefficients and inputs during
   each advance. Use `solver(mod, "lsoda")` to integrate the same equations
   numerically, including models extended with nonlinear terms.
+- The `"expm"` eigen path targets accuracy relative to the largest compartment
+  amount at each output time. It retries the interval with the direct matrix
+  exponential when large terms nearly cancel. Much smaller compartments can
+  still have larger relative errors. Select `solver(mod, "expm_full")` to use
+  the direct matrix exponential throughout. See `?solver` for details.
 
 - Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
   5(4) explicit Runge-Kutta solver for non-stiff models, 

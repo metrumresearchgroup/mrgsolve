@@ -18,7 +18,9 @@ constant inputs. It then uses the matrix exponential to calculate the
 compartment amounts at the end of the interval without taking numerical
 integration steps.
 
-The settings \code{rtol}, \code{atol} and \code{maxsteps} do not apply to \code{"expm"}.
+Select \code{solver = "expm_full"} to use the direct matrix exponential on
+every interval. The settings \code{rtol}, \code{atol} and \code{maxsteps} do not apply
+to either matrix exponential solver.
 You can also select an ODE solver explicitly to integrate the same
 equations numerically.
 

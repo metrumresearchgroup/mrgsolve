@@ -24,6 +24,7 @@ SolverSet::SolverSet(int advan, int neq, const Rcpp::S4& mod) {
   switch(advan) {
   case 54: type = SolverType::tsit54; break;
   case 76: type = SolverType::vern76; break;
+  case EXPM::direct_advan:
   case 5:  type = SolverType::expm;   break;
   default: type = SolverType::lsoda; // 13, and closed-form models (unused)
   }
@@ -38,7 +39,7 @@ SolverSet::SolverSet(int advan, int neq, const Rcpp::S4& mod) {
     vern76.reset(new VERN76(neq, mod));
     break;
   case SolverType::expm:
-    expm.reset(new EXPM(neq));
+    expm.reset(new EXPM(neq, advan != EXPM::direct_advan));
     break;
   }
 }

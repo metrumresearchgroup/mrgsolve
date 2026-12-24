@@ -394,7 +394,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     spec[["ODE"]] <- c(spec[["ODE"]], paste0("dxdt_", vcmt, "=0;"))
   }
   if(lincmt) {
-    if(x@advan == GLOBALS$SOLVERS[["expm"]]) check_expm(x)
+    if(solver_name(x) %in% c("expm", "expm_full")) check_expm(x)
     lineq <- lincmt_spec(x, build, spec)
     spec[["ODE"]] <- c(lineq, spec[["ODE"]])
     x@shlib[["lincmt"]][["equations"]] <- lineq

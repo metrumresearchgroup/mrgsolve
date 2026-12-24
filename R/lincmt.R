@@ -214,7 +214,7 @@ lincmt_info <- function(code, plugins) {
 check_expm <- function(x) {
   info <- shlib(x)[["lincmt"]]
   if(is.null(info)) {
-    stop('solver = "expm" requires a linear model with a $LINCMT block.', call. = FALSE)
+    stop('The matrix exponential solver requires a linear model with a $LINCMT block.', call. = FALSE)
   }
   if(info$uses_time) {
     stop(

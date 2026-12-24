@@ -624,6 +624,7 @@ test_that("solver() switches a $LINCMT model between expm and the ODE solvers", 
   expect_equal(solver(m), "expm")
   # a model not written with the rate constants can't be set to expm
   expect_error(solver(house(), "expm"), "LINCMT")
+  expect_error(solver(house(), "expm_full"), "LINCMT")
   expect_error(update(house(), solver = "expm"), "LINCMT")
 })
 

@@ -21,8 +21,8 @@
 #include <cmath>
 #include <limits>
 
-EXPM::EXPM(int neq) :
-  n(neq), candidate(n,n), offset(n, arma::fill::zeros), input(n, arma::fill::zeros),
+EXPM::EXPM(int neq, bool use_eigen) :
+  n(neq), use_eigen(use_eigen), candidate(n,n), offset(n, arma::fill::zeros), input(n, arma::fill::zeros),
   state(n), deriv(n), next(n) {}
 
 static void nonfinite_probe(double step) {
@@ -296,7 +296,7 @@ void EXPM::update(odeproblem* prob, double tfrom, double tto) {
   constexpr int threshold = 3;
   const double* y = prob->Y.data();
   bool advanced = false;
-  if(dt != transition_dt) {
+  if(use_eigen && dt != transition_dt) {
     if(misses < threshold) {
       ++misses;
       if(misses == threshold) decompose();

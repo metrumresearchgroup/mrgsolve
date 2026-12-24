@@ -108,6 +108,7 @@ print_mrgmod <- function(x,verbose=FALSE,...) {
   solvername <- solver_name(x)
   if(is.na(solvername)) solvername <- "closed form"
   if(solvername == "expm") solvertxt <- "matrix exponential"
+  if(solvername == "expm_full") solvertxt <- "direct matrix exponential"
   solverheader <- sprintf(print_leading, paste0("  ", solvername, ":"))
   solvertxt <- paste0(solverheader, solvertxt)
   
