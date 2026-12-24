@@ -12,9 +12,9 @@ solver(.x, name = NULL, ...)
 \item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, or \code{"vern"}; if \code{NULL}
 (the default), the current solver is returned.}
 
-\item{...}{other model settings to update, for example \code{rtol} or \code{atol};
-passed to \code{\link[=update]{update()}}; only scalar tolerances can be set this way; use
-\code{\link[=custom_tol]{custom_tol()}} and friends for vector tolerances.}
+\item{...}{Other model settings passed to \code{\link[=update]{update()}} when \code{name} is
+supplied, including \code{rtol}, \code{atol}, and \code{stiffsteps}. Only scalar tolerances
+can be set this way. Use \code{\link[=custom_tol]{custom_tol()}} for vector tolerances.}
 }
 \value{
 When \code{name} is \code{NULL}, a character string with the solver name (\code{NA} for
@@ -35,10 +35,7 @@ models.
 models.
 }
 
-A solver is never switched automatically; if \code{"tsit"} or \code{"vern"} cannot
-solve the problem (for example, the model is stiff) the simulation stops and
-you should use \code{"lsoda"}. See \link{solversettings} for more detail on the
-solvers and how the other settings apply to each.
+See \link{solversettings} for details on the settings available for each solver.
 
 Tolerances can be set for individual compartments with \code{\link[=custom_tol]{custom_tol()}},
 \code{\link[=custom_rtol]{custom_rtol()}} and \code{\link[=custom_atol]{custom_atol()}}; these apply to all of the solvers.
@@ -46,6 +43,47 @@ Tolerances can be set for individual compartments with \code{\link[=custom_tol]{
 Models that are not solved with ODEs (closed-form \verb{$PKMODEL} models) have no
 solver; \code{solver()} returns \code{NA} for these and it is an error to set one.
 }
+\section{Stiffness detection}{
+
+The explicit solvers \code{"tsit"} and \code{"vern"} check whether numerical
+stability forces them to take smaller steps than the requested accuracy
+would require. Only these two solvers use \code{stiffsteps}. The default solver,
+\code{"lsoda"}, automatically switches between non-stiff and stiff methods.
+
+Even a simple PK model can require many small steps to keep the numerical
+solution stable. For example, during a long interval between oral doses,
+rapid absorption can still limit the step size after the depot is nearly
+empty.
+
+The solver uses two stages of an accepted step to estimate the magnitude
+of the dominant eigenvalue of the Jacobian. It multiplies this estimate by
+the step size and counts the step as stiff if the product exceeds the
+solver's stability threshold. The solver skips steps capped by \code{hmax} or
+shortened to reach a target time.
+
+\code{stiffsteps} sets how many consecutive checks must indicate stiffness
+before the simulation stops (default 100). A check below or at the
+threshold resets the count. For example, \code{"tsit"} reports the following
+error when the count reaches \code{stiffsteps}.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{[mrgsolve] tsit returned with negative istate: -11
+  the model looks stiff: the step size is limited by stability, not accuracy.
+  use solver = "lsoda", or set stiffsteps = 0 to turn this check off.
+
+Error: simulation terminated.
+}\if{html}{\out{</div>}}
+
+We recommend rerunning the simulation with \code{solver = "lsoda"}.
+To keep the same explicit solver, rerun with \code{stiffsteps = 0} to disable
+the check. Integration may be slow and the \code{maxsteps} limit still applies.
+For example, if \code{mod} uses \code{"tsit"} or \code{"vern"}, keep your original
+simulation arguments and add one of these settings.
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{mrgsim(mod, solver = "lsoda")
+mrgsim(mod, stiffsteps = 0)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 mod <- house()
 
