@@ -762,7 +762,7 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' @param auc logical; if `TRUE`, the model has one extra, trailing 
 #' compartment (named `AUC` unless you name compartments yourself; see 
 #' **Details**) that accumulates the area under the central compartment concentration 
-#' curve (amount in the central compartment divided by the central volume).
+#' curve.
 #' @param env parse environment.
 #' @param pos block position number.
 #' @param ... not used.
@@ -808,15 +808,14 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' block (or pass `cmt`) listing _all_ compartments with the AUC compartment 
 #' last; `$PKMODEL` only checks the number of compartments, not their names. 
 #' With `auc = FALSE` the number of compartments must match the PK model 
-#' exactly; a compartment named `AUC` is not treated specially.
+#' exactly.
 #'
 #' The AUC is held at its current value (not accumulated) while advancing 
 #' to steady state; this matches an ODE AUC compartment with `dxdt_AUC` set 
 #' to zero when `SS_ADVANCE` is true, including for `ss = 2`, where the 
 #' incoming state is added to the steady-state amounts as for any other 
-#' compartment. The AUC compartment 
-#' can be turned off (and cleared) with an `evid = 2` record and negative 
-#' `cmt`.
+#' compartment. The AUC compartment can be turned off (and cleared) with an 
+#' `evid = 2` record and negative `cmt`.
 #'
 #' @examples
 #' \dontrun{
@@ -844,6 +843,7 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
                     trans = NULL, auc = FALSE, env = list(), pos = 1, ...) {
   
+  auc <- isTRUE(auc)
   if(is.numeric(advan)) {
     if(!(advan %in% c(1, 2, 3, 4, 11, 12))) {
       msg <- "advan must be 1, 2, 3, 4, 11, or 12."
@@ -866,7 +866,7 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     # check_pkmodel() validates the count; only infer ncmt when not supplied
     cmt <- cvec_cs(cmt)
     if(is.null(advan) && missing(ncmt)) {
-      ncmt <- length(cmt) - as.integer(depot) - as.integer(isTRUE(auc))
+      ncmt <- length(cmt) - as.integer(depot) - as.integer(auc)
     }
     init <- as.list(vector(mode = "numeric", length = length(cmt)))
     names(init) <- cmt
@@ -891,7 +891,7 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     advan <- pick_advan(ncmt, depot)
   }
   stopifnot(ncmt %in% c(1L, 2L, 3L))
-  return(list(advan = advan, trans = trans, n = ncmt, auc = isTRUE(auc)))
+  return(list(advan = advan, trans = trans, n = ncmt, auc = auc))
 }
 
 #' Solve a linear compartment model by matrix exponential

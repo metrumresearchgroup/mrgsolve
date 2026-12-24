@@ -191,3 +191,21 @@ is reported as `E` and the run continues.
 - Models with more than 3 PK compartments, nonlinear models (expm and pkmodel
   do not apply)
 - Per-column error reporting (the table shows the worst column only)
+
+## Stiff three-compartment IV benchmark
+
+Run `Rscript stiff-bench.R` from this directory with mrgsolve and
+microbenchmark installed. The script compiles `stiff-pk.cpp` once and switches
+the same model between expm and LSODA. The default fast distribution clearance
+is 10 L/h. The script varies QF from 0.5 to 100 L/h at fixed hourly output,
+including the original 100 L/h stress case. The reported stiffness ratio
+is the fastest decay rate divided by the slowest at nominal clearance.
+Run `Rscript stiff-bench.R --grids` to compare 6, 1 and 0.1 hour output
+intervals at the default QF. A separate
+single-dose run with `ixpr = 1` reports LSODA method switches.
+
+The benchmark gives 2,000 subjects seven daily 100 mg boluses with lognormal
+clearance (median 0.5 L/h, log SD 0.25). Rates stay fixed within each subject.
+For each scenario it checks the largest absolute difference divided by
+the peak magnitude of each output, then times five simulations per solver
+in randomized order. Times include data frame output and exclude compilation.
