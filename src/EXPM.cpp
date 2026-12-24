@@ -19,10 +19,10 @@
 #include "odeproblem.h"
 #include <algorithm>
 #include <cmath>
-
+#include <limits>
 
 EXPM::EXPM(int neq) :
-  n(neq), candidate(n,n), offset(n), input(n, arma::fill::zeros),
+  n(neq), candidate(n,n), offset(n, arma::fill::zeros), input(n, arma::fill::zeros),
   state(n), deriv(n), next(n) {}
 
 // Sample the derivative at a mixture of amounts to catch common nonlinear
@@ -53,12 +53,18 @@ void EXPM::check_linear(odeproblem* prob, double time, double step) {
 // even small coefficients survive subtraction. Homogeneous systems use h=1.
 void EXPM::probe_system(odeproblem* prob, double time) {
   state.zeros();
-  prob->call_derivs_no_infusion(&time, state.memptr(), offset.memptr());
+  prob->call_derivs_no_infusion(&time, state.memptr(), deriv.memptr());
+  const bool new_offset = !std::equal(deriv.begin(), deriv.end(), offset.begin());
+  if(new_offset) offset = deriv;
   if(!offset.is_finite()) Rcpp::stop("[mrgsolve] non-finite model input.");
   const double size = arma::norm(offset, "inf");
   double h = 1;
   if(size > 0) {
-    const int exponent = std::min(std::ilogb(size) + 40, 960);
+    // Separate the offset and the probe by one mantissa. Leave the same
+    // headroom for multiplication by large rates near the exponent limit.
+    using limits = std::numeric_limits<double>;
+    const int exponent = std::min(std::ilogb(size) + limits::digits,
+                                  limits::max_exponent - limits::digits);
     h = std::ldexp(1.0, std::max(0, exponent));
   }
   for(int j = 0; j < n; ++j) {
@@ -67,10 +73,17 @@ void EXPM::probe_system(odeproblem* prob, double time) {
     state[j] = 0;
     for(int i = 0; i < n; ++i) candidate(i,j) = (deriv[i] - offset[i]) / h;
   }
-  if(A.is_empty() || !std::equal(candidate.begin(), candidate.end(), A.begin())) {
+  const bool new_matrix = A.is_empty() ||
+    !std::equal(candidate.begin(), candidate.end(), A.begin());
+  if(new_matrix || new_offset) {
     check_linear(prob, time, 1);
     if(h != 1) check_linear(prob, time, h);
+  }
+  if(new_matrix) {
     A = candidate;
+    misses = 0;
+    real.values.reset();
+    complex_pair.values.reset();
     last_dt = -1;
   }
   for(int i = 0; i < n; ++i) {
@@ -81,23 +94,161 @@ void EXPM::probe_system(odeproblem* prob, double time) {
   }
 }
 
+namespace {
+// Largest augmented matrix (n + 1) handled by expm_small(); it costs about
+// 19 m^3 flops and beats arma::expmat only up to m ~ 9 (benchmarked: 3x faster
+// at m = 3, even at m = 10, 2x slower at m = 16)
+static const int EXPM_MAX = 9;
+
+// Column-major C = A * B.
+static inline void matmul(const double* A, const double* B, double* C, int m) {
+  for(int i = 0; i < m; ++i) {
+    for(int j = 0; j < m; ++j) {
+      double sum = 0.0;
+      for(int l = 0; l < m; ++l) sum += B[i * m + l] * A[l * m + j];
+      C[i * m + j] = sum;
+    }
+  }
+}
+
+// E = exp(X) for a column-major m x m matrix with m <= EXPM_MAX. Scale so that
+// the 1-norm is at most 1/4, sum the Taylor series (degree 12; truncation
+// error ~1e-18) with the Paterson-Stockmeyer scheme (powers B^2..B^4, then
+// Horner in B^4: 6 matrix products rather than 12), then square back up.
+// Returns false if X has non-finite elements.
+static bool expm_small(const double* X, const int m, double* E) {
+  double B[4][EXPM_MAX * EXPM_MAX], P[EXPM_MAX * EXPM_MAX],
+    Q[EXPM_MAX * EXPM_MAX], C[EXPM_MAX * EXPM_MAX];
+  static const double c[13] = {
+    1.0, 1.0, 1.0 / 2, 1.0 / 6, 1.0 / 24, 1.0 / 120, 1.0 / 720, 1.0 / 5040,
+    1.0 / 40320, 1.0 / 362880, 1.0 / 3628800, 1.0 / 39916800, 1.0 / 479001600
+  };
+  const int mm = m * m;
+  double nrm = 0.0;
+  for(int j = 0; j < m; ++j) {
+    double col = 0.0;
+    for(int i = 0; i < m; ++i) col += std::fabs(X[j * m + i]);
+    nrm = std::max(nrm, col);
+  }
+  if(!std::isfinite(nrm)) return false;
+  int s = 0;
+  double scale = 1.0;
+  while(nrm * scale > 0.25) {
+    scale *= 0.5;
+    ++s;
+  }
+  // B[k] holds B^(k+1)
+  for(int k = 0; k < mm; ++k) B[0][k] = X[k] * scale;
+  matmul(B[0], B[0], B[1], m);
+  matmul(B[1], B[0], B[2], m);
+  matmul(B[2], B[0], B[3], m);
+
+  // C_j = sum_{i<4} c[4j + i] B^i for j = 0, 1, 2; C_3 = c[12] I
+  // P = ((C_3 B^4 + C_2) B^4 + C_1) B^4 + C_0
+  for(int k = 0; k < mm; ++k) P[k] = 0.0;
+  for(int i = 0; i < m; ++i) P[i * m + i] = c[12];
+  for(int j = 2; j >= 0; --j) {
+    matmul(P, B[3], Q, m);
+    for(int k = 0; k < mm; ++k) {
+      C[k] = c[4 * j + 1] * B[0][k] + c[4 * j + 2] * B[1][k] +
+        c[4 * j + 3] * B[2][k];
+    }
+    for(int i = 0; i < m; ++i) C[i * m + i] += c[4 * j];
+    for(int k = 0; k < mm; ++k) P[k] = Q[k] + C[k];
+  }
+
+  for(int r = 0; r < s; ++r) {
+    matmul(P, P, Q, m);
+    for(int k = 0; k < mm; ++k) P[k] = Q[k];
+  }
+  for(int k = 0; k < mm; ++k) E[k] = P[k];
+  return true;
+}
+
+} // namespace
+
+// Only use a well-conditioned eigenbasis. The direct exponential also
+// handles defective systems and is the fallback if LAPACK fails.
+template<typename T>
+void EXPM::Eigen<T>::prepare(const arma::Col<T>& lambda, const arma::Mat<T>& V) {
+  if(!arma::inv(inverse, V)) return;
+  const double condition = arma::norm(V, 1) * arma::norm(inverse, 1);
+  // Limit amplification of rounding errors by ill-conditioned eigenvectors.
+  if(!std::isfinite(condition) || condition >= 1e3) return;
+  vectors = V;
+  modes.set_size(lambda.n_elem);
+  values = lambda;
+}
+
+void EXPM::decompose() {
+  arma::cx_vec lambda;
+  arma::cx_mat V;
+  if(!arma::eig_gen(lambda, V, A)) return;
+  if(arma::all(arma::imag(lambda) == 0.0) &&
+     arma::all(arma::vectorise(arma::imag(V)) == 0.0)) {
+    real.prepare(arma::real(lambda), arma::real(V));
+  } else {
+    complex_pair.prepare(lambda, V);
+  }
+}
+
+static double phi1(double z) {
+  return z == 0 ? 1 : std::expm1(z) / z;
+}
+
+// There is no standard complex expm1. Use the series near zero.
+static arma::cx_double phi1(arma::cx_double z) {
+  if(std::abs(z) >= 0.1) return (std::exp(z) - 1.0) / z;
+  arma::cx_double sum = 1;
+  for(int k = 13; k >= 2; --k) sum = 1.0 + z * sum / double(k);
+  return sum;
+}
+
+// In eigenvector coordinates each component solves x' = lambda*x + r.
+template<typename T>
+void EXPM::Eigen<T>::advance(const double* y, const arma::vec& input,
+                             double dt, arma::vec& next) {
+  const int n = values.n_elem;
+  for(int i = 0; i < n; ++i) {
+    T x = 0, r = 0;
+    for(int j = 0; j < n; ++j) {
+      x += inverse(i,j) * y[j];
+      r += inverse(i,j) * input[j];
+    }
+    const T z = values[i] * dt;
+    modes[i] = std::exp(z) * x + dt * phi1(z) * r;
+  }
+  for(int i = 0; i < n; ++i) {
+    T sum = 0;
+    for(int j = 0; j < n; ++j) sum += vectors(i,j) * modes[j];
+    next[i] = std::real(sum);
+  }
+}
+
 // For x' = A x + R, the last column of exp([A R; 0 0] dt) is the
 // response to R. It is linear in R. Normalize that column before taking
 // the exponential so that changing amount units cannot cause overscaling.
 void EXPM::advance_direct(const double* y, double dt) {
   if(dt != last_dt) {
-    arma::mat X(n+1, n+1, arma::fill::zeros);
-    X.submat(0, 0, n-1, n-1) = A * dt;
     const double size = arma::norm(input, "inf");
+    const int m = size > 0 ? n+1 : n;
+    arma::mat X(m, m, arma::fill::zeros);
+    X.submat(0, 0, n-1, n-1) = A * dt;
     if(size > 0) X.col(n).head(n) = input / size;
-    if(!arma::expmat(transition, X)) {
+    transition.set_size(m,m);
+    const bool ok = m <= EXPM_MAX ?
+      expm_small(X.memptr(), m, transition.memptr()) : arma::expmat(transition, X);
+    if(!ok) {
       Rcpp::stop("[mrgsolve] matrix exponential failed; check rate constants.");
     }
-    transition.col(n).head(n) *= size * dt;
+    if(size > 0) {
+      transition.col(n).head(n) *= dt;
+      transition.col(n).head(n) *= size;
+    }
     last_dt = dt;
   }
   for(int i = 0; i < n; ++i) {
-    double sum = transition(i,n);
+    double sum = transition.n_cols > A.n_cols ? transition(i,n) : 0;
     for(int j = 0; j < n; ++j) sum += transition(i,j) * y[j];
     next[i] = sum;
   }
@@ -105,7 +256,21 @@ void EXPM::advance_direct(const double* y, double dt) {
 
 void EXPM::update(odeproblem* prob, double tfrom, double tto) {
   probe_system(prob, tfrom);
-  advance_direct(prob->Y.data(), tto - tfrom);
+  const double dt = tto - tfrom;
+  // Try once on the third cache miss for this matrix. A regular grid
+  // can reuse its first transition indefinitely without a decomposition.
+  constexpr int threshold = 3;
+  if(dt != last_dt && misses < threshold) {
+    ++misses;
+    if(misses == threshold) decompose();
+  }
+  if(!real.values.is_empty()) {
+    real.advance(prob->Y.data(), input, dt, next);
+  } else if(!complex_pair.values.is_empty()) {
+    complex_pair.advance(prob->Y.data(), input, dt, next);
+  } else {
+    advance_direct(prob->Y.data(), dt);
+  }
   if(!next.is_finite()) {
     Rcpp::stop("[mrgsolve] non-finite expm result; check rates and amounts.");
   }
