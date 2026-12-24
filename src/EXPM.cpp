@@ -25,6 +25,7 @@ EXPM::EXPM(int neq, bool use_eigen) :
   n(neq), use_eigen(use_eigen), candidate(n,n), offset(n, arma::fill::zeros), input(n, arma::fill::zeros),
   state(n), deriv(n), next(n) {}
 
+/// Report a non-finite derivative probe, with step giving the amount scale.
 static void nonfinite_probe(double step) {
   Rcpp::stop("[mrgsolve] non-finite derivative probe at amount scale %.6g; "
              "check rates, inputs and units.", step);
@@ -53,9 +54,8 @@ void EXPM::check_linear(odeproblem* prob, double time, double step) {
 }
 
 // Reconstruct every column on every advance, including at ID and SS changes.
-// A unit perturbation can disappear in f(h e_j) - f(0) when f(0) is large.
-// For affine systems choose a power of two well above the offset so that
-// even small coefficients survive subtraction. Homogeneous systems use h=1.
+// Accuracy: choose a power-of-two probe for affine systems to reduce loss of
+// small coefficients in f(h e_j) - f(0). Homogeneous systems use h = 1.
 void EXPM::probe_system(odeproblem* prob, double time) {
   state.zeros();
   prob->call_derivs_no_infusion(&time, state.memptr(), deriv.memptr());
@@ -80,6 +80,7 @@ void EXPM::probe_system(odeproblem* prob, double time) {
   }
   const bool new_matrix = A.is_empty() ||
     !std::equal(candidate.begin(), candidate.end(), A.begin());
+  // Efficiency: repeat the extra linearity probes when the matrix or offset changes.
   if(new_matrix || new_offset) {
     if(!candidate.is_finite()) nonfinite_probe(h);
     check_linear(prob, time, 1);
@@ -106,7 +107,7 @@ namespace {
 // at m = 3, even at m = 10, 2x slower at m = 16)
 static const int EXPM_MAX = 9;
 
-// Column-major C = A * B.
+/// Multiply the column-major m-by-m matrices A and B into the separate buffer C.
 static inline void matmul(const double* A, const double* B, double* C, int m) {
   for(int i = 0; i < m; ++i) {
     for(int j = 0; j < m; ++j) {
@@ -117,11 +118,13 @@ static inline void matmul(const double* A, const double* B, double* C, int m) {
   }
 }
 
-// E = exp(X) for a column-major m x m matrix with m <= EXPM_MAX. Scale so that
-// the 1-norm is at most 1/4, sum the Taylor series (degree 12; truncation
-// error ~1e-18) with the Paterson-Stockmeyer scheme (powers B^2..B^4, then
-// Horner in B^4: 6 matrix products rather than 12), then square back up.
-// Returns false if X has non-finite elements.
+/// Compute exp(X) for a column-major m-by-m matrix with m <= EXPM_MAX.
+/// Write the result to E and return false if the computed input norm is non-finite.
+//
+// Accuracy: scale the 1-norm to at most 1/4 so a degree-12 Taylor polynomial
+// has a small truncation error, then square to undo the scaling.
+// Efficiency: evaluate the polynomial with Paterson-Stockmeyer grouping
+// (6 matrix products for polynomial evaluation).
 static bool expm_small(const double* X, const int m, double* E) {
   double B[4][EXPM_MAX * EXPM_MAX], P[EXPM_MAX * EXPM_MAX],
     Q[EXPM_MAX * EXPM_MAX], C[EXPM_MAX * EXPM_MAX];
@@ -179,7 +182,7 @@ template<typename T>
 void EXPM::Eigen<T>::prepare(const arma::Col<T>& lambda, const arma::Mat<T>& V) {
   if(!arma::inv(inverse, V)) return;
   const double condition = arma::norm(V, 1) * arma::norm(inverse, 1);
-  // Limit amplification of rounding errors by ill-conditioned eigenvectors.
+  // Accuracy: bound the eigenbasis condition number to limit amplified rounding error.
   if(!std::isfinite(condition) || condition >= 1e3) return;
   vectors = V;
   modes.set_size(lambda.n_elem);
@@ -193,6 +196,7 @@ void EXPM::decompose() {
   arma::cx_vec lambda;
   arma::cx_mat V;
   if(!arma::eig_gen(lambda, V, A)) return;
+  // Efficiency: use real arithmetic when the eigenvalues and vectors are real.
   if(arma::all(arma::imag(lambda) == 0.0) &&
      arma::all(arma::vectorise(arma::imag(V)) == 0.0)) {
     real.prepare(arma::real(lambda), arma::real(V));
@@ -201,12 +205,15 @@ void EXPM::decompose() {
   }
 }
 
+/// Return (exp(z) - 1) / z for real z, using the limiting value 1 at zero.
 static double phi1(double z) {
+  // Accuracy: expm1 avoids cancellation in exp(z) - 1 near zero.
   return z == 0 ? 1 : std::expm1(z) / z;
 }
 
-// There is no standard complex expm1. Use the series near zero.
+/// Return (exp(z) - 1) / z for complex z, using its Taylor series near zero.
 static arma::cx_double phi1(arma::cx_double z) {
+  // Accuracy: the Taylor series avoids subtracting nearly equal values.
   if(std::abs(z) >= 0.1) return (std::exp(z) - 1.0) / z;
   arma::cx_double sum = 1;
   for(int k = 13; k >= 2; --k) sum = 1.0 + z * sum / double(k);
@@ -218,8 +225,8 @@ template<typename T>
 bool EXPM::Eigen<T>::advance(const double* y, const arma::vec& input,
                             double dt, arma::vec& next) {
   const int n = values.n_elem;
-  // These factors depend only on the eigenvalues and dt. A change in
-  // input requires a new projection, but leaves both factors valid.
+  // Efficiency: reuse the decay and response factors when dt repeats.
+  // A changed input needs a new projection but uses the same factors.
   if(cached_dt != dt) {
     for(int i = 0; i < n; ++i) {
       const T z = values[i] * dt;
@@ -244,9 +251,8 @@ bool EXPM::Eigen<T>::advance(const double* y, const arma::vec& input,
       magnitude += std::abs(std::real(term)) + std::abs(std::imag(term));
       sum += term;
     }
-    // A well-conditioned basis can still lose a small compartment when
-    // reconstructing it from large modes. Retry the whole advance directly
-    // if cancellation costs more than about four decimal digits.
+    // Accuracy: retry directly when large modal contributions nearly cancel.
+    // The ratio below estimates cancellation at reconstruction only.
     next[i] = std::real(sum);
     if(!std::isfinite(magnitude) || magnitude > 1e4 * std::abs(next[i])) {
       return false;
@@ -256,11 +262,13 @@ bool EXPM::Eigen<T>::advance(const double* y, const arma::vec& input,
 }
 
 // For x' = A x + R, the last column of exp([A R; 0 0] dt) is the
-// response to R. It is linear in R. Normalize that column before taking
-// the exponential so that changing amount units cannot cause overscaling.
+// response to R. It is linear in R.
+// Accuracy: normalize the input column and rescale the response afterward
+// to avoid excessive scaling when input rates are large.
 void EXPM::advance_direct(const double* y, double dt) {
   if(dt != transition_dt) {
     const double size = arma::norm(input, "inf");
+    // Efficiency: only augment the matrix when there is a nonzero input.
     const int m = size > 0 ? n+1 : n;
     arma::mat X(m, m, arma::fill::zeros);
     X.submat(0, 0, n-1, n-1) = A * dt;
@@ -291,8 +299,8 @@ void EXPM::advance_direct(const double* y, double dt) {
 void EXPM::update(odeproblem* prob, double tfrom, double tto) {
   probe_system(prob, tfrom);
   const double dt = tto - tfrom;
-  // Try once on the third cache miss for this matrix. A regular grid
-  // can reuse its first transition indefinitely without a decomposition.
+  // Efficiency: prefer a cached direct transition and try decomposition only
+  // on the third miss for a matrix to amortize its setup over repeated advances.
   constexpr int threshold = 3;
   const double* y = prob->Y.data();
   bool advanced = false;

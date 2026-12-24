@@ -26,7 +26,11 @@ class odeproblem;
 class EXPM {
 public:
   static constexpr int direct_advan = 105;
+
+  /// Allocate workspace for neq compartments. use_eigen allows eigen propagation.
   EXPM(int neq, bool use_eigen);
+
+  /// Advance the compartment amounts in prob from tfrom to tto and refresh derivatives.
   void update(odeproblem* prob, double tfrom, double tto);
 
 private:
@@ -45,16 +49,32 @@ private:
     arma::Col<T> values, modes, decay, response;
     double cached_dt = -1;
     arma::Mat<T> vectors, inverse;
+
+    /// Store eigenvalues lambda and the corresponding eigenvector columns of V
+    /// if the basis is well conditioned, and invalidate the cached interval factors.
     void prepare(const arma::Col<T>& lambda, const arma::Mat<T>& V);
+
+    /// Advance initial amounts y under constant input rates for an interval dt.
+    /// Write the result to next. Return false if reconstruction needs a direct retry.
     bool advance(const double* y, const arma::vec& input, double dt, arma::vec& next);
   };
   Eigen<double> real;
   Eigen<arma::cx_double> complex_pair;
   int misses = 0;
 
+  /// Try to prepare a real or complex eigendecomposition of the current matrix A.
   void decompose();
+
+  /// Probe the derivatives in prob at the given time to recover A and the
+  /// total input rates, including infusions. Update caches when these change.
   void probe_system(odeproblem* prob, double time);
+
+  /// Compare the derivatives in prob at the given time with the reconstructed
+  /// affine system. step sets the amount scale of the probe. Throw on a mismatch.
   void check_linear(odeproblem* prob, double time, double step);
+
+  /// Advance initial amounts y by dt using A and the total input rates.
+  /// Reuse or compute the direct transition and write the result to next.
   void advance_direct(const double* y, double dt);
 };
 
