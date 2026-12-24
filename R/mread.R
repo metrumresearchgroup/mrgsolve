@@ -314,8 +314,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   )
   
   if(lincmt) {
-    time <- if("nm-vars" %in% names(plugin)) "\\b(SOLVERTIME|T)\\b" else "\\bSOLVERTIME\\b"
-    x@shlib[["lincmt"]] <- list(uses_time = any(grepl(time, spec[["ODE"]])))
+    x@shlib[["lincmt"]] <- lincmt_info(spec[["ODE"]], names(plugin))
   }
 
   # updates -----

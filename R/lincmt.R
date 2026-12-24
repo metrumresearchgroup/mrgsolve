@@ -202,6 +202,15 @@ lincmt_spec <- function(x, build, spec) {
 
 # The derivative code can still be integrated by an ODE solver when
 # it depends on solver time. Keep this information across solver changes.
+lincmt_info <- function(code, plugins) {
+  # modelparse already removed line comments. Ignore quoted text and
+  # block comments before checking for direct references to solver time.
+  code <- paste(code, collapse = "\n")
+  code <- gsub('(?s)"(?:[^"\\\\]|\\\\.)*"|/\\*.*?\\*/', "", code, perl = TRUE)
+  time <- if("nm-vars" %in% plugins) "\\b(SOLVERTIME|T)\\b" else "\\bSOLVERTIME\\b"
+  list(uses_time = grepl(time, code))
+}
+
 check_expm <- function(x) {
   info <- shlib(x)[["lincmt"]]
   if(is.null(info)) {

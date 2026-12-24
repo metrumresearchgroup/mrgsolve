@@ -25,7 +25,7 @@ equations numerically.
 The \verb{$LINCMT} block takes no arguments. Leave it empty when the rate
 constants fully describe the model. Use the optional body for additional
 derivative code. A model can have only one \verb{$LINCMT} block and cannot
-combine it with \verb{$ODE}, \verb{$DES}, \verb{$PKMODEL} or \verb{$PRED}.
+combine it with \verb{$ODE}, \verb{$DES}, \verb{$PKMODEL}, \verb{$PRED}, \verb{$VCMT} or \verb{$TRANSIT}.
 
 \strong{Requirements for the matrix exponential}
 
@@ -36,8 +36,11 @@ record times, for example when a covariate changes clearance.
 
 These requirements apply to the entire system, including any code in
 the block. Saturable elimination and coefficients that vary continuously
-with \code{SOLVERTIME} violate these assumptions. mrgsolve stops if it detects
-nonlinearity at run time, but cannot verify arbitrary C++ code.
+with \code{SOLVERTIME} violate these assumptions. Direct references to
+\code{SOLVERTIME} (or \code{T} with the nm-vars plugin) in the block require an
+ODE solver. mrgsolve stops if it detects nonlinearity at run time,
+but cannot verify arbitrary C++ code. Derivatives are evaluated at
+hypothetical amounts, so keep the block free of side effects.
 
 \strong{Compartments}
 
@@ -61,17 +64,14 @@ specifies elimination from \code{CENT}.
 The output compartment is implicit. mrgsolve does not automatically
 accumulate the amount eliminated in a simulation output column.
 \itemize{
-\item Rate constants are found in \verb{$PARAM}, \verb{$GLOBAL} (e.g., \verb{#define}) and
-\verb{$MAIN}; they must be defined before the derivative code runs, so a rate
-constant defined in \verb{$LINCMT}, \verb{$TABLE} or \verb{$EVENT} is an error.
+\item Define rate constants in \verb{$PARAM}, \verb{$FIXED}, \verb{$GLOBAL} (e.g., \verb{#define}),
+\verb{$PREAMBLE} or \verb{$MAIN}. They must be available before derivative
+evaluation. Defining a rate in \verb{$LINCMT}, \verb{$TABLE} or \verb{$EVENT} is an error.
 \item The letter \code{T} separates the two compartment numbers (e.g., \code{K1T12},
 \code{K12T1}, \code{K10T0}). It is optional when the name can be read only one way
 given the number of compartments. \code{K12} is always 1 to 2, but with 11
 compartments \code{K111} is either \code{K1T11} or \code{K11T1}, so it is an error and
 you must write one of those.
-\item Symbols are used as written in the generated equations; if a rate constant
-is defined with \verb{#define} and the expression has an operator in it, put
-parentheses around it (e.g., \verb{#define K12 (CL/V)}).
 \item Each flow can be defined only once (\code{K12} and \code{K1T2} can't both appear)
 and a flow can't be from a compartment to itself.
 }

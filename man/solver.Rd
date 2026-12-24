@@ -76,22 +76,20 @@ solver; \code{solver()} returns \code{NA} for these and it is an error to set on
 For a linear system \verb{dx/dt = A x + R}, where \code{R} is the constant input rate
 (infusions) over the advance, the solution over an interval of length \code{dt}
 is \verb{x(dt) = exp(A dt) x(0) + dt phi1(A dt) R}, with
-\code{phi1(z) = (exp(z) - 1) / z}. There is no step-size control, so the result
-is accurate to about machine precision (around 1E-13) and does not depend
-on \code{rtol} or \code{atol}.
+\code{phi1(z) = (exp(z) - 1) / z} and \code{phi1(0) = 1}. There is no integration
+step size to control. Accuracy depends on numerical scaling, conditioning
+and floating-point arithmetic. Neither \code{rtol} nor \code{atol} applies.
 
-At each advance the solver probes the model for \code{A} and \code{R} by evaluating
-the \code{dxdt} equations at test vectors, then checks that the system is
-linear; a model that is not linear in the compartments stops with an error.
-Parameters (and therefore \code{A}) can change at any record.
+At each advance the solver evaluates the derivatives to reconstruct
+\code{A} and the constant input. Both can change at any record. The solver
+checks sample amounts for nonlinearity, but these checks can miss
+nonlinear terms. The model author must ensure that the entire system
+satisfies the requirements in \link{LINCMT}.
 
-When \code{A} is unchanged across several advances, the solver decomposes it into
-eigenvalues and eigenvectors and reuses the decomposition (real arithmetic
-when the eigenvalues are real, complex otherwise), which is cheaper than
-forming a new exponential. If the decomposition is not well conditioned
-(repeated or nearly repeated eigenvalues, for example) or \code{A} keeps
-changing, the solver uses the exponential of the augmented matrix
-\verb{[A R; 0 0]} instead.
+The solver reuses the last matrix exponential when the matrix, input
+and interval are unchanged. For repeated calculations with the same
+matrix it can reuse a well-conditioned eigendecomposition instead.
+The direct exponential also handles defective matrices.
 }
 
 \examples{

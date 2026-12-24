@@ -50,7 +50,7 @@ with a message suggesting \code{solver = "lsoda"}. Set to 0 to turn the
 check off; the default is 100.
 }
 
-The \code{"expm"} solver (linear models) is exact to rounding error and 
+The \code{"expm"} solver for linear models
 uses none of these settings except \code{solver}.
 }
 \section{Solvers}{

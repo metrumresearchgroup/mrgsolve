@@ -1,32 +1,13 @@
 # mrgsolve (development version)
 
-- Added the `$LINCMT` block to specify a linear compartment model with rate 
-  constants, following NONMEM (e.g., `K12`, `K21`, `K10`). Add a `$LINCMT` 
-  block and declare the compartments with `$CMT` or `$INIT`; the 
-  `dxdt` equations are generated from the rate constants found in `$MAIN`, 
-  `$GLOBAL` and `$PARAM` (`K1T12` style names, with `T` between the compartment numbers, remove any 
-  ambiguity when there are 10 or more compartments; the output is compartment 
-  `n + 1`, so `K13` is `K10` in a 2 compartment model). The block takes no arguments and its body is optional; any 
-  code in `$LINCMT` follows the generated equations (so `$LINCMT` replaces 
-  `$ODE`; the two can't be used together or with `$PKMODEL` or `$PRED`) and can add to them or define other compartments. Rate 
-  constants are used as written in the generated equations; if one is defined 
-  with `#define` and the expression has an operator in it, put parentheses 
-  around it (e.g., `#define K12 (CL/V)`).
-
-  The model is solved with the matrix exponential by default 
-  (`solver = "expm"`, NONMEM's ADVAN5) rather than an ODE solver; use 
-  `$SET solver = "lsoda"` (or `"tsit"`, `"vern"`) or `solver(mod, "lsoda")` to 
-  switch to an ODE solver, for example when `$LINCMT` adds a nonlinear term. 
-  The system must be linear in the compartments; the matrix is found from the 
-  `$LINCMT` and generated code, so other compartments (e.g., AUC), infusions and covariates that 
-  change over time all work. Results are accurate to about 1e-10 and the 
-  solution is typically several times faster than lsoda when individuals have 
-  many records. Explicit time in `$LINCMT` (e.g., `SOLVERTIME`) is evaluated at 
-  the start of each interval, so it is not supported.
-
-- Added the `pk2lin` model to the model library: a two-compartment model with 
-  first-order absorption and an `AUC` compartment, with the parameters of `pk2`, 
-  solved with `$LINCMT`.
+- Added `$LINCMT` for linear compartment models (NONMEM ADVAN5). Define
+  transfer and elimination rates such as `K12` and `K10` to generate the
+  compartment equations. The block can also include derivative code, for
+  example to accumulate AUC. See `?LINCMT` and the new `pk2lin` library model.
+- The default solver for `$LINCMT` is `"expm"`. It uses the matrix exponential
+  and requires linear dynamics with constant coefficients and inputs during
+  each advance. Use `solver(mod, "lsoda")` to integrate the same equations
+  numerically, including models extended with nonlinear terms.
 
 - Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
   5(4) explicit Runge-Kutta solver for non-stiff models, 
