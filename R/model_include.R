@@ -55,6 +55,12 @@ get_depends <- function(what) {
 }
 
 get_plugin <- function(what) {
+  if(identical(what, "lincmt")) {
+    wstop(
+      "$PLUGIN lincmt was replaced by a $LINCMT block; remove the plugin ",
+      "and rename $ODE to $LINCMT (or add an empty $LINCMT block)."
+    )
+  }
   if(!exists(what,plugins)) {
     wstop("plugin ", what, " could not be found.")
   }
@@ -211,10 +217,6 @@ plugins[["semicolons"]] <- list(
 
 plugins[["paramset"]] <- list(
   name = "paramset"
-)
-
-plugins[["lincmt"]] <- list(
-  name = "lincmt"
 )
 
 plugins[["nm-like"]] <- list(

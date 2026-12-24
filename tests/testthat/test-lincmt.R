@@ -11,34 +11,61 @@ test_that("lincmt_symbols finds single-digit and elimination symbols", {
   expect_equal(k$to, c(0, 2, 1))
 })
 
-test_that("lincmt_symbols accepts underscore form for any n", {
-  k <- mrgsolve:::lincmt_symbols(c("K1_2", "K2_0"), 3)
+test_that("lincmt_symbols accepts the T separator for any n", {
+  k <- mrgsolve:::lincmt_symbols(c("K1T2", "K2T0"), 3)
   expect_equal(k$from, c(1, 2))
   expect_equal(k$to, c(2, 0))
-  k <- mrgsolve:::lincmt_symbols(c("K1_12", "K12_2", "K10_0", "K12_13"), 13)
-  expect_equal(sort(k$symbol), sort(c("K1_12", "K12_2", "K10_0", "K12_13")))
-  expect_equal(k$from[k$symbol == "K1_12"], 1)
-  expect_equal(k$to[k$symbol == "K1_12"], 12)
-  expect_equal(k$from[k$symbol == "K12_2"], 12)
-  expect_equal(k$to[k$symbol == "K10_0"], 0)
+  k <- mrgsolve:::lincmt_symbols(c("K1T12", "K12T1", "K10T0", "K12T13"), 13)
+  expect_equal(sort(k$symbol), sort(c("K1T12", "K12T1", "K10T0", "K12T13")))
+  expect_equal(k$from[k$symbol == "K1T12"], 1)
+  expect_equal(k$to[k$symbol == "K1T12"], 12)
+  expect_equal(k$from[k$symbol == "K12T1"], 12)
+  expect_equal(k$to[k$symbol == "K10T0"], 0)
 })
 
-test_that("lincmt_symbols errors on ambiguous names when n >= 10", {
+test_that("lincmt_symbols reads unseparated names by range", {
+  # K12 can only be 1 to 2, even with 12 compartments
+  k <- mrgsolve:::lincmt_symbols(c("K12", "K10"), 12)
+  expect_equal(k$from, c(1, 1))
+  expect_equal(k$to, c(0, 2))
+  # 1T22 is out of range
+  k <- mrgsolve:::lincmt_symbols("K122", 12)
+  expect_equal(c(k$from, k$to), c(12, 2))
+  # K100 is 10T0; 1T00 has a leading zero
+  k <- mrgsolve:::lincmt_symbols("K100", 12)
+  expect_equal(c(k$from, k$to), c(10, 0))
+})
+
+test_that("lincmt_symbols errors on ambiguous names", {
   expect_error(
-    mrgsolve:::lincmt_symbols(c("K122", "K1_2"), 12),
-    regexp = "ambiguous"
+    mrgsolve:::lincmt_symbols(c("K111", "K1T2"), 11),
+    regexp = "ambiguous.*K1T11 or K11T1"
   )
-  expect_error(
-    mrgsolve:::lincmt_symbols(c("K12", "K1_2"), 10),
-    regexp = "ambiguous"
-  )
+  # K111 is not ambiguous when 11 is out of range for one of the readings
+  k <- mrgsolve:::lincmt_symbols("K111", 10)
+  expect_equal(c(k$from, k$to), c(1, 0))
+})
+
+test_that("the output is compartment n + 1", {
+  k <- mrgsolve:::lincmt_symbols(c("K13", "K21"), 2)
+  expect_equal(k$to, c(0, 1))
+  k <- mrgsolve:::lincmt_symbols(c("K1T10", "K910"), 9)
+  expect_equal(k$to, c(0, 0))
+  expect_equal(k$from[k$symbol == "K910"], 9)
+  expect_error(mrgsolve:::lincmt_symbols(c("K13", "K10"), 2), "K10: defines the same flow as K13")
+  # the output can't be a source
+  expect_error(mrgsolve:::lincmt_symbols("K31", 2), "K31")
+  # K13 is a transfer with 3 compartments
+  k <- mrgsolve:::lincmt_symbols("K13", 3)
+  expect_equal(k$to, 3)
 })
 
 test_that("lincmt_symbols validates indices", {
   expect_error(mrgsolve:::lincmt_symbols(c("K12", "K15"), 3), regexp = "K15")
   expect_error(mrgsolve:::lincmt_symbols(c("K11"), 3), regexp = "K11")
-  expect_error(mrgsolve:::lincmt_symbols(c("K1_01"), 3), regexp = "K1_01")
-  expect_error(mrgsolve:::lincmt_symbols(c("K0_1"), 3), regexp = "K0_1")
+  expect_error(mrgsolve:::lincmt_symbols(c("K1T01"), 3), regexp = "K1T01")
+  expect_error(mrgsolve:::lincmt_symbols(c("K0T1"), 3), regexp = "K0T1")
+  expect_error(mrgsolve:::lincmt_symbols(c("K01"), 3), regexp = "K01")
   expect_error(mrgsolve:::lincmt_symbols(c("CL", "V"), 3), regexp = "No rate")
   expect_error(mrgsolve:::lincmt_symbols("K123", 4), regexp = "interpret")
 })
@@ -58,7 +85,7 @@ test_that("lincmt_equations generates inflow minus outflow", {
 test_that("lincmt requires compartments", {
   expect_error(
     suppressWarnings(
-      mcode("lincmt-nocmt", "$PLUGIN lincmt\n$MAIN\ndouble K12 = 1;", 
+      mcode("lincmt-nocmt", "$LINCMT\n$MAIN\ndouble K12 = 1;", 
             compile = FALSE, quiet = TRUE)
     ),
     regexp = "requires compartments"
@@ -69,23 +96,81 @@ test_that("lincmt can't be used with $PKMODEL", {
   expect_error(
     mcode("lincmt-pkmodel", '
     $PARAM CL = 1, V = 20
-    $PLUGIN lincmt
+    $CMT A
+    $LINCMT
     $PKMODEL ncmt = 1
     $MAIN
     double K10 = CL/V;
+    ', compile = FALSE, quiet = TRUE),
+    regexp = "can't be used with \\$PKMODEL"
+  )
+})
+
+test_that("lincmt can't be used with $ODE, $DES, or $PRED", {
+  for(blk in c("ODE", "DES", "PRED")) {
+    expect_error(
+      mcode("lincmt-conflict", sprintf('
+      $PARAM K10 = 0.1
+      $CMT A
+      $%s
+      dxdt_A = 0;
+      $LINCMT
+      ', blk), compile = FALSE, quiet = TRUE),
+      regexp = paste0("can't be used with \\$", blk),
+      info = blk
+    )
+  }
+  # either order
+  expect_error(
+    mcode("lincmt-conflict2", '
+    $PARAM K10 = 0.1
+    $CMT A
+    $LINCMT
+    $ODE dxdt_A = 0;
     ', compile = FALSE, quiet = TRUE),
     regexp = "can't be used with"
   )
 })
 
-test_that("lincmt is recorded in the model plugins and $ODE is optional", {
-  mod <- mcode("lincmt-plugin", '
+test_that("only one $LINCMT block is allowed", {
+  expect_error(
+    mcode("lincmt-dup", '
+    $PARAM K10 = 0.1
+    $CMT A
+    $LINCMT
+    $LINCMT
+    ', compile = FALSE, quiet = TRUE),
+    regexp = "only one is allowed"
+  )
+})
+
+test_that("$PLUGIN lincmt points to $LINCMT", {
+  expect_error(
+    mcode("lincmt-plugin-old", "$PLUGIN lincmt\n$CMT A\n$MAIN double K10 = 1;",
+          compile = FALSE, quiet = TRUE),
+    regexp = "\\$LINCMT"
+  )
+})
+
+test_that("$LINCMT is recorded with the generated equations and its body is optional", {
+  mod <- mcode("lincmt-block", '
   $CMT A
-  $PLUGIN lincmt
   $MAIN
   double K10 = 0.1;
+  $LINCMT
   ', compile = FALSE, quiet = TRUE)
-  expect_true("lincmt" %in% mod@plugin)
+  expect_equal(mod$lincmt, "dxdt_A = -K10*A;")
+  expect_equal(mod@advan, 5)
+  expect_false("lincmt" %in% mod@plugin)
+  # an empty block at the end of the file and a comment-only block
+  mod <- mcode("lincmt-block2", '
+  $CMT A
+  $MAIN
+  double K10 = 0.1;
+  $LINCMT // nothing to add
+  $TABLE capture X = 1;
+  ', compile = FALSE, quiet = TRUE)
+  expect_equal(mod$lincmt, "dxdt_A = -K10*A;")
 })
 
 test_that("K specification matches the closed-form model", {
@@ -94,12 +179,12 @@ test_that("K specification matches the closed-form model", {
   code <- '
   $PARAM CL = 1, V2 = 20, Q = 2, V3 = 30, KA = 1
   $CMT DEPOT CENT PERIPH
-  $PLUGIN lincmt
   $MAIN
   double K12 = KA;
   double K20 = CL/V2;
   double K23 = Q/V2;
   double K32 = Q/V3;
+  $LINCMT
   '
   mod <- mcode("lincmt-2cmt", code, quiet = TRUE)
   ref <- mcode("lincmt-ref", '
@@ -130,16 +215,16 @@ test_that("K specification matches the closed-form model", {
   }
 })
 
-test_that("K specification with 12 compartments uses underscore names", {
+test_that("K specification with 12 compartments uses T names", {
   cmt <- paste0("C", 1:12)
   code <- paste0(
     "$CMT ", paste(cmt, collapse = " "), "\n",
-    "$PLUGIN lincmt\n",
     "$MAIN\n",
-    "double K1_12 = 0.1;\n",
-    "double K12_1 = 0.2;\n",
-    "double K12_0 = 0.3;\n",
-    "double K1_2 = 0.4;\n"
+    "double K1T12 = 0.1;\n",
+    "double K12T1 = 0.2;\n",
+    "double K12T0 = 0.3;\n",
+    "double K1T2 = 0.4;\n",
+    "$LINCMT\n"
   )
   mod <- mcode("lincmt-12", code, quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 100, cmt = 1), end = 10, delta = 1)
@@ -153,22 +238,22 @@ test_that("K specification with 12 compartments uses underscore names", {
 })
 
 test_that("rate constants are found from the variables mread found", {
-  # comments and strings are not searched; K9_9 would be out of range
+  # comments and strings are not searched; K9T9 would be out of range
   expect_silent(
     mcode("lincmt-comment", '
     $CMT A B
-    $PLUGIN lincmt
     $MAIN
-    // K9_9 is not a rate constant
+    // K9T9 is not a rate constant
     double K12 = 1; 
+    $LINCMT
     ', compile = FALSE, quiet = TRUE)
   )
   # #define and $GLOBAL are found
   mod <- mcode("lincmt-define", '
   $CMT A
-  $PLUGIN lincmt
   $GLOBAL
   #define K10 0.3
+  $LINCMT
   ', quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 100), end = 10, delta = 2, rtol = 1e-10, 
                 atol = 1e-12)
@@ -182,8 +267,7 @@ test_that("rate constants defined after the generated equations are an error", {
     mcode("lincmt-late", '
     $CMT A B
     $PARAM K12 = 1
-    $PLUGIN lincmt
-    $ODE
+    $LINCMT
     double K20 = 0.1;
     ', compile = FALSE, quiet = TRUE),
     regexp = "K20"
@@ -194,8 +278,7 @@ test_that("user code in $ODE follows the generated equations", {
   code <- '
   $PARAM K12 = 0.5, K20 = 0.2, KE = 0.1
   $CMT A B EFFECT
-  $PLUGIN lincmt
-  $ODE
+  $LINCMT
   dxdt_B += 0;
   dxdt_EFFECT = KE*(B - EFFECT);
   '
@@ -218,8 +301,7 @@ test_that("user code can override a generated equation", {
   mod <- mcode("lincmt-override", '
   $PARAM K12 = 0.5
   $CMT A B
-  $PLUGIN lincmt
-  $ODE
+  $LINCMT
   dxdt_B = 0;
   ', quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 100), end = 5, delta = 1)
@@ -233,8 +315,7 @@ test_that("AUC compartment added after the generated equations", {
   $CMT CENT AUC
   $MAIN
   double K10 = CL/V;
-  $PLUGIN lincmt
-  $ODE
+  $LINCMT
   dxdt_AUC = CENT/V;
   ', quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 100), end = 24, delta = 4, rtol = 1e-10, atol = 1e-12)
@@ -245,15 +326,15 @@ test_that("AUC compartment added after the generated equations", {
 
 test_that("lincmt_parse flags problem names with a message", {
   x <- mrgsolve:::lincmt_parse(
-    c("CL", "K1", "K12", "K1_2", "K123", "K01", "K1_01", "K99", "K12", NA), 3
+    c("CL", "K1", "K12", "K1T2", "K123", "K01", "K1T01", "K99", "K12", NA), 3
   )
   # CL, K1 and NA are not candidates; the repeated K12 is dropped
-  expect_equal(x$symbol, c("K12", "K1_2", "K123", "K01", "K1_01", "K99"))
+  expect_equal(x$symbol, c("K12", "K1T2", "K123", "K01", "K1T01", "K99"))
   expect_equal(x$message[1], "")
   expect_match(x$message[2], "same flow as K12")
   expect_true(all(nzchar(x$message[-1])))
   expect_equal(x$from[x$symbol == "K123"], -1)
-  y <- mrgsolve:::lincmt_parse(c("K12", "K1_12", "K10_0"), 12)
+  y <- mrgsolve:::lincmt_parse(c("K111", "K1T12", "K10T0"), 12)
   expect_match(y$message[1], "ambiguous")
   expect_equal(y$message[-1], c("", ""))
   expect_equal(y$to[3], 0)
@@ -263,7 +344,7 @@ test_that("lincmt_parse flags problem names with a message", {
 
 test_that("lincmt_symbols errors when two names define the same flow", {
   expect_error(
-    mrgsolve:::lincmt_symbols(c("K12", "K1_2"), 3), regexp = "same flow"
+    mrgsolve:::lincmt_symbols(c("K12", "K1T2"), 3), regexp = "same flow"
   )
 })
 
@@ -282,9 +363,9 @@ $CAPTURE CP
 '
 
 test_that("lincmt matches lsoda for bolus, infusion, and addl", {
-  mod_ode <- mcode("lincmt-ode", paste("$PLUGIN lincmt", code_expm), 
+  mod_ode <- mcode("lincmt-ode", paste(code_expm, "$LINCMT"), 
                    solver = "lsoda", rtol = 1e-10, atol = 1e-12)
-  mod_exp <- mcode("lincmt-expm", paste("$PLUGIN lincmt", code_expm))
+  mod_exp <- mcode("lincmt-expm", paste(code_expm, "$LINCMT"))
   expect_equal(mod_exp@advan, 5)
   e <- ev(amt = 100, cmt = 1, addl = 3, ii = 12) + 
     ev(amt = 50, cmt = 2, rate = 10, time = 30)
@@ -294,9 +375,9 @@ test_that("lincmt matches lsoda for bolus, infusion, and addl", {
 })
 
 test_that("lincmt handles steady state and parameters that differ by ID", {
-  mod_ode <- mcode("lincmt-ode2", paste("$PLUGIN lincmt", code_expm), 
+  mod_ode <- mcode("lincmt-ode2", paste(code_expm, "$LINCMT"), 
                    solver = "lsoda", rtol = 1e-10, atol = 1e-12)
-  mod_exp <- mcode("lincmt-expm2", paste("$PLUGIN lincmt", code_expm))
+  mod_exp <- mcode("lincmt-expm2", paste(code_expm, "$LINCMT"))
   e <- ev(amt = 100, ii = 12, ss = 1, addl = 2, cmt = 1)
   a <- mrgsim(mod_ode, e, end = 48)
   b <- mrgsim(mod_exp, e, end = 48)
@@ -308,9 +389,9 @@ test_that("lincmt handles steady state and parameters that differ by ID", {
 })
 
 test_that("lincmt handles covariates that change over time", {
-  mod_ode <- mcode("lincmt-ode3", paste("$PLUGIN lincmt", code_expm), 
+  mod_ode <- mcode("lincmt-ode3", paste(code_expm, "$LINCMT"), 
                    solver = "lsoda", rtol = 1e-10, atol = 1e-12)
-  mod_exp <- mcode("lincmt-expm3", paste("$PLUGIN lincmt", code_expm))
+  mod_exp <- mcode("lincmt-expm3", paste(code_expm, "$LINCMT"))
   # CL changes at times that fall between and on observation times, 
   # during an infusion, and across a repeated dose
   d <- data.frame(
@@ -330,8 +411,8 @@ test_that("lincmt handles covariates that change over time", {
 })
 
 test_that("lincmt works with an AUC compartment defined in $ODE", {
-  code <- paste("$PLUGIN lincmt", sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm))
-  code <- paste(code, "$ODE dxdt_AUC = CENT/V;")
+  code <- sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm)
+  code <- paste(code, "$LINCMT dxdt_AUC = CENT/V;")
   mod <- mcode("lincmt-auc", code)
   expect_equal(mod@advan, 5)
   e <- ev(amt = 100, cmt = 1)
@@ -345,8 +426,8 @@ test_that("lincmt works with an AUC compartment defined in $ODE", {
 })
 
 test_that("lincmt works with steady state when AUC is held with SS_ADVANCE", {
-  code <- paste("$PLUGIN lincmt", sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm))
-  code <- paste(code, "$ODE if(SS_ADVANCE) dxdt_AUC = 0; else dxdt_AUC = CENT/V;")
+  code <- sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm)
+  code <- paste(code, "$LINCMT dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V;")
   mod <- mcode("lincmt-ssauc", code)
   ref <- mcode("lincmt-ssauc-ref", code, solver = "lsoda", rtol = 1e-10, atol = 1e-12)
   e <- ev(amt = 100, cmt = 1, ii = 12, ss = 1, addl = 3)
@@ -370,9 +451,9 @@ test_that("lincmt is accurate for defective, complex, singular, and stiff system
   )
   e <- ev(amt = 100, cmt = 1) + ev(amt = 30, cmt = 2, rate = 5, time = 20)
   for(i in seq_along(cases)) {
-    a <- mcode(paste0("k2e-edge-a", i), paste("$PLUGIN lincmt\n", cases[[i]]), 
+    a <- mcode(paste0("k2e-edge-a", i), paste(cases[[i]], "\n$LINCMT"), 
                solver = "lsoda", rtol = 1e-11, atol = 1e-13)
-    b <- mcode(paste0("k2e-edge-b", i), paste("$PLUGIN lincmt\n", cases[[i]]))
+    b <- mcode(paste0("k2e-edge-b", i), paste(cases[[i]], "\n$LINCMT"))
     x <- as.matrix(mrgsim(a, e, end = 100, delta = 0.37))
     y <- as.matrix(mrgsim(b, e, end = 100, delta = 0.37))
     expect_equal(y, x, tolerance = 1e-7, info = names(cases)[i])
@@ -380,9 +461,9 @@ test_that("lincmt is accurate for defective, complex, singular, and stiff system
 })
 
 test_that("lincmt notices a matrix that changes after it was decomposed", {
-  mod_ode <- mcode("lincmt-chg-a", paste("$PLUGIN lincmt", code_expm), 
+  mod_ode <- mcode("lincmt-chg-a", paste(code_expm, "$LINCMT"), 
                    solver = "lsoda", rtol = 1e-10, atol = 1e-12)
-  mod_exp <- mcode("lincmt-chg-b", paste("$PLUGIN lincmt", code_expm))
+  mod_exp <- mcode("lincmt-chg-b", paste(code_expm, "$LINCMT"))
   # 40 records at CL = 1, then CL changes, then 40 more
   d <- data.frame(ID = 1, time = c(0, seq(1, 80, by = 1)), evid = c(1, rep(0, 80)),
                   amt = c(100, rep(0, 80)), cmt = 1, CL = rep(c(1, 4), each = 41)[1:81])
@@ -394,9 +475,9 @@ test_that("lincmt notices a matrix that changes after it was decomposed", {
 
 k2_pair <- function(name, code) {
   list(
-    ode = mcode(paste0(name, "-ode"), paste("$PLUGIN lincmt", code), 
+    ode = mcode(paste0(name, "-ode"), paste(code, "$LINCMT"), 
                 solver = "lsoda", rtol = 1e-10, atol = 1e-12),
-    expm = mcode(paste0(name, "-expm"), paste("$PLUGIN lincmt", code))
+    expm = mcode(paste0(name, "-expm"), paste(code, "$LINCMT"))
   )
 }
 
@@ -498,10 +579,9 @@ test_that("lincmt compartment off, reset, and dose records", {
 
 test_that("lincmt errors for a model that is not linear", {
   mod <- mcode("lincmt-nonlin", '
-$PLUGIN lincmt
 $PARAM K12 = 0.5, VM = 2, KM = 5
 $CMT A B
-$ODE dxdt_A = -VM*A/(KM + A);
+$LINCMT dxdt_A -= VM*A/(KM + A);
 ')
   expect_error(mrgsim(mod, ev(amt = 100), end = 5), regexp = "not linear")
 })
@@ -509,12 +589,12 @@ $ODE dxdt_A = -VM*A/(KM + A);
 test_that("$PKMODEL advan = 5 points to lincmt", {
   expect_error(
     mcode("k2e-advan5", "$PARAM CL = 1\n$PKMODEL advan = 5", compile = FALSE),
-    "lincmt"
+    "LINCMT"
   )
 })
 
 test_that("lincmt round trips through print and update", {
-  mod <- mcode("lincmt-print", paste("$PLUGIN lincmt", code_expm))
+  mod <- mcode("lincmt-print", paste(code_expm, "$LINCMT"))
   expect_output(print(mod), "expm:")
   expect_equal(solver(mod), "expm")
   expect_equal(update(mod, rtol = 1e-3)@advan, 5)
@@ -522,7 +602,7 @@ test_that("lincmt round trips through print and update", {
 
 test_that("solver() switches a k2 model between expm and the ODE solvers", {
   e <- ev(amt = 100, cmt = 1, ii = 12, addl = 4)
-  ref <- mcode("k2s-ref", paste("$PLUGIN lincmt", code_expm), solver = "lsoda", rtol = 1e-10, atol = 1e-12)
+  ref <- mcode("k2s-ref", paste(code_expm, "$LINCMT"), solver = "lsoda", rtol = 1e-10, atol = 1e-12)
   expect_equal(solver(ref), "lsoda")
   b <- solver(ref, "expm")
   expect_equal(solver(b), "expm")
@@ -537,23 +617,23 @@ test_that("solver() switches a k2 model between expm and the ODE solvers", {
   expect_equal(solver(b, "tsit")@advan, 54)
   expect_equal(solver(b, "vern")@advan, 76)
   # lincmt defaults to expm, an explicit solver wins (in $SET and in mread args)
-  d <- mcode("k2s-def", paste("$PLUGIN lincmt", code_expm))
+  d <- mcode("k2s-def", paste(code_expm, "$LINCMT"))
   expect_equal(solver(d), "expm")
   expect_equal(solver(solver(d, "tsit"), "expm")@advan, 5)
-  m <- mcode("k2s-set", paste("$PLUGIN lincmt", code_expm, "\n$SET solver = 'vern'"))
+  m <- mcode("k2s-set", paste(code_expm, "$LINCMT\n$SET solver = 'vern'"))
   expect_equal(solver(m), "vern")
-  m <- mcode("k2s-arg", paste("$PLUGIN lincmt", code_expm), solver = "lsoda")
+  m <- mcode("k2s-arg", paste(code_expm, "$LINCMT"), solver = "lsoda")
   expect_equal(solver(m), "lsoda")
   # $SET can select the ODE solver or expm
-  m <- mcode("k2s-set2", paste("$PLUGIN lincmt", code_expm, "\n$SET solver = 'expm'"))
+  m <- mcode("k2s-set2", paste(code_expm, "$LINCMT\n$SET solver = 'expm'"))
   expect_equal(solver(m), "expm")
   # a model not written with the rate constants can't be set to expm
-  expect_error(solver(house(), "expm"), "lincmt")
-  expect_error(update(house(), solver = "expm"), "lincmt")
+  expect_error(solver(house(), "expm"), "LINCMT")
+  expect_error(update(house(), solver = "expm"), "LINCMT")
 })
 
 test_that("an expm model survives mwrite and mread", {
-  mod <- mcode("k2s-write", paste("$PLUGIN lincmt", code_expm), solver = "expm")
+  mod <- mcode("k2s-write", paste(code_expm, "$LINCMT"), solver = "expm")
   file <- tempfile(fileext = ".cpp")
   tmp <- tempdir()
   mwrite_cpp(mod, file)
@@ -563,10 +643,10 @@ test_that("an expm model survives mwrite and mread", {
 
 test_that("lincmt works with rate constants defined as parenthesized macros", {
   code <- '
-$PLUGIN lincmt
 $GLOBAL
 #define K12 (0.1 + 0.2)
 $CMT CENT PERIPH
+$LINCMT
 '
   mod <- mcode("k2-macro", code, quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 100), end = 1, delta = 1)
@@ -577,12 +657,12 @@ $CMT CENT PERIPH
 
 test_that("lincmt re-probes the matrix for a new ID and within an ID", {
   code <- '
-$PLUGIN lincmt
 $PARAM Q = 1
 $CMT CENT PERIPH
 $MAIN
 double K12 = Q/31;
 double K21 = Q/38;
+$LINCMT
 '
   mod <- mcode("k2-reprobe", code, quiet = TRUE)
   ref <- solver(mod, "lsoda")
@@ -602,7 +682,7 @@ double K21 = Q/38;
 })
 
 test_that("lincmt handles a very large infusion rate", {
-  mod <- mcode("k2-bigrate", "$PLUGIN lincmt\n$PARAM K10 = 0.1\n$CMT CENT", 
+  mod <- mcode("k2-bigrate", "$PARAM K10 = 0.1\n$CMT CENT\n$LINCMT", 
                quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 1e7, rate = 1e7), end = 1, delta = 1)
   expect_equal(out$CENT[3], 1e7 * (-expm1(-0.1)) / 0.1, tolerance = 1e-8)
@@ -617,9 +697,9 @@ test_that("lincmt matches lsoda for random linear models with changing rates", {
   flows <- flows[flows$from != flows$to, ]
   nm <- paste0("K", flows$from, flows$to)
   code <- paste(
-    "$PLUGIN lincmt", 
     paste0("$PARAM ", paste(nm, "= 0", collapse = ", ")),
     "$CMT A B C D", 
+    "$LINCMT",
     sep = "\n"
   )
   mod <- mcode("k2-random", code, quiet = TRUE)
@@ -677,10 +757,9 @@ test_that("lincmt sees a coefficient that is tiny at the scale of the probe", {
   # Amounts in pg with the coefficient of AUC scaled to mg: the coefficient 
   # is 1e-10 once SS_ADVANCE clears, but the amounts are around 1e11
   code <- '
-$PLUGIN lincmt
 $PARAM K10 = 0.1, V = 10, SCALE = 1e-9
 $CMT CENT AUC
-$ODE
+$LINCMT
 dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V * SCALE;
 '
   mod <- mcode("k2-ss-units", code, quiet = TRUE)
@@ -698,7 +777,7 @@ dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V * SCALE;
   }
   
   # A rate that changes from 0 to a tiny value while the amount is huge
-  mod <- mcode("k2-tiny-rate", "$PLUGIN lincmt\n$PARAM K12 = 0\n$CMT A B", 
+  mod <- mcode("k2-tiny-rate", "$PARAM K12 = 0\n$CMT A B\n$LINCMT", 
                quiet = TRUE)
   d <- data.frame(ID = 1, time = 0:3, evid = c(1, 0, 0, 0), 
                   amt = c(1e10, 0, 0, 0), cmt = 1, K12 = c(0, 0, 1e-10, 1e-10))
@@ -711,11 +790,11 @@ dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V * SCALE;
 
 test_that("as.list exposes the generated equations for lincmt", {
   code <- '
-$PLUGIN %s
 $PARAM KA = 1, K10 = 0.2, K12 = 0.3, K21 = 0.1
 $CMT GUT CENT PERIPH
+$LINCMT
 '
-  mod <- mcode("lincmt-as-list", sprintf(code, "lincmt"), compile = FALSE)
+  mod <- mcode("lincmt-as-list", code, compile = FALSE)
   eq <- as.list(mod)[["lincmt"]]
   expect_is(eq, "character")
   expect_length(eq, 3)

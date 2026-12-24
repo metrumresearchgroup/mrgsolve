@@ -199,6 +199,15 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   ## Do a check on what we found in the spec
   check_spec_contents(names(spec), warn = warn,...)
   
+  # $LINCMT is the derivative block for models with rate constants; from here 
+  # on it is processed as $ODE and `lincmt` flags that the equations are 
+  # generated from the rate constants
+  lincmt <- "LINCMT" %in% names(spec)
+  if(lincmt) {
+    check_lincmt_blocks(names(spec), incoming_block_names)
+    names(spec) <- sub("^LINCMT$", "ODE", names(spec))
+  }
+  
   ## Pull out the settings and ENV now
   ## We might be passing parse settings in here ...
   SET <- handle_SET(spec)
@@ -303,6 +312,10 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     modfile = basename(build[["modfile"]])
   )
   
+  # Mark the model before updates so a solver set in $SET or passed to mread()
+  # can be checked; the generated equations are added below
+  if(lincmt) x@shlib[["lincmt"]] <- character(0)
+  
   # updates -----
   # First update with what we found in the model specification file
   x <- update(x, data = SET, open = TRUE, strict = FALSE)
@@ -379,13 +392,9 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     vcmt <- unique(names(unlist(mread.env[["init"]][what])))
     spec[["ODE"]] <- c(spec[["ODE"]], paste0("dxdt_", vcmt, "=0;"))
   }
-  # lincmt: generate the ODEs from the K symbols; code in $ODE follows them.
-  # The default solver is the matrix exponential; an explicit solver wins
-  if("lincmt" %in% names(plugin)) {
-    if(subr[["advan"]] != 13) {
-      stop("the lincmt plugin can't be used with $PKMODEL or $PRED.", 
-           call. = FALSE)
-    }
+  # $LINCMT: generate the ODEs from the K symbols; code in the block follows 
+  # them. The default solver is the matrix exponential; an explicit solver wins
+  if(lincmt) {
     lineq <- lincmt_spec(x, build)
     spec[["ODE"]] <- c(lineq, spec[["ODE"]])
     # keep the generated equations so they can be inspected with as.list()

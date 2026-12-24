@@ -123,5 +123,5 @@ mod <- mcode("advan12-example", code)
 
 }
 \seealso{
-\link{BLOCK_PARSE}
+\link{LINCMT}, \link{BLOCK_PARSE}
 }

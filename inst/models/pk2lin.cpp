@@ -1,5 +1,3 @@
-$PLUGIN lincmt
-
 $PARAM @annotated @input
 CL   :  1 : Clearance (volume/time)
 V2   : 20 : Central volume (volume)
@@ -22,9 +20,9 @@ double K20 = CL/V2;
 double K23 = Q/V2;
 double K32 = Q/V3;
 
-$ODE
+$LINCMT
 // hold AUC when advancing to steady state
-if(SS_ADVANCE) dxdt_AUC = 0; else dxdt_AUC = CP;
+dxdt_AUC = SS_ADVANCE ? 0.0 : CP;
 
 $CAPTURE @annotated
 CP : Plasma concentration (mass/time)

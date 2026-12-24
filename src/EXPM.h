@@ -19,7 +19,7 @@
  * @file EXPM.h
  *
  * Solver for linear systems, dxdt = A y + R, used when advan is 5 
- * ($PLUGIN lincmt). Owned by SolverSet; odeproblem only calls update().
+ * ($LINCMT). Owned by SolverSet; odeproblem only calls update().
  */
 
 #ifndef EXPM_H

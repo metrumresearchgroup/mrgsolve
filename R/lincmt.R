@@ -1,76 +1,102 @@
-# $PLUGIN lincmt: NONMEM-style rate constants to ODEs for linear compartment 
-# models.
+# $LINCMT: NONMEM-style rate constants to ODEs for linear compartment 
+# models (ADVAN5).
 #
 # Rate constants are plain symbols: K12 is compartment 1 to 2, K10 is
-# compartment 1 to output. When there are 10 or more compartments the names
-# must be separated with an underscore (K1_12, K12_2, K10_0) because K122 and
-# K112 can't be parsed uniquely. The model is solved with the ODE solvers;
-# we generate the dxdt equations from the K symbols.
+# compartment 1 to output. Output is also compartment n+1, so K13 is the same
+# flow as K10 in a 2 compartment model. The letter T separates the two 
+# compartment numbers (K1T12, K12T1, K10T0) and is needed only when the name
+# can be read more than one way (K111 with 11 compartments is K1T11 or K11T1).
+# The default solver is the matrix exponential (the equations are linear); we 
+# generate the dxdt equations from the K symbols and the code in the block 
+# follows them.
+
+# $LINCMT replaces $ODE (and $DES), so it can't be combined with them or 
+# with the other ways of specifying the dynamics.
+#
+# blocks: block names after aliases and partial matches are expanded
+# incoming: the names as the user wrote them
+check_lincmt_blocks <- function(blocks, incoming) {
+  conflict <- c("ODE", "PKMODEL", "PRED")
+  found <- blocks %in% conflict
+  if(any(found)) {
+    what <- paste0("$", incoming[found][1])
+    abort(
+      c(
+        paste0("$LINCMT can't be used with ", what, "."),
+        i = "Put additional derivative code in the $LINCMT block."
+      ),
+      call = NULL
+    )
+  }
+  invisible(NULL)
+}
+
+# Can `a` (from) and `b` (to) be compartment numbers? Both are text; the
+# output is 0 or n+1.
+lincmt_valid_pair <- function(a, b, n) {
+  if(grepl("^0[0-9]", a) || grepl("^0[0-9]", b)) return(FALSE)
+  from <- as.numeric(a)
+  to <- as.numeric(b)
+  from >= 1 && from <= n && to >= 0 && to <= n + 1 && from != to
+}
 
 # Interpret the K symbols in a set of tokens.
 #
 # tokens: candidate symbols (variables in the model code plus parameter names)
-# n: number of compartments
+# n: number of compartments, not counting the output
 #
 # Returns a data frame with one row per name that looks like a rate constant:
-# `symbol`, `from`, `to` (-1 if the name can't be read) and `message`, which is
-# empty for a valid symbol and otherwise says what is wrong with it.
+# `symbol`, `from`, `to` (0 is the output; -1 if the name can't be read) and 
+# `message`, which is empty for a valid symbol and otherwise says what is wrong
+# with it.
 lincmt_parse <- function(tokens, n) {
   tokens <- unique(tokens[!is.na(tokens)])
-  # K<i>_<j> is always allowed; K<i><j> is the unseparated form (K1 is just
+  # K<i>T<j> is always allowed; K<i><j> is the unseparated form (K1 is just
   # an ordinary name)
-  sep <- grepl("^K[0-9]+_[0-9]+$", tokens)
-  nosep <- grepl("^K[0-9]{2,}$", tokens)
-  symbol <- tokens[sep | nosep]
-  sep <- grepl("_", symbol, fixed = TRUE)
-  digits <- sub("^K", "", symbol)
-
-  # The two compartment numbers as text; unseparated names must be 2 digits
-  two <- !sep & nchar(digits) == 2
-  a <- ifelse(sep, sub("_.*$", "", digits), ifelse(two, substr(digits, 1, 1), "-1"))
-  b <- ifelse(sep, sub("^.*_", "", digits), ifelse(two, substr(digits, 2, 2), "-1"))
-  from <- as.numeric(a)
-  to <- as.numeric(b)
-  flow <- paste(from, to)
-
-  # Each rule is a logical vector and the message for symbols that fail it. 
-  # The first rule a symbol fails gives its message.
-  rules <- list(
-    list(
-      !sep & n >= 10,
-      paste0(
-        "ambiguous with ", n, " compartments; use K<from>_<to> (e.g., K1_12 ",
-        "or K12_2; K10_0 for elimination from compartment 10)"
-      )
-    ),
-    list(
-      !sep & !two,
-      "can't interpret; use K<from>_<to> for multi-digit compartment numbers"
-    ),
-    list(
-      grepl("^0[0-9]", a) | grepl("^0[0-9]", b),
-      "leading zeros are not allowed"
-    ),
-    list(
-      from < 1 | from > n | to < 0 | to > n | from == to,
-      paste0(
-        "not valid with ", n, " compartment(s); need 1 <= from <= ", n, 
-        ", 0 <= to <= ", n, ", and from != to"
-      )
-    ),
-    list(
-      duplicated(flow),
-      "defines the same flow as another rate constant"
-    )
-  )
+  symbol <- tokens[grepl("^K[0-9]+T[0-9]+$", tokens) | grepl("^K[0-9]{2,}$", tokens)]
+  from <- to <- rep(-1, length(symbol))
   message <- character(length(symbol))
-  for(rule in rules) {
-    hit <- rule[[1]] %in% TRUE & !nzchar(message)
-    message[hit] <- rule[[2]]
+
+  for(i in seq_along(symbol)) {
+    digits <- sub("^K", "", symbol[i])
+    if(grepl("T", digits, fixed = TRUE)) {
+      cand <- list(strsplit(digits, "T", fixed = TRUE)[[1]])
+    } else {
+      cut <- seq_len(nchar(digits) - 1)
+      cand <- lapply(cut, function(j) {
+        c(substr(digits, 1, j), substr(digits, j + 1, nchar(digits)))
+      })
+    }
+    ok <- vapply(cand, function(x) lincmt_valid_pair(x[1], x[2], n), TRUE)
+    if(sum(ok) == 1) {
+      cand <- cand[[which(ok)]]
+      from[i] <- as.numeric(cand[1])
+      to[i] <- as.numeric(cand[2])
+      # the output is compartment n+1
+      if(to[i] == n + 1) to[i] <- 0
+    } else if(sum(ok) > 1) {
+      reads <- vapply(cand[ok], function(x) paste0("K", x[1], "T", x[2]), "")
+      message[i] <- paste0(
+        "ambiguous with ", n, " compartments (could be ", 
+        paste(reads, collapse = " or "), "); use K<from>T<to>"
+      )
+    } else {
+      message[i] <- paste0(
+        "can't interpret with ", n, " compartment(s); need 1 <= from <= ", n, 
+        ", 0 <= to <= ", n + 1, " (", n + 1, " is the output, same as 0), ",
+        "from != to and no leading zeros; use K<from>T<to> for multi-digit ",
+        "compartment numbers"
+      )
+    }
   }
+
   # Name the symbol that came first
-  dup <- grepl("^defines the same flow", message)
-  message[dup] <- paste("defines the same flow as", symbol[match(flow, flow)][dup])
+  good <- which(!nzchar(message))
+  flow <- paste(from[good], to[good])
+  dup <- duplicated(flow)
+  message[good[dup]] <- paste(
+    "defines the same flow as", symbol[good[match(flow, flow)[dup]]]
+  )
 
   data.frame(
     symbol = symbol, 
@@ -90,7 +116,7 @@ lincmt_symbols <- function(tokens, n) {
   if(any(bad)) {
     abort(
       c(
-        "Problem with rate constant name(s) for the lincmt plugin:",
+        "Problem with rate constant name(s) for $LINCMT:",
         setNames(paste0(ans$symbol[bad], ": ", ans$message[bad]), "*")
       ),
       call = NULL
@@ -98,15 +124,14 @@ lincmt_symbols <- function(tokens, n) {
   }
   if(!nrow(ans)) {
     stop(
-      "No rate constants (e.g., K12, K21, K10) were found for the lincmt ",
-      "plugin.", call. = FALSE
+      "No rate constants (e.g., K12, K21, K10) were found for $LINCMT.", call. = FALSE
     )
   }
   ans <- ans[, c("symbol", "from", "to"), drop = FALSE]
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate the $ODE code from the rate constants. Symbols are used as is, so a
+# Generate the derivative code from the rate constants. Symbols are used as is, so a
 # rate constant defined with #define must have its own parentheses if the
 # expression has an operator in it (e.g., #define K12 (CL/V)).
 #
@@ -137,13 +162,13 @@ lincmt_equations <- function(cmt, k) {
 # Candidate symbols are the parameter names and the variables that mread found
 # in the model code (`build$cpp_variables`; declarations with a type, 
 # #define and autodec). The generated equations go in front of the user's 
-# $ODE code, so rate constants set in $ODE, $TABLE or $EVENT would be stale
+# $LINCMT code, so rate constants set in $LINCMT, $TABLE or $EVENT would be stale
 # and are an error.
 lincmt_spec <- function(x, build) {
   cmt <- Cmt(x)
   if(!length(cmt)) {
     stop(
-      "$PLUGIN lincmt requires compartments; use $CMT or $INIT.", call. = FALSE
+      "$LINCMT requires compartments; use $CMT or $INIT.", call. = FALSE
     )
   }
   
@@ -153,7 +178,7 @@ lincmt_spec <- function(x, build) {
 
   k <- lincmt_symbols(c(Pars(x), vars), length(cmt))
 
-  # Variables in these contexts (see move_global2()) are assigned before $ODE
+  # Variables in these contexts (see move_global2()) are assigned before $LINCMT
   # runs; a rate constant defined anywhere else would be stale
   ok <- vars[context %in% c("global", "preamble", "main", "auto")]
   symbol <- k[["symbol"]]

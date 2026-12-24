@@ -18,7 +18,7 @@
 /**
  * @file EXPM.cpp
  *
- * Linear system solver for advan 5, the general linear model ($PLUGIN lincmt); see EXPM.h.
+ * Linear system solver for advan 5, the general linear model ($LINCMT); see EXPM.h.
  */
 
 #include <algorithm>
