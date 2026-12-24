@@ -4,8 +4,9 @@
   constants, following NONMEM (e.g., `K12`, `K21`, `K10`). Add a `$LINCMT` 
   block and declare the compartments with `$CMT` or `$INIT`; the 
   `dxdt` equations are generated from the rate constants found in `$MAIN`, 
-  `$GLOBAL` and `$PARAM` (use `K1_12` style names when there are 10 or more 
-  compartments). The block takes no arguments and its body is optional; any 
+  `$GLOBAL` and `$PARAM` (`K1T12` style names, with `T` between the compartment numbers, remove any 
+  ambiguity when there are 10 or more compartments; the output is compartment 
+  `n + 1`, so `K13` is `K10` in a 2 compartment model). The block takes no arguments and its body is optional; any 
   code in `$LINCMT` follows the generated equations (so `$LINCMT` replaces 
   `$ODE`; the two can't be used together or with `$PKMODEL` or `$PRED`) and can add to them or define other compartments. Rate 
   constants are used as written in the generated equations; if one is defined 

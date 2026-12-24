@@ -864,22 +864,43 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
   return(list(advan = advan, trans = trans, n = ncmt))
 }
 
-#' Specify a linear compartment model with rate constants
+#' Solve a linear compartment model by matrix exponential
 #'
-#' `$LINCMT` generates the `dxdt` equations for a linear compartment model from
-#' rate constants, following NONMEM's ADVAN5 (general linear model). The block 
-#' takes no arguments. Its presence requests the generated equations and its 
-#' optional body is code that runs immediately after them.
-#' 
+#' Use `$LINCMT` to specify a general linear compartment model with transfer
+#' and elimination rate constants, as in NONMEM's ADVAN5. By default, mrgsolve
+#' uses the matrix exponential (`solver = "expm"`) to advance all compartments
+#' together from one record to the next.
+#'
 #' @details
-#' `$LINCMT` is one of three ways to describe the dynamics of a model: 
-#' `$PKMODEL` selects a standard PK structure (closed-form solution), 
-#' `$LINCMT` gives the compartments and transfer rates (matrix exponential 
-#' solution by default) and `$ODE` gives explicit derivatives (numerical 
-#' integration). A model uses one of them; `$LINCMT` can't be combined with 
-#' `$ODE`, `$DES`, `$PKMODEL` or `$PRED`, and only one `$LINCMT` block is 
-#' allowed.
-#' 
+#' mrgsolve combines the equations generated from the rate constants with
+#' any derivative code in `$LINCMT` to form a system of ordinary differential
+#' equations (ODEs). At the start of each advance, the `"expm"` solver
+#' evaluates these derivatives to construct the system matrix and identify
+#' constant inputs. It then uses the matrix exponential to calculate the
+#' compartment amounts at the end of the interval without taking numerical
+#' integration steps.
+#'
+#' The settings `rtol`, `atol` and `maxsteps` do not apply to `"expm"`.
+#' You can also select an ODE solver explicitly to integrate the same
+#' equations numerically.
+#'
+#' The `$LINCMT` block takes no arguments. Leave it empty when the rate
+#' constants fully describe the model. Use the optional body for additional
+#' derivative code. A model can have only one `$LINCMT` block and cannot
+#' combine it with `$ODE`, `$DES`, `$PKMODEL` or `$PRED`.
+#'
+#' **Requirements for the matrix exponential**
+#'
+#' Each derivative must be a linear combination of compartment amounts,
+#' optionally plus a constant input such as an infusion. Coefficients and
+#' inputs must remain constant during each advance. They can change at
+#' record times, for example when a covariate changes clearance.
+#'
+#' These requirements apply to the entire system, including any code in
+#' the block. Saturable elimination and coefficients that vary continuously
+#' with `SOLVERTIME` violate these assumptions. mrgsolve stops if it detects
+#' nonlinearity at run time, but cannot verify arbitrary C++ code.
+#'
 #' **Compartments**
 #' 
 #' Declare the compartments with `$CMT` or `$INIT`. They are numbered in the 
@@ -887,22 +908,33 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' 
 #' **Rate constants**
 #' 
-#' Rate constants are plain symbols: `K12` is the rate of transfer from 
-#' compartment 1 to compartment 2 and `K10` is elimination from compartment 1 
-#' (`0` is the output). The generated equation for each compartment is the 
-#' inflow from the other compartments minus the outflow.
-#' 
+#' Rate constants follow NONMEM's `K<from><to>` convention. For example,
+#' `K12` specifies transfer from compartment 1 to compartment 2. The generated
+#' equation for each compartment gives the total inflow minus the total outflow.
+#'
+#' **Use `Ki0` for elimination from compartment `i`** so that appending
+#' compartments preserves the meaning of the rate constant. The output
+#' compartment can also be numbered `n + 1`, where `n` is the number of
+#' declared compartments. With `$CMT CENT PERIPH`, both `K10` and `K13`
+#' denote elimination from `CENT`. If you append `AUC` as compartment 3,
+#' `K13` now specifies transfer from `CENT` to `AUC`, while `K10` still
+#' specifies elimination from `CENT`.
+#'
+#' The output compartment is implicit. mrgsolve does not automatically
+#' accumulate the amount eliminated in a simulation output column.
+#'
 #' - Rate constants are found in `$PARAM`, `$GLOBAL` (e.g., `#define`) and 
 #'   `$MAIN`; they must be defined before the derivative code runs, so a rate 
 #'   constant defined in `$LINCMT`, `$TABLE` or `$EVENT` is an error.
-#' - When the model has 10 or more compartments use an underscore to separate 
-#'   the numbers (e.g., `K1_12`, `K12_2`, `K10_0`) because `K122` can't be 
-#'   interpreted uniquely. The underscore form can be used for any number of 
-#'   compartments.
+#' - The letter `T` separates the two compartment numbers (e.g., `K1T12`, 
+#'   `K12T1`, `K10T0`). It is optional when the name can be read only one way
+#'   given the number of compartments. `K12` is always 1 to 2, but with 11 
+#'   compartments `K111` is either `K1T11` or `K11T1`, so it is an error and 
+#'   you must write one of those.
 #' - Symbols are used as written in the generated equations; if a rate constant 
 #'   is defined with `#define` and the expression has an operator in it, put 
 #'   parentheses around it (e.g., `#define K12 (CL/V)`).
-#' - Each flow can be defined only once (`K12` and `K1_2` can't both appear) 
+#' - Each flow can be defined only once (`K12` and `K1T2` can't both appear) 
 #'   and a flow can't be from a compartment to itself.
 #' 
 #' **Code in the block**
@@ -914,30 +946,19 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' compartment; use `+=` or `-=` to modify it. The generated equations are 
 #' available from `as.list(mod)[["lincmt"]]` or `mod$lincmt`.
 #' 
-#' **Linearity**
-#' 
-#' The model must be linear in the compartments: each derivative is a sum of 
-#' the compartment amounts multiplied by coefficients that depend only on 
-#' parameters, covariates and `$MAIN` values (they are held constant from record 
-#' to record, so covariates that change over time are fine). Code in the block
-#' should stick to the rate constants and linear terms such as 
-#' `dxdt_AUC = CENT/V2`. A constant input (a term with no compartment in it) 
-#' is allowed, but terms that are nonlinear in the compartments (e.g., 
-#' saturable elimination) and explicit time (e.g., `SOLVERTIME`) are not 
-#' supported by the matrix exponential; write a model like that with `$ODE`. 
-#' Linearity can't be established for arbitrary code, so 
-#' this is the responsibility of the model author. mrgsolve checks that the 
-#' model is linear at run time and stops with an error when it is not, but 
-#' that check isn't a guarantee.
-#' 
-#' **Solver**
-#' 
-#' The default solver is the matrix exponential (`solver = "expm"`). An 
-#' explicit solver chosen with `$SET`, `mread()` or `solver()` is respected 
-#' and the solver is never switched silently; use an ODE solver (e.g., 
-#' `"lsoda"`) when the model isn't linear or to compare with `"expm"`. See 
-#' [solversettings].
-#' 
+#' For example, declare `AUC` in `$CMT` and write `dxdt_AUC = CENT/V2;`
+#' in `$LINCMT`. With `V2` fixed during each advance, this derivative is
+#' linear in `CENT`. The same matrix exponential that advances the drug
+#' amounts also accumulates AUC.
+#'
+#' **Using an ODE solver**
+#'
+#' To compare solutions, use `solver(mod, "lsoda")` to integrate the same
+#' equations numerically. You can also select an ODE solver in `$SET` or
+#' when calling `mread()`. If you extend the generated equations with
+#' nonlinear terms, select an ODE solver explicitly. mrgsolve does not
+#' switch solvers automatically. See [solversettings].
+#'
 #' @examples
 #' \dontrun{
 #' # Two-compartment model with first-order absorption
@@ -957,6 +978,7 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' capture CP = CENT/V2;
 #' '
 #' mod <- mcode("lincmt-example", code)
+#' solver(mod)  # "expm"
 #' 
 #' # Add an AUC compartment; hold it while advancing to steady state
 #' code <- '
@@ -973,6 +995,7 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V2;
 #' '
 #' mod <- mcode("lincmt-auc-example", code)
+#' mrgsim_e(mod, ev(amt = 100), end = 24)
 #' }
 #'
 #' @seealso [PKMODEL()], [solversettings], [BLOCK_PARSE]

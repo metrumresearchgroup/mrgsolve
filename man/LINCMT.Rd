@@ -2,21 +2,42 @@
 % Please edit documentation in R/handle_spec_block.R
 \name{LINCMT}
 \alias{LINCMT}
-\title{Specify a linear compartment model with rate constants}
+\title{Solve a linear compartment model by matrix exponential}
 \description{
-\verb{$LINCMT} generates the \code{dxdt} equations for a linear compartment model from
-rate constants, following NONMEM's ADVAN5 (general linear model). The block
-takes no arguments. Its presence requests the generated equations and its
-optional body is code that runs immediately after them.
+Use \verb{$LINCMT} to specify a general linear compartment model with transfer
+and elimination rate constants, as in NONMEM's ADVAN5. By default, mrgsolve
+uses the matrix exponential (\code{solver = "expm"}) to advance all compartments
+together from one record to the next.
 }
 \details{
-\verb{$LINCMT} is one of three ways to describe the dynamics of a model:
-\verb{$PKMODEL} selects a standard PK structure (closed-form solution),
-\verb{$LINCMT} gives the compartments and transfer rates (matrix exponential
-solution by default) and \verb{$ODE} gives explicit derivatives (numerical
-integration). A model uses one of them; \verb{$LINCMT} can't be combined with
-\verb{$ODE}, \verb{$DES}, \verb{$PKMODEL} or \verb{$PRED}, and only one \verb{$LINCMT} block is
-allowed.
+mrgsolve combines the equations generated from the rate constants with
+any derivative code in \verb{$LINCMT} to form a system of ordinary differential
+equations (ODEs). At the start of each advance, the \code{"expm"} solver
+evaluates these derivatives to construct the system matrix and identify
+constant inputs. It then uses the matrix exponential to calculate the
+compartment amounts at the end of the interval without taking numerical
+integration steps.
+
+The settings \code{rtol}, \code{atol} and \code{maxsteps} do not apply to \code{"expm"}.
+You can also select an ODE solver explicitly to integrate the same
+equations numerically.
+
+The \verb{$LINCMT} block takes no arguments. Leave it empty when the rate
+constants fully describe the model. Use the optional body for additional
+derivative code. A model can have only one \verb{$LINCMT} block and cannot
+combine it with \verb{$ODE}, \verb{$DES}, \verb{$PKMODEL} or \verb{$PRED}.
+
+\strong{Requirements for the matrix exponential}
+
+Each derivative must be a linear combination of compartment amounts,
+optionally plus a constant input such as an infusion. Coefficients and
+inputs must remain constant during each advance. They can change at
+record times, for example when a covariate changes clearance.
+
+These requirements apply to the entire system, including any code in
+the block. Saturable elimination and coefficients that vary continuously
+with \code{SOLVERTIME} violate these assumptions. mrgsolve stops if it detects
+nonlinearity at run time, but cannot verify arbitrary C++ code.
 
 \strong{Compartments}
 
@@ -25,22 +46,33 @@ order they are declared.
 
 \strong{Rate constants}
 
-Rate constants are plain symbols: \code{K12} is the rate of transfer from
-compartment 1 to compartment 2 and \code{K10} is elimination from compartment 1
-(\code{0} is the output). The generated equation for each compartment is the
-inflow from the other compartments minus the outflow.
+Rate constants follow NONMEM's \verb{K<from><to>} convention. For example,
+\code{K12} specifies transfer from compartment 1 to compartment 2. The generated
+equation for each compartment gives the total inflow minus the total outflow.
+
+\strong{Use \code{Ki0} for elimination from compartment \code{i}} so that appending
+compartments preserves the meaning of the rate constant. The output
+compartment can also be numbered \code{n + 1}, where \code{n} is the number of
+declared compartments. With \verb{$CMT CENT PERIPH}, both \code{K10} and \code{K13}
+denote elimination from \code{CENT}. If you append \code{AUC} as compartment 3,
+\code{K13} now specifies transfer from \code{CENT} to \code{AUC}, while \code{K10} still
+specifies elimination from \code{CENT}.
+
+The output compartment is implicit. mrgsolve does not automatically
+accumulate the amount eliminated in a simulation output column.
 \itemize{
 \item Rate constants are found in \verb{$PARAM}, \verb{$GLOBAL} (e.g., \verb{#define}) and
 \verb{$MAIN}; they must be defined before the derivative code runs, so a rate
 constant defined in \verb{$LINCMT}, \verb{$TABLE} or \verb{$EVENT} is an error.
-\item When the model has 10 or more compartments use an underscore to separate
-the numbers (e.g., \code{K1_12}, \code{K12_2}, \code{K10_0}) because \code{K122} can't be
-interpreted uniquely. The underscore form can be used for any number of
-compartments.
+\item The letter \code{T} separates the two compartment numbers (e.g., \code{K1T12},
+\code{K12T1}, \code{K10T0}). It is optional when the name can be read only one way
+given the number of compartments. \code{K12} is always 1 to 2, but with 11
+compartments \code{K111} is either \code{K1T11} or \code{K11T1}, so it is an error and
+you must write one of those.
 \item Symbols are used as written in the generated equations; if a rate constant
 is defined with \verb{#define} and the expression has an operator in it, put
 parentheses around it (e.g., \verb{#define K12 (CL/V)}).
-\item Each flow can be defined only once (\code{K12} and \code{K1_2} can't both appear)
+\item Each flow can be defined only once (\code{K12} and \code{K1T2} can't both appear)
 and a flow can't be from a compartment to itself.
 }
 
@@ -53,29 +85,18 @@ An assignment with \code{=} replaces the generated derivative for that
 compartment; use \verb{+=} or \verb{-=} to modify it. The generated equations are
 available from \code{as.list(mod)[["lincmt"]]} or \code{mod$lincmt}.
 
-\strong{Linearity}
+For example, declare \code{AUC} in \verb{$CMT} and write \code{dxdt_AUC = CENT/V2;}
+in \verb{$LINCMT}. With \code{V2} fixed during each advance, this derivative is
+linear in \code{CENT}. The same matrix exponential that advances the drug
+amounts also accumulates AUC.
 
-The model must be linear in the compartments: each derivative is a sum of
-the compartment amounts multiplied by coefficients that depend only on
-parameters, covariates and \verb{$MAIN} values (they are held constant from record
-to record, so covariates that change over time are fine). Code in the block
-should stick to the rate constants and linear terms such as
-\code{dxdt_AUC = CENT/V2}. A constant input (a term with no compartment in it)
-is allowed, but terms that are nonlinear in the compartments (e.g.,
-saturable elimination) and explicit time (e.g., \code{SOLVERTIME}) are not
-supported by the matrix exponential; write a model like that with \verb{$ODE}.
-Linearity can't be established for arbitrary code, so
-this is the responsibility of the model author. mrgsolve checks that the
-model is linear at run time and stops with an error when it is not, but
-that check isn't a guarantee.
+\strong{Using an ODE solver}
 
-\strong{Solver}
-
-The default solver is the matrix exponential (\code{solver = "expm"}). An
-explicit solver chosen with \verb{$SET}, \code{mread()} or \code{solver()} is respected
-and the solver is never switched silently; use an ODE solver (e.g.,
-\code{"lsoda"}) when the model isn't linear or to compare with \code{"expm"}. See
-\link{solversettings}.
+To compare solutions, use \code{solver(mod, "lsoda")} to integrate the same
+equations numerically. You can also select an ODE solver in \verb{$SET} or
+when calling \code{mread()}. If you extend the generated equations with
+nonlinear terms, select an ODE solver explicitly. mrgsolve does not
+switch solvers automatically. See \link{solversettings}.
 }
 \examples{
 \dontrun{
@@ -96,6 +117,7 @@ $TABLE
 capture CP = CENT/V2;
 '
 mod <- mcode("lincmt-example", code)
+solver(mod)  # "expm"
 
 # Add an AUC compartment; hold it while advancing to steady state
 code <- '
@@ -112,6 +134,7 @@ $LINCMT
 dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V2;
 '
 mod <- mcode("lincmt-auc-example", code)
+mrgsim_e(mod, ev(amt = 100), end = 24)
 }
 
 }

@@ -11,34 +11,61 @@ test_that("lincmt_symbols finds single-digit and elimination symbols", {
   expect_equal(k$to, c(0, 2, 1))
 })
 
-test_that("lincmt_symbols accepts underscore form for any n", {
-  k <- mrgsolve:::lincmt_symbols(c("K1_2", "K2_0"), 3)
+test_that("lincmt_symbols accepts the T separator for any n", {
+  k <- mrgsolve:::lincmt_symbols(c("K1T2", "K2T0"), 3)
   expect_equal(k$from, c(1, 2))
   expect_equal(k$to, c(2, 0))
-  k <- mrgsolve:::lincmt_symbols(c("K1_12", "K12_2", "K10_0", "K12_13"), 13)
-  expect_equal(sort(k$symbol), sort(c("K1_12", "K12_2", "K10_0", "K12_13")))
-  expect_equal(k$from[k$symbol == "K1_12"], 1)
-  expect_equal(k$to[k$symbol == "K1_12"], 12)
-  expect_equal(k$from[k$symbol == "K12_2"], 12)
-  expect_equal(k$to[k$symbol == "K10_0"], 0)
+  k <- mrgsolve:::lincmt_symbols(c("K1T12", "K12T1", "K10T0", "K12T13"), 13)
+  expect_equal(sort(k$symbol), sort(c("K1T12", "K12T1", "K10T0", "K12T13")))
+  expect_equal(k$from[k$symbol == "K1T12"], 1)
+  expect_equal(k$to[k$symbol == "K1T12"], 12)
+  expect_equal(k$from[k$symbol == "K12T1"], 12)
+  expect_equal(k$to[k$symbol == "K10T0"], 0)
 })
 
-test_that("lincmt_symbols errors on ambiguous names when n >= 10", {
+test_that("lincmt_symbols reads unseparated names by range", {
+  # K12 can only be 1 to 2, even with 12 compartments
+  k <- mrgsolve:::lincmt_symbols(c("K12", "K10"), 12)
+  expect_equal(k$from, c(1, 1))
+  expect_equal(k$to, c(0, 2))
+  # 1T22 is out of range
+  k <- mrgsolve:::lincmt_symbols("K122", 12)
+  expect_equal(c(k$from, k$to), c(12, 2))
+  # K100 is 10T0; 1T00 has a leading zero
+  k <- mrgsolve:::lincmt_symbols("K100", 12)
+  expect_equal(c(k$from, k$to), c(10, 0))
+})
+
+test_that("lincmt_symbols errors on ambiguous names", {
   expect_error(
-    mrgsolve:::lincmt_symbols(c("K122", "K1_2"), 12),
-    regexp = "ambiguous"
+    mrgsolve:::lincmt_symbols(c("K111", "K1T2"), 11),
+    regexp = "ambiguous.*K1T11 or K11T1"
   )
-  expect_error(
-    mrgsolve:::lincmt_symbols(c("K12", "K1_2"), 10),
-    regexp = "ambiguous"
-  )
+  # K111 is not ambiguous when 11 is out of range for one of the readings
+  k <- mrgsolve:::lincmt_symbols("K111", 10)
+  expect_equal(c(k$from, k$to), c(1, 0))
+})
+
+test_that("the output is compartment n + 1", {
+  k <- mrgsolve:::lincmt_symbols(c("K13", "K21"), 2)
+  expect_equal(k$to, c(0, 1))
+  k <- mrgsolve:::lincmt_symbols(c("K1T10", "K910"), 9)
+  expect_equal(k$to, c(0, 0))
+  expect_equal(k$from[k$symbol == "K910"], 9)
+  expect_error(mrgsolve:::lincmt_symbols(c("K13", "K10"), 2), "K10: defines the same flow as K13")
+  # the output can't be a source
+  expect_error(mrgsolve:::lincmt_symbols("K31", 2), "K31")
+  # K13 is a transfer with 3 compartments
+  k <- mrgsolve:::lincmt_symbols("K13", 3)
+  expect_equal(k$to, 3)
 })
 
 test_that("lincmt_symbols validates indices", {
   expect_error(mrgsolve:::lincmt_symbols(c("K12", "K15"), 3), regexp = "K15")
   expect_error(mrgsolve:::lincmt_symbols(c("K11"), 3), regexp = "K11")
-  expect_error(mrgsolve:::lincmt_symbols(c("K1_01"), 3), regexp = "K1_01")
-  expect_error(mrgsolve:::lincmt_symbols(c("K0_1"), 3), regexp = "K0_1")
+  expect_error(mrgsolve:::lincmt_symbols(c("K1T01"), 3), regexp = "K1T01")
+  expect_error(mrgsolve:::lincmt_symbols(c("K0T1"), 3), regexp = "K0T1")
+  expect_error(mrgsolve:::lincmt_symbols(c("K01"), 3), regexp = "K01")
   expect_error(mrgsolve:::lincmt_symbols(c("CL", "V"), 3), regexp = "No rate")
   expect_error(mrgsolve:::lincmt_symbols("K123", 4), regexp = "interpret")
 })
@@ -188,15 +215,15 @@ test_that("K specification matches the closed-form model", {
   }
 })
 
-test_that("K specification with 12 compartments uses underscore names", {
+test_that("K specification with 12 compartments uses T names", {
   cmt <- paste0("C", 1:12)
   code <- paste0(
     "$CMT ", paste(cmt, collapse = " "), "\n",
     "$MAIN\n",
-    "double K1_12 = 0.1;\n",
-    "double K12_1 = 0.2;\n",
-    "double K12_0 = 0.3;\n",
-    "double K1_2 = 0.4;\n",
+    "double K1T12 = 0.1;\n",
+    "double K12T1 = 0.2;\n",
+    "double K12T0 = 0.3;\n",
+    "double K1T2 = 0.4;\n",
     "$LINCMT\n"
   )
   mod <- mcode("lincmt-12", code, quiet = TRUE)
@@ -211,12 +238,12 @@ test_that("K specification with 12 compartments uses underscore names", {
 })
 
 test_that("rate constants are found from the variables mread found", {
-  # comments and strings are not searched; K9_9 would be out of range
+  # comments and strings are not searched; K9T9 would be out of range
   expect_silent(
     mcode("lincmt-comment", '
     $CMT A B
     $MAIN
-    // K9_9 is not a rate constant
+    // K9T9 is not a rate constant
     double K12 = 1; 
     $LINCMT
     ', compile = FALSE, quiet = TRUE)
@@ -299,15 +326,15 @@ test_that("AUC compartment added after the generated equations", {
 
 test_that("lincmt_parse flags problem names with a message", {
   x <- mrgsolve:::lincmt_parse(
-    c("CL", "K1", "K12", "K1_2", "K123", "K01", "K1_01", "K99", "K12", NA), 3
+    c("CL", "K1", "K12", "K1T2", "K123", "K01", "K1T01", "K99", "K12", NA), 3
   )
   # CL, K1 and NA are not candidates; the repeated K12 is dropped
-  expect_equal(x$symbol, c("K12", "K1_2", "K123", "K01", "K1_01", "K99"))
+  expect_equal(x$symbol, c("K12", "K1T2", "K123", "K01", "K1T01", "K99"))
   expect_equal(x$message[1], "")
   expect_match(x$message[2], "same flow as K12")
   expect_true(all(nzchar(x$message[-1])))
   expect_equal(x$from[x$symbol == "K123"], -1)
-  y <- mrgsolve:::lincmt_parse(c("K12", "K1_12", "K10_0"), 12)
+  y <- mrgsolve:::lincmt_parse(c("K111", "K1T12", "K10T0"), 12)
   expect_match(y$message[1], "ambiguous")
   expect_equal(y$message[-1], c("", ""))
   expect_equal(y$to[3], 0)
@@ -317,7 +344,7 @@ test_that("lincmt_parse flags problem names with a message", {
 
 test_that("lincmt_symbols errors when two names define the same flow", {
   expect_error(
-    mrgsolve:::lincmt_symbols(c("K12", "K1_2"), 3), regexp = "same flow"
+    mrgsolve:::lincmt_symbols(c("K12", "K1T2"), 3), regexp = "same flow"
   )
 })
 
