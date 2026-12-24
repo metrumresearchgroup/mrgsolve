@@ -454,9 +454,25 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
 // Closed-form models with a trailing AUC compartment: the only loss from the 
 // system is clearance, so the AUC gained over an interval is the mass that 
 // left (mass in plus infusion minus mass remaining) divided by CL; no extra 
-// exponentials. Call auc_mass_in() before and auc_update() after the advance.
+// exponentials. Check auc_active() once per advance, then call auc_mass_in() 
+// before and auc_update() after the advance.
+//
+// AUC is held (not accumulated) while advancing to steady state, like an 
+// ODE accumulator guarded by SS_ADVANCE. Compartments that are off do not 
+// accumulate.
+// The closed-form advance does not read infusion rates for the AUC 
+// compartment, so an infusion into it would be silently ignored.
+void odeproblem::auc_check() const {
+  if(Nauc > 0 && R0[Neq - Nauc] != 0) {
+    Rcpp::stop("[mrgsolve] infusions into the AUC compartment of a $PKMODEL model are not allowed.");
+  }
+}
+
+bool odeproblem::auc_active() const {
+  return Nauc > 0 && !ss_flag && On[Neq - Nauc];
+}
+
 double odeproblem::auc_mass_in(const double& dt) const {
-  if(Nauc == 0) return 0;
   const int ncmt = Neq - Nauc;
   double mass = 0;
   for(int i = 0; i < ncmt; ++i) mass += Y[i] + R0[i]*dt;
@@ -464,12 +480,7 @@ double odeproblem::auc_mass_in(const double& dt) const {
 }
 
 void odeproblem::auc_update(const double& mass_in) {
-  if(Nauc == 0) return;
-  // AUC is held (not accumulated) while advancing to steady state, like an 
-  // ODE accumulator guarded by SS_ADVANCE. Compartments that are off do not 
-  // accumulate.
   const int ncmt = Neq - Nauc;
-  if(ss_flag || !On[ncmt]) return;
   double mass = mass_in;
   for(int i = 0; i < ncmt; ++i) mass -= Y[i];
   Y[ncmt] += mass/MRGSOLVE_GET_PRED_CL;
@@ -480,7 +491,9 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
   
   double dt = tto-tfrom;
   const bool hasdepot = Neq - Nauc == 2;
-  const double auc_mass = this->auc_mass_in(dt);
+  this->auc_check();
+  const bool auc = this->auc_active();
+  const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
   
   if(MRGSOLVE_GET_PRED_CL <= 0) {
     Rcpp::stop("pred_CL has a 0 or negative value.");
@@ -514,8 +527,7 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
     init0 = 0;
     init1 = this->y(0);
     eqoffset = 1;
-  }
-  if(hasdepot) {
+  } else {
     init0 = this->y(0);
     init1 = this->y(1);
   }
@@ -549,11 +561,10 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
   if(hasdepot) {
     this->y(0,pred0);
     this->y(1,pred1);
-  }
-  if(!hasdepot) {
+  } else {
     this->y(0,pred1);
   }
-  this->auc_update(auc_mass);
+  if(auc) this->auc_update(auc_mass);
 }
 
 
@@ -561,7 +572,9 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   
   double dt = tto - tfrom;
   const bool hasdepot = Neq - Nauc == 3;
-  const double auc_mass = this->auc_mass_in(dt);
+  this->auc_check();
+  const bool auc = this->auc_active();
+  const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
   
   // Make sure parameters are valid
   if (MRGSOLVE_GET_PRED_VC <=  0) Rcpp::stop("pred_VC has a 0 or negative  value.");
@@ -583,8 +596,7 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   if(!hasdepot) {
     init0 = 0; init1 = this->y(0); init2 = this->y(1);
     eqoffset = 1;
-  }
-  if(hasdepot) {
+  } else {
     init0 = this->y(0); init1 = this->y(1); init2 = this->y(2);
   }
   
@@ -659,13 +671,12 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   if(!hasdepot) {
     this->y(0,pred1);
     this->y(1,pred2);
-  }
-  if(hasdepot) {
+  } else {
     this->y(0,pred0);
     this->y(1,pred1);
     this->y(2,pred2);
   }
-  this->auc_update(auc_mass);
+  if(auc) this->auc_update(auc_mass);
 }
 
 
@@ -673,7 +684,9 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
 
   double dt = tto - tfrom;
   const bool hasdepot = Neq - Nauc == 4;
-  const double auc_mass = this->auc_mass_in(dt);
+  this->auc_check();
+  const bool auc = this->auc_active();
+  const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
 
   if(MRGSOLVE_GET_PRED_CL  <= 0) Rcpp::stop("pred_CL has a 0 or negative value.");
   if(MRGSOLVE_GET_PRED_VC  <= 0) Rcpp::stop("pred_VC has a 0 or negative value.");
@@ -727,8 +740,7 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
     init0 = 0;
     init1 = this->y(0); init2 = this->y(1); init3 = this->y(2);
     eqoffset = 1;
-  }
-  if(hasdepot) {
+  } else {
     init0 = this->y(0);
     init1 = this->y(1); init2 = this->y(2); init3 = this->y(3);
   }
@@ -870,14 +882,13 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
     this->y(0,pred1);
     this->y(1,pred2);
     this->y(2,pred3);
-  }
-  if(hasdepot) {
+  } else {
     this->y(0,pred0);
     this->y(1,pred1);
     this->y(2,pred2);
     this->y(3,pred3);
   }
-  this->auc_update(auc_mass);
+  if(auc) this->auc_update(auc_mass);
 }
 
 

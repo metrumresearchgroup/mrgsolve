@@ -9,7 +9,7 @@ $PARAM TVCL = 1.2, V2 = 20, Q = 2, V3 = 10, KA = 1, WT = 70
 // DUR2/RATE2: duration/rate for CENT when rate = -2 (D) or -1 (R) in the data
 $PARAM F1 = 1, F2 = 1, ALAG1 = 0, ALAG2 = 0, DUR2 = 0, RATE2 = 0
 
-$PKMODEL ncmt = 2, depot = TRUE, cmt = "EV CENT PERIPH", auc = TRUE
+$PKMODEL ncmt = 2, depot = TRUE, cmt = "EV CENT PERIPH AUC", auc = TRUE
 
 $GLOBAL
 #define CP (CENT/V2)

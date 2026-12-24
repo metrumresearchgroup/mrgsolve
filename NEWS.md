@@ -31,14 +31,12 @@
   many records. Explicit time in `$LINCMT` (e.g., `SOLVERTIME`) is evaluated at 
   the start of each interval, so it is not supported.
 
-- Added the `pk2lin` model to the model library: a two-compartment model with 
-  first-order absorption and an `AUC` compartment, with the parameters of `pk2`, 
-  solved with `$LINCMT`.
-
 - Added `$LINCMT` for linear compartment models (NONMEM ADVAN5). Define
   transfer and elimination rates such as `K12` and `K10` to generate the
   compartment equations. The block can also include derivative code, for
-  example to accumulate AUC. See `?LINCMT` and the new `pk2lin` library model.
+  example to accumulate AUC. See `?LINCMT` and the new `pk2lin` library model
+  (a two-compartment model with first-order absorption and an `AUC` 
+  compartment, with the parameters of `pk2`).
 - The default solver for `$LINCMT` is `"expm"`. It uses the matrix exponential
   and requires linear dynamics with constant coefficients and inputs during
   each advance. Use `solver(mod, "lsoda")` to integrate the same equations

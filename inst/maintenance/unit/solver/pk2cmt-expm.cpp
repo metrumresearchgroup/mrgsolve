@@ -1,9 +1,7 @@
 // Two compartment model, first-order absorption, AUC accumulator; 
-// rate constants solved with the matrix exponential (lincmt, solver = "expm").
+// rate constants solved with the matrix exponential ($LINCMT, solver = "expm").
 // CL scales with body weight (allometric, exponent 0.75); F, ALAG, D and R
 // are modeled for the EV and CENT compartments.
-$LINCMT
-
 $PARAM TVCL = 1.2, V2 = 20, Q = 2, V3 = 10, KA = 1, WT = 70
 
 // Dosing features; off by default and turned on with data columns
@@ -30,7 +28,7 @@ double K20 = CL/V2;
 double K23 = Q/V2;
 double K32 = Q/V3;
 
-$ODE
+$LINCMT
 // hold AUC when advancing to steady state
 dxdt_AUC = SS_ADVANCE ? 0 : CP;
 

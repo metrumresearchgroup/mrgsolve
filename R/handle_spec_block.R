@@ -817,6 +817,12 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' compartment. The AUC compartment can be turned off (and cleared) with an 
 #' `evid = 2` record and negative `cmt`.
 #'
+#' Doses into the AUC compartment are discouraged because the AUC is derived 
+#' from the amounts in the PK compartments. A bolus dose into the AUC 
+#' compartment is supported: it is added to the AUC amount and gives the 
+#' correct result. An infusion into the AUC compartment is not supported and 
+#' results in an error.
+#'
 #' @examples
 #' \dontrun{
 #' code <- '

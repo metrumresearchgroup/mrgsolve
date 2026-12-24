@@ -8,7 +8,7 @@
 #
 # Models (this directory):
 # - pk2cmt-ode.cpp:     ODEs; used for lsoda, tsit and vern
-# - pk2cmt-expm.cpp:    lincmt plugin; solved with the matrix exponential
+# - pk2cmt-expm.cpp:    $LINCMT; solved with the matrix exponential
 # - pk2cmt-pkmodel.cpp: $PKMODEL closed form
 #
 # All three models have the same compartments (EV, CENT, PERIPH, AUC), the
@@ -560,5 +560,7 @@ if(nrow(bad)) {
   cat("All ", sum(results$scored), " scored comparisons passed (", 
       sum(!results$scored), " baseline comparisons not scored).\n", sep = "")
 }
+
+if(nrow(bad)) quit(status = 1, save = "no")
 
 invisible(results)

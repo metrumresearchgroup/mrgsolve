@@ -36,7 +36,7 @@ elsewhere (see \strong{Details}).}
 \item{auc}{logical; if \code{TRUE}, the model has one extra, trailing
 compartment (named \code{AUC} unless you name compartments yourself; see
 \strong{Details}) that accumulates the area under the central compartment concentration
-curve (amount in the central compartment divided by the central volume).}
+curve.}
 
 \item{env}{parse environment.}
 
@@ -90,15 +90,20 @@ compartments and named \code{AUC}. To use other names, add a \verb{$CMT} (or \ve
 block (or pass \code{cmt}) listing \emph{all} compartments with the AUC compartment
 last; \verb{$PKMODEL} only checks the number of compartments, not their names.
 With \code{auc = FALSE} the number of compartments must match the PK model
-exactly; a compartment named \code{AUC} is not treated specially.
+exactly.
 
 The AUC is held at its current value (not accumulated) while advancing
 to steady state; this matches an ODE AUC compartment with \code{dxdt_AUC} set
 to zero when \code{SS_ADVANCE} is true, including for \code{ss = 2}, where the
 incoming state is added to the steady-state amounts as for any other
-compartment. The AUC compartment
-can be turned off (and cleared) with an \code{evid = 2} record and negative
-\code{cmt}.
+compartment. The AUC compartment can be turned off (and cleared) with an
+\code{evid = 2} record and negative \code{cmt}.
+
+Doses into the AUC compartment are discouraged because the AUC is derived
+from the amounts in the PK compartments. A bolus dose into the AUC
+compartment is supported: it is added to the AUC amount and gives the
+correct result. An infusion into the AUC compartment is not supported and
+results in an error.
 }
 \examples{
 \dontrun{

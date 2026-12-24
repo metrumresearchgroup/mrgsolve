@@ -778,3 +778,88 @@ test_that("AUC compartment honors on/off state", {
     tolerance = 1e-8
   )
 })
+
+test_that("AUC with three-compartment models dosed in the last PK compartment", {
+  par <- "$PARAM CL=1, V1=20, Q2=4, V2=300, Q3=0.8, V3=50\n"
+  eqs <- paste0(
+    "double k10 = CL/V1; double k12 = Q2/V1; double k21 = Q2/V2;\n",
+    "double k13 = Q3/V1; double k31 = Q3/V3;\n"
+  )
+  ode_nd <- mcode(
+    "ode3-auc-nd",
+    paste0(par, "$CMT CENT PER1 PER2 AUC\n$ODE\n", eqs,
+      "dxdt_CENT = -(k10+k12+k13)*CENT + k21*PER1 + k31*PER2;\n",
+      "dxdt_PER1 = k12*CENT - k21*PER1;\n",
+      "dxdt_PER2 = k13*CENT - k31*PER2;\n",
+      "dxdt_AUC = CENT/V1;\n"),
+    rtol = 1e-10, atol = 1e-12, quiet = TRUE
+  )
+  pk_nd <- mcode(
+    "pk3-auc-nd",
+    paste0(par, "$PKMODEL cmt = 'CENT PER1 PER2 AUC', depot = FALSE, auc = TRUE"),
+    rtol = 1e-10, atol = 1e-12, quiet = TRUE
+  )
+  ode_d <- mcode(
+    "ode3-auc-d",
+    paste0(par, "$PARAM KA = 1\n$CMT GUT CENT PER1 PER2 AUC\n$ODE\n", eqs,
+      "dxdt_GUT = -KA*GUT;\n",
+      "dxdt_CENT = KA*GUT - (k10+k12+k13)*CENT + k21*PER1 + k31*PER2;\n",
+      "dxdt_PER1 = k12*CENT - k21*PER1;\n",
+      "dxdt_PER2 = k13*CENT - k31*PER2;\n",
+      "dxdt_AUC = CENT/V1;\n"),
+    rtol = 1e-10, atol = 1e-12, quiet = TRUE
+  )
+  pkpar <- "$PARAM CL=1, V2=20, Q3=4, V3=300, Q4=0.8, V4=50\n"
+  pk_d <- mcode(
+    "pk3-auc-d",
+    paste0(pkpar, "$PARAM KA = 1\n$PKMODEL cmt = 'GUT CENT PER1 PER2 AUC', depot = TRUE, auc = TRUE"),
+    rtol = 1e-10, atol = 1e-12, quiet = TRUE
+  )
+  
+  # dose the last physical compartment: PER2 is cmt 3 (no depot) or 4 (depot)
+  for(cmt in c(3, 1)) {
+    e <- ev(amt = 100, cmt = cmt)
+    a <- mrgsim_df(ode_nd, e, end = 48, delta = 4)
+    b <- mrgsim_df(pk_nd,  e, end = 48, delta = 4)
+    expect_equal(b$PER2, a$PER2, tolerance = 1e-6)
+    expect_equal(b$CENT, a$CENT, tolerance = 1e-6)
+    expect_equal(b$AUC,  a$AUC,  tolerance = 1e-6)
+  }
+  for(cmt in c(4, 1)) {
+    e <- ev(amt = 100, cmt = cmt)
+    a <- mrgsim_df(ode_d, e, end = 48, delta = 4)
+    b <- mrgsim_df(pk_d,  e, end = 48, delta = 4)
+    expect_equal(b$PER2, a$PER2, tolerance = 1e-6)
+    expect_equal(b$CENT, a$CENT, tolerance = 1e-6)
+    expect_equal(b$AUC,  a$AUC,  tolerance = 1e-6)
+  }
+})
+
+test_that("AUC is held during steady state and physical output is unchanged", {
+  code <- "$PARAM CL=1, V=10, KA=1\n"
+  pk   <- mcode("pk1-ss-auc", paste0(code, "$PKMODEL advan = 2, auc = TRUE"), quiet = TRUE)
+  pk0  <- mcode("pk1-ss-noauc", paste0(code, "$PKMODEL advan = 2"), quiet = TRUE)
+  e <- ev(amt = 100, ii = 12, addl = 3, ss = 1)
+  a <- mrgsim_df(pk,  e, end = 60, delta = 3)
+  b <- mrgsim_df(pk0, e, end = 60, delta = 3)
+  expect_equal(a$A1, b$A1)
+  expect_equal(a$A2, b$A2)
+  expect_equal(a$AUC[1], 0)
+  expect_true(all(diff(a$AUC) >= 0))
+  # each interval at steady state accumulates dose/CL
+  expect_equal(a$AUC[a$time == 12], 100, tolerance = 1e-8)
+})
+
+test_that("infusion into the AUC compartment is an error", {
+  mod <- mcode(
+    "pk1-auc-inf",
+    "$PARAM CL = 1, V = 10\n$PKMODEL advan = 1, auc = TRUE",
+    quiet = TRUE
+  )
+  expect_error(
+    mrgsim_df(mod, ev(amt = 10, rate = 5, cmt = 2), end = 2),
+    "infusions into the AUC compartment"
+  )
+  # infusions into the PK compartment are fine
+  expect_silent(mrgsim_df(mod, ev(amt = 10, rate = 5, cmt = 1), end = 2))
+})
