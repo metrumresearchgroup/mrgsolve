@@ -9,7 +9,7 @@ solver(.x, name = NULL, ...)
 \arguments{
 \item{.x}{a model object.}
 
-\item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"};
+\item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, \code{"expm"}, or \code{"expm_full"};
 if \code{NULL} (the default), the current solver is returned.}
 
 \item{...}{other model settings to update, for example \code{rtol} or \code{atol};
@@ -44,6 +44,9 @@ a \verb{$LINCMT} block, where the \code{dxdt} equations are generated from rate
 constants; the model must be linear in the compartments. The block
 selects it by default and \code{solver(mod, "lsoda")} switches back to an ODE
 solver. The \code{rtol}, \code{atol} and \code{maxsteps} settings do not apply.
+\item \code{"expm_full"} uses the direct matrix exponential at every advance of
+a \verb{$LINCMT} model and reuses the transition for identical intervals,
+matrices and inputs. Use it when accuracy in small compartments matters.
 }
 
 Choosing a solver:
@@ -54,8 +57,8 @@ sure.
 times) or \code{"vern"} (tighter tolerances or sparse output times) and compare
 the run time with \code{"lsoda"}. Set \code{verbose = TRUE} to see the number of
 steps taken.
-\item For a linear model (\verb{$LINCMT}) use \code{"expm"} unless you need to
-compare with an ODE solver.
+\item For a linear model (\verb{$LINCMT}) start with \code{"expm"}. Compare with
+\code{"expm_full"} to check a small compartment's trajectory.
 }
 
 A solver is never switched automatically; if \code{"tsit"} or \code{"vern"} cannot
@@ -76,22 +79,26 @@ solver; \code{solver()} returns \code{NA} for these and it is an error to set on
 For a linear system \verb{dx/dt = A x + R}, where \code{R} is the constant input rate
 (infusions) over the advance, the solution over an interval of length \code{dt}
 is \verb{x(dt) = exp(A dt) x(0) + dt phi1(A dt) R}, with
-\code{phi1(z) = (exp(z) - 1) / z}. There is no step-size control, so the result
-is accurate to about machine precision (around 1E-13) and does not depend
-on \code{rtol} or \code{atol}.
+\code{phi1(z) = (exp(z) - 1) / z} and \code{phi1(0) = 1}. There is no integration
+step size to control. Accuracy depends on numerical scaling, conditioning
+and floating-point arithmetic. Neither \code{rtol} nor \code{atol} applies.
 
-At each advance the solver probes the model for \code{A} and \code{R} by evaluating
-the \code{dxdt} equations at test vectors, then checks that the system is
-linear; a model that is not linear in the compartments stops with an error.
-Parameters (and therefore \code{A}) can change at any record.
+At each advance the solver evaluates the derivatives to reconstruct
+\code{A} and the constant input. Both can change at any record. The solver
+checks sample amounts for nonlinearity, but these checks can miss
+nonlinear terms. The model author must ensure that the entire system
+satisfies the requirements in \link{LINCMT}.
 
-When \code{A} is unchanged across several advances, the solver decomposes it into
-eigenvalues and eigenvectors and reuses the decomposition (real arithmetic
-when the eigenvalues are real, complex otherwise), which is cheaper than
-forming a new exponential. If the decomposition is not well conditioned
-(repeated or nearly repeated eigenvalues, for example) or \code{A} keeps
-changing, the solver uses the exponential of the augmented matrix
-\verb{[A R; 0 0]} instead.
+The solver reuses the last matrix exponential when the matrix, input
+and interval are unchanged. For repeated calculations with the same
+matrix it can reuse a well-conditioned eigendecomposition instead.
+If large contributions nearly cancel when computing a compartment
+amount from the eigenvectors, the solver retries the interval using
+the direct matrix exponential. The direct method also handles defective matrices.
+
+The eigen path targets accuracy relative to the largest absolute compartment
+amount at each output time. A much smaller amount can have a larger relative
+error even with the cancellation safeguard.
 }
 
 \examples{

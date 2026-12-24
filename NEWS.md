@@ -35,6 +35,20 @@
   first-order absorption and an `AUC` compartment, with the parameters of `pk2`, 
   solved with `$LINCMT`.
 
+- Added `$LINCMT` for linear compartment models (NONMEM ADVAN5). Define
+  transfer and elimination rates such as `K12` and `K10` to generate the
+  compartment equations. The block can also include derivative code, for
+  example to accumulate AUC. See `?LINCMT` and the new `pk2lin` library model.
+- The default solver for `$LINCMT` is `"expm"`. It uses the matrix exponential
+  and requires linear dynamics with constant coefficients and inputs during
+  each advance. Use `solver(mod, "lsoda")` to integrate the same equations
+  numerically, including models extended with nonlinear terms.
+- The `"expm"` eigen path targets accuracy relative to the largest compartment
+  amount at each output time. It retries the interval with the direct matrix
+  exponential when large terms nearly cancel. Much smaller compartments can
+  still have larger relative errors. Select `solver(mod, "expm_full")` to use
+  the direct matrix exponential throughout. See `?solver` for details.
+
 - Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
   5(4) explicit Runge-Kutta solver for non-stiff models, 
   `solver = "vern"` selects the Verner 7(6) explicit Runge-Kutta solver for 

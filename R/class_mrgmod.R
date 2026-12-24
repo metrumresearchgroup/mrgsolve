@@ -173,7 +173,7 @@ solver_name <- function(x) {
 #' Setting the solver is the same as `update(.x, solver = name)`.
 #' 
 #' @param .x a model object.
-#' @param name the solver to use: `"lsoda"`, `"tsit"`, `"vern"`, or `"expm"`; 
+#' @param name the solver to use: `"lsoda"`, `"tsit"`, `"vern"`, `"expm"`, or `"expm_full"`;
 #' if `NULL` (the default), the current solver is returned.
 #' @param ... other model settings to update, for example `rtol` or `atol`; 
 #' passed to [update()]; only scalar tolerances can be set this way; use 
@@ -197,7 +197,10 @@ solver_name <- function(x) {
 #'   constants; the model must be linear in the compartments. The block 
 #'   selects it by default and `solver(mod, "lsoda")` switches back to an ODE 
 #'   solver. The `rtol`, `atol` and `maxsteps` settings do not apply.
-#' 
+#' * `"expm_full"` uses the direct matrix exponential at every advance of
+#'   a `$LINCMT` model and reuses the transition for identical intervals,
+#'   matrices and inputs. Use it when accuracy in small compartments matters.
+#'
 #' Choosing a solver:
 #' 
 #' * Start with `"lsoda"`; use it for any stiff model and whenever you are not 
@@ -206,8 +209,8 @@ solver_name <- function(x) {
 #'   times) or `"vern"` (tighter tolerances or sparse output times) and compare 
 #'   the run time with `"lsoda"`. Set `verbose = TRUE` to see the number of 
 #'   steps taken.
-#' * For a linear model (`$LINCMT`) use `"expm"` unless you need to 
-#'   compare with an ODE solver.
+#' * For a linear model (`$LINCMT`) start with `"expm"`. Compare with
+#'   `"expm_full"` to check a small compartment's trajectory.
 #' 
 #' A solver is never switched automatically; if `"tsit"` or `"vern"` cannot 
 #' solve the problem (too many steps or a step size that becomes too small, for 
@@ -226,23 +229,27 @@ solver_name <- function(x) {
 #' For a linear system `dx/dt = A x + R`, where `R` is the constant input rate 
 #' (infusions) over the advance, the solution over an interval of length `dt` 
 #' is `x(dt) = exp(A dt) x(0) + dt phi1(A dt) R`, with 
-#' `phi1(z) = (exp(z) - 1) / z`. There is no step-size control, so the result 
-#' is accurate to about machine precision (around 1E-13) and does not depend 
-#' on `rtol` or `atol`.
-#' 
-#' At each advance the solver probes the model for `A` and `R` by evaluating 
-#' the `dxdt` equations at test vectors, then checks that the system is 
-#' linear; a model that is not linear in the compartments stops with an error. 
-#' Parameters (and therefore `A`) can change at any record. 
-#' 
-#' When `A` is unchanged across several advances, the solver decomposes it into 
-#' eigenvalues and eigenvectors and reuses the decomposition (real arithmetic 
-#' when the eigenvalues are real, complex otherwise), which is cheaper than 
-#' forming a new exponential. If the decomposition is not well conditioned 
-#' (repeated or nearly repeated eigenvalues, for example) or `A` keeps 
-#' changing, the solver uses the exponential of the augmented matrix 
-#' `[A R; 0 0]` instead. 
-#' 
+#' `phi1(z) = (exp(z) - 1) / z` and `phi1(0) = 1`. There is no integration
+#' step size to control. Accuracy depends on numerical scaling, conditioning
+#' and floating-point arithmetic. Neither `rtol` nor `atol` applies.
+#'
+#' At each advance the solver evaluates the derivatives to reconstruct
+#' `A` and the constant input. Both can change at any record. The solver
+#' checks sample amounts for nonlinearity, but these checks can miss
+#' nonlinear terms. The model author must ensure that the entire system
+#' satisfies the requirements in [LINCMT].
+#'
+#' The solver reuses the last matrix exponential when the matrix, input
+#' and interval are unchanged. For repeated calculations with the same
+#' matrix it can reuse a well-conditioned eigendecomposition instead.
+#' If large contributions nearly cancel when computing a compartment
+#' amount from the eigenvectors, the solver retries the interval using
+#' the direct matrix exponential. The direct method also handles defective matrices.
+#'
+#' The eigen path targets accuracy relative to the largest absolute compartment
+#' amount at each output time. A much smaller amount can have a larger relative
+#' error even with the cancellation safeguard.
+#'
 #' @return 
 #' When `name` is `NULL`, a character string with the solver name (`NA` for 
 #' a closed-form model). Otherwise, the updated model object.
@@ -695,7 +702,9 @@ setMethod("as.list", "mrgmod", function(x, deep = FALSE, ...) {
       advan <- x@advan
       functions <- funset(x)
     }
-    if(!is.null(shlib(x)[["lincmt"]])) lincmt <- shlib(x)[["lincmt"]]
+    if(!is.null(shlib(x)[["lincmt"]])) {
+      lincmt <- shlib(x)[["lincmt"]][["equations"]]
+    }
     cpp_variables <- shlib(x)[["cpp_variables"]]
     nm_import <- shlib(x)[["nm_import"]]
     details <- x@annot
@@ -889,7 +898,7 @@ summary.mrgmod <- function(object,...) {
 }
 
 blocks_ <- function(file,what) {
-  if(length(what)==0) what <- c("PARAM","MAIN", "ODE","DES", "TABLE")
+  if(length(what)==0) what <- c("PARAM","MAIN", "ODE","DES", "LINCMT", "TABLE")
   if(!file_exists(file)) wstop("can't find model file.")
   if(grepl("\\.Rmd$", file)) {
     bl <- modelparse_rmd(readLines(file, warn=FALSE))

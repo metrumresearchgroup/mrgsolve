@@ -25,4 +25,4 @@ $LINCMT
 dxdt_AUC = SS_ADVANCE ? 0.0 : CP;
 
 $CAPTURE @annotated
-CP : Plasma concentration (mass/time)
+CP : Plasma concentration (mass/volume)

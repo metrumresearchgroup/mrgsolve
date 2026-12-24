@@ -404,7 +404,7 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
     return;
   }
 
-  if((is_ode() || Advan == 5) && Solvers == nullptr) {
+  if((is_ode() || Advan == 5 || Advan == EXPM::direct_advan) && Solvers == nullptr) {
     Rcpp::stop("[mrgsolve] solvers have not been set up.");
   }
   
@@ -418,7 +418,7 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
   case 11: case 12:
     this->advan11(tfrom,tto);
     return;
-  case 5:
+  case 5: case EXPM::direct_advan:
     Solvers->expm->update(this, tfrom, tto);
     return;
   case 13: {

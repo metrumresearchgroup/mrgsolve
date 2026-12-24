@@ -24,7 +24,7 @@
  *  - lsoda: LSODA
  *  - tsit54: TSIT54
  *  - vern76: VERN76
- *  - expm: EXPM (linear systems; advan 5, general linear)
+ *  - expm: EXPM (linear systems; advan 5 or 105, general linear)
  *
  * odeproblem holds a (non-owning) pointer to the set and dispatches on advan;
  * everything about creating, wiring, resetting, and reporting lives here.
@@ -41,12 +41,12 @@
 #include "EXPM.h"
 #include "odeproblem.h"
 
-//! Solver used when advan is 13 (lsoda), 54 (tsit54), 76 (vern76), or 5 (expm)
+//! Solver used when advan is 13 (lsoda), 54 (tsit54), 76 (vern76), or 5/105 (expm)
 enum class SolverType {lsoda, tsit54, vern76, expm};
 
 class SolverSet {
 public:
-  /// 54 -> tsit54, 76 -> vern76, 5 -> expm, anything else -> lsoda
+  /// 54 -> tsit54, 76 -> vern76, 5/105 -> expm, anything else -> lsoda
   SolverSet(int advan, int neq, const Rcpp::S4& mod);
   
   /// Start of a new individual

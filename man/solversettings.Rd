@@ -14,7 +14,7 @@ The following items can be set:
 
 \itemize{
 \item \code{solver} - \code{"lsoda"} (default), \code{"tsit"}, 
-\code{"vern"} or \code{"expm"}; see \code{\link{solver}}.
+\code{"vern"}, \code{"expm"} or \code{"expm_full"}; see \code{\link{solver}}.
 \item \code{rtol} - the relative solver tolerance (all ODE solvers); 
 decrease this number when you want a more precise solution.  However be 
 aware that more precision here will result in longer run times.
@@ -50,7 +50,7 @@ with a message suggesting \code{solver = "lsoda"}. Set to 0 to turn the
 check off; the default is 100.
 }
 
-The \code{"expm"} solver (linear models) is exact to rounding error and 
+Each matrix exponential solver (\code{"expm"} or \code{"expm_full"})
 uses none of these settings except \code{solver}.
 }
 \section{Solvers}{

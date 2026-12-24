@@ -55,7 +55,7 @@ setAs("NULL", "character", function(from) character(0))
 #' \item hmax - see \code{HMAX} in \code{\link{solversettings}}
 #' \item stiffsteps - see \code{stiffsteps} in \code{\link{solversettings}}
 #' \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
-#' \item solver - \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, or \code{"expm"} (linear \code{$LINCMT} models); see \code{\link{solversettings}}
+#' \item solver - \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, \code{"expm"}, or \code{"expm_full"} (linear \code{$LINCMT} models); see \code{\link{solversettings}}
 #' \item start, end, delta, add
 #' \item tscale
 #' \item request
@@ -139,14 +139,9 @@ setMethod("update", "mrgmod", function(object, ..., merge=TRUE, open=FALSE,
         call. = FALSE
       )
     }
-    # Closed-form models (advan < 13) do not use an ODE solver; ignore
+    # Closed-form $PKMODEL models do not use an ODE solver; ignore
     if(object@advan %in% GLOBALS$SOLVERS) {
-      if(solver == "expm" && is.null(shlib(object)[["lincmt"]])) {
-        stop(
-          "solver = \"expm\" requires a linear model with a $LINCMT block.", 
-          call. = FALSE
-        )
-      }
+      if(solver %in% c("expm", "expm_full")) check_expm(object)
       object@advan <- GLOBALS$SOLVERS[[solver]]
     }
   }
