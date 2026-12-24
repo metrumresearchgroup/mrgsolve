@@ -391,7 +391,7 @@ static void advance_rk(odeproblem* prob, S* s, const char* name,
                        double tto, bool land) {
   s->update(main_derivs, y, tfrom, tto, &istate, land, prob);
   if(istate < 0) {
-    negative_istate_solver(name, istate, s->Maxsteps, s->Rtol, s->Atol, s->itol);
+    negative_istate_rk(name, istate, s->Maxsteps, s->Rtol, s->Atol, s->itol);
   }
 }
 
