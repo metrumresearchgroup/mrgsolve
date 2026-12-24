@@ -1,7 +1,7 @@
 library(testthat)
 library(mrgsolve)
 
-test_that("amount units, ID order and batching preserve the analytical solution", {
+test_that("amount units, changing intervals and batching preserve the analytical solution", {
   mod <- mcode("lin-scale", '
   $PARAM K10 = 0.1, INPUT = 0
   $CMT CENT
@@ -16,6 +16,11 @@ test_that("amount units, ID order and batching preserve the analytical solution"
         out <- mrgsim_df(mod, d, param = list(INPUT = input), end = 1)
         out$CENT[out$time == 1] / (rate + input)
       }
+      # Exercise both transition reuse and changing intervals on the same matrix.
+      out <- mrgsim_df(mod, ev(amt = 2 * rate, rate = rate),
+                        param = list(INPUT = input), end = 1, add = c(0.125, 0.375, 0.75))
+      expect_equal(out$CENT / (rate + input), -expm1(-0.1 * out$time) / 0.1,
+                   tolerance = 1e-11)
       expect_equal(run(dose), rep(ref, 9), tolerance = 1e-11)
       expect_equal(run(ev(amt = 2 * rate, rate = rate)), ref, tolerance = 1e-11)
     }
@@ -33,6 +38,11 @@ test_that("fixed rates and macro expressions give the intended balances", {
   out <- mrgsim_df(mod, ev(amt = 100), end = 3)
   expect_equal(tail(out$A, 1), 100 * exp(-3))
   expect_equal(tail(out$B, 1), 100 * (exp(-0.9) - exp(-3)) / 0.7)
+
+  file <- tempfile(fileext = ".cpp")
+  mwrite_cpp(mod, file)
+  back <- mread(basename(file), dirname(file), quiet = TRUE)
+  expect_equal(mrgsim_df(back, ev(amt = 100), end = 3), out)
 })
 
 test_that("autodeclared rates have to be assigned before derivative evaluation", {
@@ -68,4 +78,11 @@ test_that("solver precedence and time dependence survive solver changes", {
   expect_equal(solver(mod), "lsoda")
   expect_error(solver(mod, "expm"), "SOLVERTIME")
   expect_equal(solver(solver(mod, "vern")), "vern")
+  code <- paste("$PLUGIN nm-vars", sub("SOLVERTIME", "T", code), sep = "\n")
+  expect_error(read(), "SOLVERTIME")
+  code <- '$PARAM K10 = 0.1
+  $CMT CENT
+  $LINCMT
+  /* SOLVERTIME */'
+  expect_equal(solver(read()), "expm")
 })
