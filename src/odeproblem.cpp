@@ -430,13 +430,9 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
   case 54: {
     TSIT54* ts = Solvers->tsit54.get();
     advance_rk(this, ts, "tsit", Y, Istate, tfrom, tto, land);
-    if(ts->landed()) {
-      // The last stage of the step is f(tto, Y), exactly what init_derivs
-      // computes, so skip the extra call to the model
-      std::copy(ts->derivs(), ts->derivs() + Neq, Yout.begin() + 1);
-    } else {
-      this->init_derivs(tto);
-    }
+    // The last stage of a step is f(tto, Y), exactly what init_derivs
+    // computes, so skip the extra call to the model
+    if(!ts->landed()) this->init_derivs(tto);
     return;
   }
   case 76:
