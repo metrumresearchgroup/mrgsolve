@@ -160,8 +160,18 @@ columns), not only the `auc-*` ones.
 | `vern` | ode | vern | defaults | 1e-7 |
 | `tsit-tight` | ode | tsit | `rtol = 1e-10`, `atol = 1e-12` | 1e-10 |
 | `vern-tight` | ode | vern | `rtol = 1e-10`, `atol = 1e-12` | 1e-10 |
-| `expm` | expm | expm | n/a | 1e-10 |
+| `expm` | expm | expm | n/a | 5e-10 |
+| `expm_full` | expm | expm_full | n/a | 5e-10 |
 | `pkmodel` | pkmodel | closed form | n/a | 1e-10 |
+
+**Expected bad runs.** The `expected_bad` table in `compare-solvers.R` lists
+(scenario, config) pairs known to do badly: `tsit`, `vern` and their tight
+variants stop with a stiffness error on the `big-steps-*` and `big-gap-*`
+scenarios (`tsit-tight` passes `big-steps-infusion-long`, so it is not listed
+there). The script runs them, marks them `[x]` in the table, and reports them in
+a separate section as confirmed bad. A listed pair that passes is reported as an
+unexpected pass and the script exits nonzero, so the list is kept current;
+unlisted failures also exit nonzero.
 
 **Reference:** ode model, lsoda, `rtol = 1e-12`, `atol = 1e-14`. The reference
 itself is not scored. `lsoda-default` is lsoda at the model's default

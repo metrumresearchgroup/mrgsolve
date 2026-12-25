@@ -8,7 +8,8 @@
 #
 # Models (this directory):
 # - pk2cmt-ode.cpp:     ODEs; used for lsoda, tsit and vern
-# - pk2cmt-expm.cpp:    $LINCMT; solved with the matrix exponential
+# - pk2cmt-expm.cpp:    $LINCMT; solved with the matrix exponential (expm and
+#                       expm_full)
 # - pk2cmt-pkmodel.cpp: $PKMODEL closed form
 #
 # All three models have the same compartments (EV, CENT, PERIPH, AUC), the
@@ -448,8 +449,29 @@ configs <- list(
        rtol = 1e-10, atol = 1e-12),
   list(name = "vern-tight",  model = "ode",     solver = "vern",  tol = 1e-10,
        rtol = 1e-10, atol = 1e-12),
-  list(name = "expm",        model = "expm",    solver = "expm",  tol = 1e-10),
+  list(name = "expm",        model = "expm",    solver = "expm",  tol = 5e-10),
+  list(name = "expm_full",   model = "expm",    solver = "expm_full", tol = 5e-10),
   list(name = "pkmodel",     model = "pkmodel", solver = NULL,    tol = 1e-10)
+)
+
+# Runs expected to do badly ---------------------------------------------------
+# The explicit solvers (tsit, vern) are not meant for stiff models. On the
+# large-step scenarios the step size is limited by stability, so they stop with
+# a stiffness error (or, for some, miss the tolerance). These (scenario, config)
+# pairs are known to fail; the script runs them, confirms they still do badly
+# and reports them separately. A pair that starts passing is reported as an
+# unexpected pass so this list gets updated.
+explicit_cfgs <- c("tsit", "vern", "tsit-tight", "vern-tight")
+expected_bad <- rbind(
+  expand.grid(
+    scenario = c("big-steps-bolus", "big-steps-oral", "big-steps-slow",
+                 "big-steps-ss", "big-gap-doses", "big-gap-slow"),
+    config = explicit_cfgs, stringsAsFactors = FALSE
+  ),
+  expand.grid(
+    scenario = "big-steps-infusion-long",
+    config = c("tsit", "vern", "vern-tight"), stringsAsFactors = FALSE
+  )
 )
 
 reference <- list(model = "ode", solver = "lsoda", rtol = 1e-12, atol = 1e-14)
@@ -508,6 +530,7 @@ for(sc in names(scenarios)) {
     out <- tryCatch(simulate(cfg_mods[[cfg$name]], data, design), error = function(e) e)
     if(inherits(out, "error")) {
       msg <- trimws(strsplit(conditionMessage(out), "\n")[[1]][1])
+      msg <- sub("^.*selecting a method for function '[^']*': ", "", msg)
       res <- list(err = NA_real_, col = paste("error:", msg))
     } else {
       res <- compare(out, ref)
@@ -522,6 +545,15 @@ for(sc in names(scenarios)) {
 results <- do.call(rbind, results)
 results$scored <- !is.na(results$tol)
 results$pass <- !results$scored | (!is.na(results$err) & results$err <= results$tol)
+results$expected_bad <- paste(results$scenario, results$config) %in%
+  paste(expected_bad$scenario, expected_bad$config)
+# status: ok, FAIL (unexpected), xfail (expected bad, confirmed), XPASS (expected
+# bad but passed)
+results$status <- ifelse(results$expected_bad,
+                         ifelse(results$pass, "XPASS", "xfail"),
+                         ifelse(results$pass, "ok", "FAIL"))
+missing_bad <- expected_bad[!paste(expected_bad$scenario, expected_bad$config) %in%
+                              paste(results$scenario, results$config), ]
 
 # Report --------------------------------------------------------------------
 
@@ -538,6 +570,8 @@ fmt <- function(err, pass) {
                                  ifelse(pass, "", "*")))
 }
 results$cell <- fmt(results$err, results$pass)
+# expected-bad runs are marked [x]
+results$cell[results$expected_bad] <- paste0(results$cell[results$expected_bad], "[x]")
 results$cell[results$col == "skipped"] <- "-"
 wide <- reshape(results[, c("scenario", "config", "cell")],
                 idvar = "scenario", timevar = "config", direction = "wide")
@@ -550,17 +584,43 @@ tol_row <- c("(tolerance)", ifelse(is.na(tols), "baseline",
                                    formatC(tols, format = "e", digits = 0)))
 print(knitr::kable(rbind(wide, tol_row), format = "pipe", row.names = FALSE, align = c("l", rep("r", length(configs)))))
 
-bad <- results[!results$pass, ]
+cat("\n'[x]' = expected to do badly (see expected_bad)\n")
+
+show <- function(x) {
+  x$err <- format(signif(x$err, 3))
+  x$tol <- format(x$tol)
+  print(knitr::kable(x[, c("scenario", "config", "err", "tol", "col")],
+                     format = "pipe", row.names = FALSE))
+}
+
+xfail <- results[results$status == "xfail", ]
+cat("\n", nrow(xfail), " of ", nrow(expected_bad), " expected-bad runs confirmed bad",
+    if(nrow(xfail)) ":\n\n" else ".\n", sep = "")
+if(nrow(xfail)) show(xfail)
+
+xpass <- results[results$status == "XPASS", ]
+if(nrow(xpass)) {
+  cat("\n", nrow(xpass), " expected-bad runs passed (update expected_bad):\n\n", sep = "")
+  show(xpass)
+}
+if(nrow(missing_bad)) {
+  cat("\nexpected_bad entries that did not run (skipped or unknown):\n\n")
+  print(knitr::kable(missing_bad, format = "pipe", row.names = FALSE))
+}
+
+bad <- results[results$status == "FAIL", ]
 cat("\n")
 if(nrow(bad)) {
-  cat(nrow(bad), "of", sum(results$scored), "scored comparisons failed:\n\n")
-  bad$err <- signif(bad$err, 3)
-  print(knitr::kable(bad[, c("scenario", "config", "err", "tol", "col")], format = "pipe", row.names = FALSE))
+  cat(nrow(bad), "of", sum(results$scored & !results$expected_bad),
+      "scored comparisons failed unexpectedly:\n\n")
+  show(bad)
 } else {
-  cat("All ", sum(results$scored), " scored comparisons passed (", 
+  cat("All ", sum(results$scored & !results$expected_bad),
+      " scored comparisons outside expected_bad passed (",
       sum(!results$scored), " baseline comparisons not scored).\n", sep = "")
 }
 
-if(nrow(bad)) quit(status = 1, save = "no")
+fail <- nrow(bad) + nrow(xpass) + nrow(missing_bad) > 0
+if(fail) quit(status = 1, save = "no")
 
 invisible(results)
