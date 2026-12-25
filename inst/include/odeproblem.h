@@ -256,8 +256,6 @@ public:
   databox d; ///< various data passed to model functions
   
   int Advan;  ///< simulation mode: 1/2/3/4 (PK models) or 13 (odes)
-  std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
-  std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation
   
   mrgsolve::resim simeta;///< functor for resimulating etas
   mrgsolve::resim simeps;///< functor for resimulating epsilons
@@ -276,16 +274,5 @@ public:
   bool Do_Init_Calc; ///< Flag regulating whether or not initials are taken from <code>$MAIN</code>
   int interrupt; ///< Check User Interrupt interval (number of simulation records)
 };
-
-
-double PolyExp(const double& x,
-               const double& dose,
-               const double& rate,
-               const double& xinf,
-               const double& tau,
-               const bool ss,
-               const std::vector<double>& a,
-               const std::vector<double>& alpha,
-               const int n);
 
 #endif

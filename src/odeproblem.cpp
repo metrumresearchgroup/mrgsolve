@@ -425,8 +425,7 @@ void odeproblem::advance(double tfrom, double tto, LSODA& solver) {
 // where init is the amount in the source compartment at the start of the
 // interval and r is its constant input rate.  E and G depend only on dt and
 // the eigenvalues, so they are computed once per advance rather than once per
-// source/target pair.  This is what PolyExp() evaluates for tau <= 0 and
-// ss = false.
+// source/target pair.
 
 template<int N>
 static inline void pe_terms(const double dt, const double* alpha,
@@ -440,7 +439,7 @@ static inline void pe_terms(const double dt, const double* alpha,
 template<int N>
 static inline void pe_source(const double init, const double r,
                              const double* E, const double* G, double* W) {
-  // PolyExp() ignores a bolus that isn't positive
+  // a bolus that isn't positive is ignored
   const double b = init > 0 ? init : 0.0;
   for(int i = 0; i < N; ++i) W[i] = b*E[i] + r*G[i];
 }
@@ -769,118 +768,6 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
 }
 
 
-/**
- * Calculate PK model polyexponentials.
- * 
- * 
- * 
- */
-double PolyExp(const double& x,
-               const double& dose,
-               const double& rate,
-               const double& xinf,
-               const double& tau,
-               const bool ss,
-               const dvec& a,
-               const dvec& alpha,
-               const int n) {
-  
-  double result=0, bolusResult, dx, nlntv ;
-  double inf=1E9;
-  //maximum value for a double in C++
-  int i;
-  
-  //UPDATE DOSE
-  if (dose>0) {
-    if((tau<=0)&&(x>=0)) {
-      for(i=0;i<n; ++i){result += a[i]*exp(-alpha[i]*x);}
-    }
-    else if(!ss)  {
-      nlntv=x/tau+1;
-      dx=x-trunc(x/tau)*tau; // RISKY, but preliminary results suggest that trunc
-      // works on Stan variables.
-      for(i=0;i<n;++i) {
-        result += a[i]*exp(-alpha[i]*x)
-        *(1-exp(-nlntv*alpha[i]*tau))/(1-exp(-alpha[i]*tau));
-      }
-    }
-    
-    else {
-      dx = x-trunc(x/tau)*tau;
-      for(i=0;i<n;++i) result += a[i]*exp(-alpha[i]*x)/(1-exp(-alpha[i]*tau));
-    }
-  }
-  bolusResult = dose*result;
-  
-  //UPDATE RATE
-  result=0;
-  if((rate>0)&&(xinf<inf)) {
-    if(tau<=0) {
-      if(x>=0) {
-        if(x<=xinf) {
-          for(i=0;i<n;++i) result += a[i]*(1-exp(-alpha[i]*x))/alpha[i];
-        }
-        else {
-          for(i=0;i<n;++i) {
-            result += a[i]*(1-exp(-alpha[i]*xinf))*exp(-alpha[i]*(x-xinf))/alpha[i];
-          }
-        }
-      }
-    }
-    
-    else if(!ss) {
-      if(xinf <= tau) Rcpp::stop("xinf <= tau in PolyExp");
-      //assert(xinf <= tau); //and other case later, says Bill
-      dx=x-trunc(x/tau)*tau;
-      nlntv=trunc(x/tau)+1;
-      if(dx<=xinf) {
-        for(i=0;i<n;++i) {
-          if(n>1) {
-            result += a[i]*(1-exp(-alpha[i]*xinf))*exp(-alpha[i]*(dx-xinf+tau))
-            * (1-exp(-(nlntv-1)*alpha[i]*tau))/(1-exp(-alpha[i]*tau))/alpha[i];
-          }
-          result += a[i]*(1-exp(-alpha[i]*dx))/alpha[i];
-        }
-      }
-      else  {
-        for(i=0;i<n;++i) {
-          result += a[i] * (1 - exp(-alpha[i]*xinf))*exp(-alpha[i]*(dx-xinf)) *
-            (1-exp(-nlntv*alpha[i]*tau))/(1-exp(-alpha[i]*tau)) / alpha[i];
-        }
-      }
-    }
-    
-    else {
-      if(xinf <= tau) Rcpp::stop("xinf <= tau in PolyExp");
-      dx = x - trunc(x/tau)*tau;
-      nlntv = trunc(x/tau)+1;
-      if (dx <= xinf) {
-        for(i=0;i<n;++i) {
-          result += a[i] * (1 - exp(-alpha[i]*xinf))*exp(-alpha[i]*(dx-xinf+tau)) /
-            (1-exp(-alpha[i]*tau)) / alpha[i] + a[i] * (1 - exp(-alpha[i]*dx)) / alpha[i];
-        }
-      }
-      else {
-        for(i=0;i<n;++i) {
-          result += a[i] * (1 - exp(-alpha[i]*xinf))*exp(-alpha[i]*(dx-xinf)) / (1-exp(-alpha[i]*tau)) / alpha[i];
-        }
-      }
-    }
-  }
-  
-  else  {
-    if(!ss) {
-      if(x>=0) {
-        for(i=0;i<n;++i) result +=a[i]*(1-exp(-alpha[i]*x))/alpha[i];
-      }
-    }
-    else {
-      for(i=0;i<n;++i) result += a[i]/alpha[i];
-    }
-  }
-  return bolusResult + rate*result;
-}
-
 void odeproblem::copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod) {
   advan(Rcpp::as<int>(mod.slot("advan")));
   ss_n = Rcpp::as<int>(parin["ss_n"]);
@@ -908,23 +795,6 @@ void odeproblem::copy_funs(const Rcpp::List& funs) {
 
 void odeproblem::advan(int x) {
   Advan = x;
-  
-  if(Advan==13) return;
-  
-  if((x==1) || (x ==2)) {
-    a.assign(2,0.0);
-    alpha.assign(2,0.0);
-  }
-  
-  if((x==3) || (x==4)) {
-    a.assign(3,0.0);
-    alpha.assign(3,0.0);
-  }
-
-  if((x==11) || (x==12)) {
-    a.assign(4,0.0);
-    alpha.assign(4,0.0);
-  }
 }
 
 /**
