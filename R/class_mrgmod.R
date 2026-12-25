@@ -166,31 +166,56 @@ solver_name <- function(x) {
   names(GLOBALS$SOLVERS)[i]
 }
 
-#' Get or set the ODE solver
+#' Get or set the ODE or linear compartment solver
 #'
 #' With no `name`, `solver()` returns the name of the solver for the model; 
 #' with a `name`, it returns the model with that solver selected. 
 #' Setting the solver is the same as `update(.x, solver = name)`.
 #' 
 #' @param .x a model object.
-#' @param name the solver to use: `"lsoda"`, `"tsit"`, or `"vern"`; if `NULL`
-#' (the default), the current solver is returned.
+#' @param name the solver to use: `"lsoda"`, `"tsit"`, `"vern"`, `"expm"`, or `"expm_full"`;
+#' if `NULL` (the default), the current solver is returned.
 #' @param ... Other model settings passed to [update()] when `name` is
 #' supplied, including `rtol`, `atol`, and `stiffsteps`. Only scalar tolerances
 #' can be set this way. Use [custom_tol()] for vector tolerances.
 #' 
 #' @details
-#' * `"lsoda"` (the default) switches automatically between stiff and 
-#'   non-stiff methods.
-#' * `"tsit"` is the Tsitouras 5(4) explicit Runge-Kutta method for non-stiff 
-#'   models.
-#' * `"vern"` is the Verner 7(6) explicit Runge-Kutta method for non-stiff 
-#'   models.
+#' * `"lsoda"` (the default) switches automatically between a non-stiff 
+#'   (Adams) and a stiff (BDF) method, so it is the safe choice when you don't 
+#'   know whether a model is stiff. 
+#' * `"tsit"` is the Tsitouras 5(4) explicit Runge-Kutta method (tsit54) for 
+#'   non-stiff models. It can be faster than `"lsoda"` at moderate tolerances 
+#'   (e.g. 1E-5) but is slow or fails on stiff models.
+#' * `"vern"` is the Verner 7(6) explicit Runge-Kutta method (vern76), also for 
+#'   non-stiff models only. At the same tolerance it is much more accurate than 
+#'   `"tsit"`, and it is faster when output times are sparse compared with the 
+#'   step size. Its dense output costs extra derivative evaluations, so with 
+#'   output at very many times it is no faster than `"tsit"`.
+#' * `"expm"` solves a linear system with the matrix exponential (NONMEM's 
+#'   ADVAN5, general linear model). It is available for models with 
+#'   a `$LINCMT` block, where the `dxdt` equations are generated from rate 
+#'   constants; the model must be linear in the compartments. The block 
+#'   selects it by default and `solver(mod, "lsoda")` switches back to an ODE 
+#'   solver. The `rtol`, `atol` and `maxsteps` settings do not apply.
+#' * `"expm_full"` uses the direct matrix exponential at every advance of
+#'   a `$LINCMT` model and reuses the transition for identical intervals,
+#'   matrices and inputs. Use it when accuracy in small compartments matters.
+#'
+#' Choosing a solver:
+#' 
+#' * Start with `"lsoda"`; use it for any stiff model and whenever you are not 
+#'   sure.
+#' * For a non-stiff model, try `"tsit"` (moderate tolerances or dense output 
+#'   times) or `"vern"` (tighter tolerances or sparse output times) and compare 
+#'   the run time with `"lsoda"`. Set `verbose = TRUE` to see the number of 
+#'   steps taken.
+#' * For a linear model (`$LINCMT`) start with `"expm"`. Compare with
+#'   `"expm_full"` to check a small compartment's trajectory.
 #' 
 #' See [solversettings] for details on the settings available for each solver.
 #' 
 #' Tolerances can be set for individual compartments with [custom_tol()],
-#' [custom_rtol()] and [custom_atol()]; these apply to all of the solvers. 
+#' [custom_rtol()] and [custom_atol()]; these apply to all of the ODE solvers. 
 #' 
 #' Models that are not solved with ODEs (closed-form `$PKMODEL` models) have no 
 #' solver; `solver()` returns `NA` for these and it is an error to set one.
@@ -236,6 +261,32 @@ solver_name <- function(x) {
 #' mrgsim(mod, stiffsteps = 0)
 #' ```
 #' 
+#' @section The matrix exponential solver:
+#' 
+#' For a linear system `dx/dt = A x + R`, where `R` is the constant input rate 
+#' (infusions) over the advance, the solution over an interval of length `dt` 
+#' is `x(dt) = exp(A dt) x(0) + dt phi1(A dt) R`, with 
+#' `phi1(z) = (exp(z) - 1) / z` and `phi1(0) = 1`. There is no integration
+#' step size to control. Accuracy depends on numerical scaling, conditioning
+#' and floating-point arithmetic. Neither `rtol` nor `atol` applies.
+#'
+#' At each advance the solver evaluates the derivatives to reconstruct
+#' `A` and the constant input. Both can change at any record. The solver
+#' checks sample amounts for nonlinearity, but these checks can miss
+#' nonlinear terms. The model author must ensure that the entire system
+#' satisfies the requirements in [LINCMT].
+#'
+#' The solver reuses the last matrix exponential when the matrix, input
+#' and interval are unchanged. For repeated calculations with the same
+#' matrix it can reuse a well-conditioned eigendecomposition instead.
+#' If large contributions nearly cancel when computing a compartment
+#' amount from the eigenvectors, the solver retries the interval using
+#' the direct matrix exponential. The direct method also handles defective matrices.
+#'
+#' The eigen path targets accuracy relative to the largest absolute compartment
+#' amount at each output time. A much smaller amount can have a larger relative
+#' error even with the cancellation safeguard.
+#'
 #' @return 
 #' When `name` is `NULL`, a character string with the solver name (`NA` for 
 #' a closed-form model). Otherwise, the updated model object.
@@ -625,6 +676,8 @@ setMethod("names", "mrgmod", function(x) {
 #' - `random`: names and labels of `$OMEGA` and `$SIGMA`
 #' - `code`: model source code from `cfile`
 #' - `details`: model details data frame
+#' - `lincmt`: the `dxdt` equations generated from the rate constants; only
+#'   present when the model uses `$LINCMT`
 #' - `nm_import`: a character vector listing the names of nonmem output files
 #'   that were read to import estimates from a completed nonmem run
 #' - `cpp_variables`: a data frame listing variables internal to the model 
@@ -685,6 +738,9 @@ setMethod("as.list", "mrgmod", function(x, deep = FALSE, ...) {
       trans <- x@trans 
       advan <- x@advan
       functions <- funset(x)
+    }
+    if(!is.null(shlib(x)[["lincmt"]])) {
+      lincmt <- shlib(x)[["lincmt"]][["equations"]]
     }
     cpp_variables <- shlib(x)[["cpp_variables"]]
     nm_import <- shlib(x)[["nm_import"]]
@@ -879,7 +935,7 @@ summary.mrgmod <- function(object,...) {
 }
 
 blocks_ <- function(file,what) {
-  if(length(what)==0) what <- c("PARAM","MAIN", "ODE","DES", "TABLE")
+  if(length(what)==0) what <- c("PARAM","MAIN", "ODE","DES", "LINCMT", "TABLE")
   if(!file_exists(file)) wstop("can't find model file.")
   if(grepl("\\.Rmd$", file)) {
     bl <- modelparse_rmd(readLines(file, warn=FALSE))

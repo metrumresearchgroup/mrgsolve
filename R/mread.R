@@ -199,6 +199,15 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   ## Do a check on what we found in the spec
   check_spec_contents(names(spec), warn = warn,...)
   
+  # $LINCMT is the derivative block for models with rate constants; from here 
+  # on it is processed as $ODE and `lincmt` flags that the equations are 
+  # generated from the rate constants
+  lincmt <- "LINCMT" %in% names(spec)
+  if(lincmt) {
+    check_lincmt_blocks(names(spec), incoming_block_names)
+    names(spec) <- sub("^LINCMT$", "ODE", names(spec))
+  }
+  
   ## Pull out the settings and ENV now
   ## We might be passing parse settings in here ...
   SET <- handle_SET(spec)
@@ -269,7 +278,8 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   }
   
   # Subroutines
-  subr  <- collect_subr(spec)
+  subr <- collect_subr(spec)
+  if(lincmt) subr[["advan"]] <- GLOBALS$SOLVERS[["expm"]]
   
   # capture  ----
   capture_more <- capture
@@ -303,6 +313,10 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     modfile = basename(build[["modfile"]])
   )
   
+  if(lincmt) {
+    x@shlib[["lincmt"]] <- lincmt_info(spec[["ODE"]], names(plugin))
+  }
+
   # updates -----
   # First update with what we found in the model specification file
   x <- update(x, data = SET, open = TRUE, strict = FALSE)
@@ -379,7 +393,13 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     vcmt <- unique(names(unlist(mread.env[["init"]][what])))
     spec[["ODE"]] <- c(spec[["ODE"]], paste0("dxdt_", vcmt, "=0;"))
   }
-  
+  if(lincmt) {
+    if(solver_name(x) %in% c("expm", "expm_full")) check_expm(x)
+    lineq <- lincmt_spec(x, build, spec)
+    spec[["ODE"]] <- c(lineq, spec[["ODE"]])
+    x@shlib[["lincmt"]][["equations"]] <- lineq
+  }
+
   # more captures ----
   # Process @etas 1:n -----
   x <- capture_etas(x, mread.env)

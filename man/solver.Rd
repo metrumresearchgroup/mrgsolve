@@ -2,15 +2,15 @@
 % Please edit documentation in R/class_mrgmod.R
 \name{solver}
 \alias{solver}
-\title{Get or set the ODE solver}
+\title{Get or set the ODE or linear compartment solver}
 \usage{
 solver(.x, name = NULL, ...)
 }
 \arguments{
 \item{.x}{a model object.}
 
-\item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, or \code{"vern"}; if \code{NULL}
-(the default), the current solver is returned.}
+\item{name}{the solver to use: \code{"lsoda"}, \code{"tsit"}, \code{"vern"}, \code{"expm"}, or \code{"expm_full"};
+if \code{NULL} (the default), the current solver is returned.}
 
 \item{...}{Other model settings passed to \code{\link[=update]{update()}} when \code{name} is
 supplied, including \code{rtol}, \code{atol}, and \code{stiffsteps}. Only scalar tolerances
@@ -27,18 +27,44 @@ Setting the solver is the same as \code{update(.x, solver = name)}.
 }
 \details{
 \itemize{
-\item \code{"lsoda"} (the default) switches automatically between stiff and
-non-stiff methods.
-\item \code{"tsit"} is the Tsitouras 5(4) explicit Runge-Kutta method for non-stiff
-models.
-\item \code{"vern"} is the Verner 7(6) explicit Runge-Kutta method for non-stiff
-models.
+\item \code{"lsoda"} (the default) switches automatically between a non-stiff
+(Adams) and a stiff (BDF) method, so it is the safe choice when you don't
+know whether a model is stiff.
+\item \code{"tsit"} is the Tsitouras 5(4) explicit Runge-Kutta method (tsit54) for
+non-stiff models. It can be faster than \code{"lsoda"} at moderate tolerances
+(e.g. 1E-5) but is slow or fails on stiff models.
+\item \code{"vern"} is the Verner 7(6) explicit Runge-Kutta method (vern76), also for
+non-stiff models only. At the same tolerance it is much more accurate than
+\code{"tsit"}, and it is faster when output times are sparse compared with the
+step size. Its dense output costs extra derivative evaluations, so with
+output at very many times it is no faster than \code{"tsit"}.
+\item \code{"expm"} solves a linear system with the matrix exponential (NONMEM's
+ADVAN5, general linear model). It is available for models with
+a \verb{$LINCMT} block, where the \code{dxdt} equations are generated from rate
+constants; the model must be linear in the compartments. The block
+selects it by default and \code{solver(mod, "lsoda")} switches back to an ODE
+solver. The \code{rtol}, \code{atol} and \code{maxsteps} settings do not apply.
+\item \code{"expm_full"} uses the direct matrix exponential at every advance of
+a \verb{$LINCMT} model and reuses the transition for identical intervals,
+matrices and inputs. Use it when accuracy in small compartments matters.
+}
+
+Choosing a solver:
+\itemize{
+\item Start with \code{"lsoda"}; use it for any stiff model and whenever you are not
+sure.
+\item For a non-stiff model, try \code{"tsit"} (moderate tolerances or dense output
+times) or \code{"vern"} (tighter tolerances or sparse output times) and compare
+the run time with \code{"lsoda"}. Set \code{verbose = TRUE} to see the number of
+steps taken.
+\item For a linear model (\verb{$LINCMT}) start with \code{"expm"}. Compare with
+\code{"expm_full"} to check a small compartment's trajectory.
 }
 
 See \link{solversettings} for details on the settings available for each solver.
 
 Tolerances can be set for individual compartments with \code{\link[=custom_tol]{custom_tol()}},
-\code{\link[=custom_rtol]{custom_rtol()}} and \code{\link[=custom_atol]{custom_atol()}}; these apply to all of the solvers.
+\code{\link[=custom_rtol]{custom_rtol()}} and \code{\link[=custom_atol]{custom_atol()}}; these apply to all of the ODE solvers.
 
 Models that are not solved with ODEs (closed-form \verb{$PKMODEL} models) have no
 solver; \code{solver()} returns \code{NA} for these and it is an error to set one.
@@ -82,6 +108,34 @@ simulation arguments and add one of these settings.
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{mrgsim(mod, solver = "lsoda")
 mrgsim(mod, stiffsteps = 0)
 }\if{html}{\out{</div>}}
+}
+
+\section{The matrix exponential solver}{
+
+
+For a linear system \verb{dx/dt = A x + R}, where \code{R} is the constant input rate
+(infusions) over the advance, the solution over an interval of length \code{dt}
+is \verb{x(dt) = exp(A dt) x(0) + dt phi1(A dt) R}, with
+\code{phi1(z) = (exp(z) - 1) / z} and \code{phi1(0) = 1}. There is no integration
+step size to control. Accuracy depends on numerical scaling, conditioning
+and floating-point arithmetic. Neither \code{rtol} nor \code{atol} applies.
+
+At each advance the solver evaluates the derivatives to reconstruct
+\code{A} and the constant input. Both can change at any record. The solver
+checks sample amounts for nonlinearity, but these checks can miss
+nonlinear terms. The model author must ensure that the entire system
+satisfies the requirements in \link{LINCMT}.
+
+The solver reuses the last matrix exponential when the matrix, input
+and interval are unchanged. For repeated calculations with the same
+matrix it can reuse a well-conditioned eigendecomposition instead.
+If large contributions nearly cancel when computing a compartment
+amount from the eigenvectors, the solver retries the interval using
+the direct matrix exponential. The direct method also handles defective matrices.
+
+The eigen path targets accuracy relative to the largest absolute compartment
+amount at each output time. A much smaller amount can have a larger relative
+error even with the cancellation safeguard.
 }
 
 \examples{

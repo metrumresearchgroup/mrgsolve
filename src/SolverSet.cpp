@@ -24,6 +24,8 @@ SolverSet::SolverSet(int advan, int neq, const Rcpp::S4& mod) {
   switch(advan) {
   case 54: type = SolverType::tsit54; break;
   case 76: type = SolverType::vern76; break;
+  case EXPM::direct_advan:
+  case 5:  type = SolverType::expm;   break;
   default: type = SolverType::lsoda; // 13, and closed-form models (unused)
   }
   switch(type) {
@@ -36,6 +38,9 @@ SolverSet::SolverSet(int advan, int neq, const Rcpp::S4& mod) {
   case SolverType::vern76:
     vern76.reset(new VERN76(neq, mod));
     break;
+  case SolverType::expm:
+    expm.reset(new EXPM(neq, advan != EXPM::direct_advan));
+    break;
   }
 }
 
@@ -43,6 +48,7 @@ void SolverSet::newid() {
   // lsoda restarts through istate; the others keep step size history
   switch(type) {
   case SolverType::lsoda: break;
+  case SolverType::expm: break; // the matrix is probed at every advance
   case SolverType::tsit54: tsit54->reset(); break;
   case SolverType::vern76: vern76->reset(); break;
   }
@@ -51,6 +57,7 @@ void SolverSet::newid() {
 void SolverSet::report() const {
   switch(type) {
   case SolverType::lsoda: break;
+  case SolverType::expm: break;
   case SolverType::tsit54:
     say("[mrgsolve] solver = tsit; accepted steps: " << tsit54->nst);
     break;
