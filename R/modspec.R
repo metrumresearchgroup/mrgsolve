@@ -119,9 +119,13 @@ check_pkmodel <- function(x, subr, spec) {
   # Two compartments for ADVAN 2, 3 compartments for ADVAN 4
   # Check $MAIN for the proper symbols
   if(x@advan %in% c(1,2,3,4,11,12)) {
-    if(subr[["n"]] != neq(x)) {
-      stop("$PKMODEL requires  ", subr[["n"]] , 
-           " compartments in $CMT or $INIT.", call. = FALSE)
+    # auc = TRUE requires one extra, trailing compartment for AUC
+    n <- subr[["n"]] + as.integer(isTRUE(subr[["auc"]]))
+    if(neq(x) != n) {
+      stop("$PKMODEL requires ", n, " compartments in $CMT or $INIT", 
+           if(isTRUE(subr[["auc"]])) " (including the trailing AUC compartment)." else 
+             " (use auc = TRUE for a trailing AUC compartment).",
+           call. = FALSE)
     }
     check_pred_symbols(x, spec[["MAIN"]])
   }

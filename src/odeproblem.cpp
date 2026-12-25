@@ -447,10 +447,49 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
   }
 }
 
+// Closed-form models with a trailing AUC compartment: the only loss from the 
+// system is clearance, so the AUC gained over an interval is the mass that 
+// left (mass in plus infusion minus mass remaining) divided by CL; no extra 
+// exponentials. Check auc_active() once per advance, then call auc_mass_in() 
+// before and auc_update() after the advance.
+//
+// AUC is held (not accumulated) while advancing to steady state, like an 
+// ODE accumulator guarded by SS_ADVANCE. Compartments that are off do not 
+// accumulate.
+// The closed-form advance does not read infusion rates for the AUC 
+// compartment, so an infusion into it would be silently ignored.
+void odeproblem::auc_check() const {
+  if(Nauc > 0 && R0[Neq - Nauc] != 0) {
+    Rcpp::stop("[mrgsolve] infusions into the AUC compartment of a $PKMODEL model are not allowed.");
+  }
+}
+
+bool odeproblem::auc_active() const {
+  return Nauc > 0 && !ss_flag && On[Neq - Nauc];
+}
+
+double odeproblem::auc_mass_in(const double& dt) const {
+  const int ncmt = Neq - Nauc;
+  double mass = 0;
+  for(int i = 0; i < ncmt; ++i) mass += Y[i] + R0[i]*dt;
+  return mass;
+}
+
+void odeproblem::auc_update(const double& mass_in) {
+  const int ncmt = Neq - Nauc;
+  double mass = mass_in;
+  for(int i = 0; i < ncmt; ++i) mass -= Y[i];
+  Y[ncmt] += mass/MRGSOLVE_GET_PRED_CL;
+}
+
 void odeproblem::advan2(const double& tfrom, const double& tto) {
   
   
   double dt = tto-tfrom;
+  const bool hasdepot = Neq - Nauc == 2;
+  this->auc_check();
+  const bool auc = this->auc_active();
+  const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
   
   if(MRGSOLVE_GET_PRED_CL <= 0) {
     Rcpp::stop("pred_CL has a 0 or negative value.");
@@ -480,12 +519,11 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
   double init0 = 0, init1 = 0;
   int eqoffset = 0;
   
-  if(Neq==1) {
+  if(!hasdepot) {
     init0 = 0;
     init1 = this->y(0);
     eqoffset = 1;
-  }
-  if(Neq==2) {
+  } else {
     init0 = this->y(0);
     init1 = this->y(1);
   }
@@ -493,7 +531,7 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
   
   double pred0 = 0, pred1 = 0;
   
-  if(Neq ==2) {
+  if(hasdepot) {
     if((init0!=0) || (R0[0]!=0)) {
       
       pred0 = init0*exp(-ka*dt);//+ R0[0]*(1-exp(-ka*dt))/ka;
@@ -516,19 +554,23 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
       PolyExp(dt,0.0  ,R0[1-eqoffset],dt ,0.0,false,a,alpha,1);
   }
   
-  if(Neq==2) {
+  if(hasdepot) {
     this->y(0,pred0);
     this->y(1,pred1);
-  }
-  if(Neq==1) {
+  } else {
     this->y(0,pred1);
   }
+  if(auc) this->auc_update(auc_mass);
 }
 
 
 void odeproblem::advan4(const double& tfrom, const double& tto) {
   
   double dt = tto - tfrom;
+  const bool hasdepot = Neq - Nauc == 3;
+  this->auc_check();
+  const bool auc = this->auc_active();
+  const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
   
   // Make sure parameters are valid
   if (MRGSOLVE_GET_PRED_VC <=  0) Rcpp::stop("pred_VC has a 0 or negative  value.");
@@ -547,11 +589,10 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   
   int eqoffset = 0;
   
-  if(Neq == 2) {
+  if(!hasdepot) {
     init0 = 0; init1 = this->y(0); init2 = this->y(1);
     eqoffset = 1;
-  }
-  if(Neq ==3) {
+  } else {
     init0 = this->y(0); init1 = this->y(1); init2 = this->y(2);
   }
   
@@ -561,7 +602,7 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   alpha[1] = (ksum - sqrt(ksum*ksum-4.0*k10*k21))/2.0;
   alpha[2] = ka;
   
-  if(Neq==3) { // only do the absorption compartment if we have 3
+  if(hasdepot) { // only do the absorption compartment if there is a depot
     if((init0 != 0) || (R0[0] != 0)) {
       
       pred0 = init0*exp(-ka*dt);// + R0[0]*(1.0-exp(-ka*dt))/ka;
@@ -623,21 +664,25 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
       PolyExp(dt,0,R0[2-eqoffset],dt,0,false,a,alpha,2);
   }
   
-  if(Neq ==2) {
+  if(!hasdepot) {
     this->y(0,pred1);
     this->y(1,pred2);
-  }
-  if(Neq ==3) {
+  } else {
     this->y(0,pred0);
     this->y(1,pred1);
     this->y(2,pred2);
   }
+  if(auc) this->auc_update(auc_mass);
 }
 
 
 void odeproblem::advan11(const double& tfrom, const double& tto) {
 
   double dt = tto - tfrom;
+  const bool hasdepot = Neq - Nauc == 4;
+  this->auc_check();
+  const bool auc = this->auc_active();
+  const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
 
   if(MRGSOLVE_GET_PRED_CL  <= 0) Rcpp::stop("pred_CL has a 0 or negative value.");
   if(MRGSOLVE_GET_PRED_VC  <= 0) Rcpp::stop("pred_VC has a 0 or negative value.");
@@ -687,18 +732,17 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
   double pred0=0, pred1=0, pred2=0, pred3=0;
   int eqoffset = 0;
 
-  if(Neq == 3) {
+  if(!hasdepot) {
     init0 = 0;
     init1 = this->y(0); init2 = this->y(1); init3 = this->y(2);
     eqoffset = 1;
-  }
-  if(Neq == 4) {
+  } else {
     init0 = this->y(0);
     init1 = this->y(1); init2 = this->y(2); init3 = this->y(3);
   }
 
   // Absorption compartment contribution
-  if(Neq == 4) {
+  if(hasdepot) {
     if((init0 != 0) || (R0[0] != 0)) {
 
       pred0 = init0 * exp(-ka * dt);
@@ -830,17 +874,17 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
       PolyExp(dt,0,R0[3-eqoffset],dt,0,false,a,alpha,3);
   }
 
-  if(Neq == 3) {
+  if(!hasdepot) {
     this->y(0,pred1);
     this->y(1,pred2);
     this->y(2,pred3);
-  }
-  if(Neq == 4) {
+  } else {
     this->y(0,pred0);
     this->y(1,pred1);
     this->y(2,pred2);
     this->y(3,pred3);
   }
+  if(auc) this->auc_update(auc_mass);
 }
 
 
@@ -985,6 +1029,19 @@ void odeproblem::advan(int x) {
   Advan = x;
   if(is_ode()) return;
   
+  // Closed-form models may carry one trailing AUC compartment
+  static const int pk_n[] = {0, 1, 2, 2, 3};
+  int expected = x == 11 ? 3 : x == 12 ? 4 : (x >= 1 && x <= 4) ? pk_n[x] : Neq;
+  Nauc = Neq - expected;
+  // Anything other than 0 or 1 means the compartments do not match the advan
+  if(Nauc < 0 || Nauc > 1) {
+    Rcpp::stop(
+      "[mrgsolve] advan " + std::to_string(x) + " requires " + 
+      std::to_string(expected) + " compartments (plus an optional trailing " +
+      "AUC compartment), but the model has " + std::to_string(Neq) + "."
+    );
+  }
+
   if((x==1) || (x ==2)) {
     a.assign(2,0.0);
     alpha.assign(2,0.0);

@@ -10,6 +10,7 @@ PKMODEL(
   cmt = NULL,
   advan = NULL,
   trans = NULL,
+  auc = FALSE,
   env = list(),
   pos = 1,
   ...
@@ -31,6 +32,11 @@ appropriate compartments are registered to the model unless specified
 elsewhere (see \strong{Details}).}
 
 \item{trans}{the parameterization for the PK model; must be 1, 2, 4, or 11.}
+
+\item{auc}{logical; if \code{TRUE}, the model has one extra, trailing
+compartment (named \code{AUC} unless you name compartments yourself; see
+\strong{Details}) that accumulates the area under the central compartment concentration
+curve.}
 
 \item{env}{parse environment.}
 
@@ -78,9 +84,35 @@ compartments will \emph{not} be added in case (1) the model contains a \verb{$CM
 block (2) the model contains a \verb{$INIT} block or (3) no compartments have
 been registered in the model at the time \verb{$PKMODEL} is processed (for
 example, via \verb{$YAML}).
+
+When \code{auc = TRUE}, one extra compartment is added after the PK
+compartments and named \code{AUC}. To use other names, add a \verb{$CMT} (or \verb{$INIT})
+block (or pass \code{cmt}) listing \emph{all} compartments with the AUC compartment
+last; \verb{$PKMODEL} only checks the number of compartments, not their names.
+With \code{auc = FALSE} the number of compartments must match the PK model
+exactly.
+
+The AUC is held at its current value (not accumulated) while advancing
+to steady state; this matches an ODE AUC compartment with \code{dxdt_AUC} set
+to zero when \code{SS_ADVANCE} is true, including for \code{ss = 2}, where the
+incoming state is added to the steady-state amounts as for any other
+compartment. The AUC compartment can be turned off (and cleared) with an
+\code{evid = 2} record and negative \code{cmt}.
+
+Doses into the AUC compartment are discouraged because the AUC is derived
+from the amounts in the PK compartments. A bolus dose into the AUC
+compartment is supported: it is added to the AUC amount and gives the
+correct result. An infusion into the AUC compartment is not supported and
+results in an error.
 }
 \examples{
 \dontrun{
+code <- '
+$PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
+$PKMODEL advan = 4, auc = TRUE
+'
+mod <- mcode("pk2-auc-example", code)
+
 code <- '
 $PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
 $PKMODEL ncmt = 2, depot = TRUE, cmt = "GUT CENT PERIPH"

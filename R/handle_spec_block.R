@@ -759,6 +759,10 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' appropriate compartments are registered to the model unless specified 
 #' elsewhere (see **Details**).
 #' @param trans the parameterization for the PK model; must be 1, 2, 4, or 11.
+#' @param auc logical; if `TRUE`, the model has one extra, trailing 
+#' compartment (named `AUC` unless you name compartments yourself; see 
+#' **Details**) that accumulates the area under the central compartment concentration 
+#' curve.
 #' @param env parse environment.
 #' @param pos block position number.
 #' @param ... not used.
@@ -799,8 +803,34 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' been registered in the model at the time `$PKMODEL` is processed (for 
 #' example, via `$YAML`). 
 #'
+#' When `auc = TRUE`, one extra compartment is added after the PK 
+#' compartments and named `AUC`. To use other names, add a `$CMT` (or `$INIT`) 
+#' block (or pass `cmt`) listing _all_ compartments with the AUC compartment 
+#' last; `$PKMODEL` only checks the number of compartments, not their names. 
+#' With `auc = FALSE` the number of compartments must match the PK model 
+#' exactly.
+#'
+#' The AUC is held at its current value (not accumulated) while advancing 
+#' to steady state; this matches an ODE AUC compartment with `dxdt_AUC` set 
+#' to zero when `SS_ADVANCE` is true, including for `ss = 2`, where the 
+#' incoming state is added to the steady-state amounts as for any other 
+#' compartment. The AUC compartment can be turned off (and cleared) with an 
+#' `evid = 2` record and negative `cmt`.
+#'
+#' Doses into the AUC compartment are discouraged because the AUC is derived 
+#' from the amounts in the PK compartments. A bolus dose into the AUC 
+#' compartment is supported: it is added to the AUC amount and gives the 
+#' correct result. An infusion into the AUC compartment is not supported and 
+#' results in an error.
+#'
 #' @examples
 #' \dontrun{
+#' code <- '
+#' $PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
+#' $PKMODEL advan = 4, auc = TRUE
+#' '
+#' mod <- mcode("pk2-auc-example", code)
+#'
 #' code <- '
 #' $PARAM CL = 1, V2 = 20, Q = 2, V3 = 10, KA = 1
 #' $PKMODEL ncmt = 2, depot = TRUE, cmt = "GUT CENT PERIPH"
@@ -817,8 +847,9 @@ handle_spec_block.specPKMODEL <- function(x, env, ...) {
 #' @seealso [LINCMT], [BLOCK_PARSE]
 #' @md
 PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
-                    trans = NULL, env = list(), pos = 1, ...) {
+                    trans = NULL, auc = FALSE, env = list(), pos = 1, ...) {
   
+  auc <- isTRUE(auc)
   if(is.numeric(advan)) {
     if(!(advan %in% c(1, 2, 3, 4, 11, 12))) {
       msg <- "advan must be 1, 2, 3, 4, 11, or 12."
@@ -837,10 +868,13 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     depot <- advan %in% c(2, 4, 12)
   }
   if(is.character(cmt)) {
+    # Same as $CMT: the user names every compartment, including AUC; 
+    # check_pkmodel() validates the count; only infer ncmt when not supplied
     cmt <- cvec_cs(cmt)
-    total <- length(cmt)
-    ncmt <- total - as.integer(depot)
-    init <- as.list(vector(mode = "numeric", length = total))
+    if(is.null(advan) && missing(ncmt)) {
+      ncmt <- length(cmt) - as.integer(depot) - as.integer(auc)
+    }
+    init <- as.list(vector(mode = "numeric", length = length(cmt)))
     names(init) <- cmt
     env[["init"]][[pos]] <- init
   }
@@ -849,8 +883,10 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
   no_init <- no_init && all(sapply(env$init, is.null))
   if(no_init) {
     total <- ncmt + as.integer(depot)
-    init <- as.list(vector(mode = "numeric", length = total))
-    names(init) <- paste0("A", seq(total))
+    cmt <- paste0("A", seq(total))
+    if(auc) cmt <- c(cmt, "AUC")
+    init <- as.list(vector(mode = "numeric", length = length(cmt)))
+    names(init) <- cmt
     env[["init"]][[pos]] <- init
   }
   # ----------------------------------------------------------------------
@@ -861,7 +897,7 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
     advan <- pick_advan(ncmt, depot)
   }
   stopifnot(ncmt %in% c(1L, 2L, 3L))
-  return(list(advan = advan, trans = trans, n = ncmt))
+  return(list(advan = advan, trans = trans, n = ncmt, auc = auc))
 }
 
 #' Solve a linear compartment model by matrix exponential
