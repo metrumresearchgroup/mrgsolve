@@ -51,9 +51,9 @@ public:
               double tout, int* istate, bool land, dtype data);
 
   /// True if the last call to update() returned the state at the end of an 
-  /// accepted step (not an interpolated state); then derivs() is f(tout, y) 
+  /// accepted step (not an interpolated state); then the model has already
+  /// been evaluated at (tout, y)
   bool landed() const {return landed_;}
-  const double* derivs() const {return k7;}
   
   /// Start of a new individual: forget the step size
   void reset() {hnext = 0.0; have_step = false; stiff.reset();}
@@ -64,8 +64,6 @@ public:
   int itol;
 
   long nst;  ///< accepted steps
-  long nrej; ///< rejected steps
-  long nfe;  ///< derivative evaluations
 
 private:
   int n;
@@ -85,7 +83,7 @@ private:
   StiffDetect stiff;
 
   double init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data);
-  void interp(double tout, double* y) const;
+  bool interp(double tout, double* y) const; ///< false if y is not finite
   void setup_tol_vectors(const Rcpp::S4& mod);
 
   double wt(int j, double a, double b) const {

@@ -52,8 +52,6 @@ public:
   int itol;
   
   long nst;  ///< accepted steps
-  long nrej; ///< rejected steps
-  long nfe;  ///< derivative evaluations
   
 private:
   int n;
@@ -73,9 +71,9 @@ private:
   double* k(int i) {return &K[static_cast<size_t>(i - 1) * n];}
   double init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data);
   void stage_arg(int i, double h, double* out);
-  double attempt(LSODA_ODE_SYSTEM_TYPE f, double h, dtype data);
-  void extras(LSODA_ODE_SYSTEM_TYPE f, dtype data);
-  void interp(LSODA_ODE_SYSTEM_TYPE f, double tout, double* y, dtype data);
+  double attempt(LSODA_ODE_SYSTEM_TYPE f, double h, bool measure, dtype data);
+  bool extras(LSODA_ODE_SYSTEM_TYPE f, dtype data);
+  bool interp(LSODA_ODE_SYSTEM_TYPE f, double tout, double* y, dtype data);
   void setup_tol_vectors(const Rcpp::S4& mod);
   
   double wt(int j, double a, double b) const {
