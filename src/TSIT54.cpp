@@ -28,7 +28,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include "TSIT54.h"
+#include "RKControl.h"
 #include "coefficients/tsit54_coefs.h"
 
 // h * rho at which a step is at the edge of the stability region
@@ -56,17 +58,12 @@ TSIT54::TSIT54(int neq, const Rcpp::S4& mod) {
     atol_.assign(n, Atol);
   }
 
-  stiff.configure(Rcpp::as<int>(mod.slot("stiffsteps")), TSIT54_STIFF_BOUND);
-  if(hmax < 0) Rcpp::stop("[tsit] hmax must be non-negative.");
-  if(hmin < 0) Rcpp::stop("[tsit] hmin must be non-negative.");
-  for(int j = 0; j < n; ++j) {
-    if(!(rtol_[j] >= 0)) Rcpp::stop("[tsit] rtol must be non-negative.");
-    if(!(atol_[j] >= 0)) Rcpp::stop("[tsit] atol must be non-negative.");
-  }
+  stiff.configure(StiffDetect::read_limit(mod.slot("stiffsteps")), TSIT54_STIFF_BOUND);
+  rkcontrol::check_settings("tsit", hmax, hmin, rtol_, atol_, n);
 
   t = 0.0; tn = 0.0; hlast = 0.0; hnext = 0.0; qold = 1e-4;
   have_step = false; fsal_pending = false; landed_ = false;
-  nst = 0; nrej = 0; nfe = 0;
+  nst = 0;
 }
 
 void TSIT54::setup_tol_vectors(const Rcpp::S4& mod) {
@@ -93,7 +90,6 @@ double TSIT54::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
   h0 = std::min(h0, tend - t);
   for(int j = 0; j < n; ++j) ytmp[j] = yc[j] + h0 * k1[j];
   f(t + h0, ytmp, k2, data);
-  ++nfe;
   double d2 = 0;
   for(int j = 0; j < n; ++j) {
     const double e = (k2[j] - k1[j]) / wt(j, yc[j], yc[j]);
@@ -108,7 +104,7 @@ double TSIT54::init_h(LSODA_ODE_SYSTEM_TYPE f, double tend, dtype data) {
 
 // 4th order continuous extension on the last accepted step; uses the
 // stages that are already in the workspace
-void TSIT54::interp(double tout, double* y) const {
+bool TSIT54::interp(double tout, double* y) const {
   const double th = (tout - tn) / hlast;
   const double th2 = th * th;
   double bw[7];
@@ -122,7 +118,9 @@ void TSIT54::interp(double tout, double* y) const {
     double s = 0.0;
     for(int i = 0; i < 7; ++i) s += bw[i] * kk[i][j];
     y[j] = yold[j] + hlast * s;
+    if(!std::isfinite(y[j])) return false;
   }
+  return true;
 }
 
 void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
@@ -139,7 +137,6 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
     std::copy(y.begin(), y.end(), yc);
     t = tfrom;
     f(t, yc, k1, data);
-    ++nfe;
     have_step = false;
     fsal_pending = false;
     for(int j = 0; j < n; ++j) {
@@ -161,7 +158,10 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
     // An earlier step may already cover tout
     if(tout <= t) {
       if(have_step && tout < t) {
-        interp(tout, y.data());
+        if(!interp(tout, y.data())) {
+          *istate = -10;
+          return;
+        }
       } else {
         std::copy(yc, yc + n, y.begin());
         // k7 is f(t, yc) only if this call took the step
@@ -183,32 +183,30 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
     }
 
     double h = hnext;
-    bool truncated = false;
-    if(hmax > 0) h = std::min(h, hmax);
-    if(trunc) {
-      const double rem = tout - t;
-      if(rem <= h) {
-        h = rem;
-        truncated = true;
-      } else if(rem < 2 * h) {
-        h = 0.5 * rem; // avoid a tiny last step
-        truncated = true;
-      }
-    }
-
+    bool truncated, landing;
+    h = rkcontrol::clip_step(h, hmax, hmin, trunc, tout - t, truncated, landing);
+    
     bool nonfinite = false;
     bool tried_min = false;
+    double tfail = std::numeric_limits<double>::infinity(); // end of a rejected step
     for(;;) { // step attempts
 
-      if(h < hmin && !tried_min && !nonfinite && std::isfinite(h)) {
-        // Try the minimum step before giving up
-        h = hmin;
-        tried_min = true;
-      }
-      if(!std::isfinite(h) || t + h == t || h < hmin) {
+      if(!rkcontrol::min_step(h, t, hmin, landing, nonfinite, tried_min)) {
         *istate = nonfinite ? -10 : -2;
         return;
       }
+      
+      // Eligibility for stiffness detection is about the step asked for, not 
+      // its rounded duration
+      const bool capped = hmax > 0 && h >= hmax;
+      
+      // Use the step the clock can actually represent
+      const double tnew = rkcontrol::step_end(t, h, landing, tout, tfail);
+      if(!(tnew > t)) {
+        *istate = -2;
+        return;
+      }
+      h = tnew - t;
 
       for(int i = 1; i < 7; ++i) {
         double* const out = (i == 6) ? ynew : ytmp;
@@ -219,7 +217,6 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
         }
         f(t + tsit54::C[i] * h, out, kk[i], data);
       }
-      nfe += 6;
 
       double err2 = 0;
       for(int j = 0; j < n; ++j) {
@@ -233,8 +230,9 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
 
       if(std::isfinite(err) && err <= 1.0) { // accept
         ++nst;
-        // Stages 6 and 7 are both at the end of the step
-        if(stiff.on() && !truncated) {
+        // Stages 6 and 7 are both at the end of the step; steps cut short by 
+        // tout or capped by hmax say little about stability
+        if(stiff.on() && !truncated && !capped) {
           stiff.measure(n, h, k6, k7, ytmp, ynew, 
                         [&](int j) {return wt(j, yc[j], ynew[j]);});
           if(stiff.accept()) {
@@ -242,18 +240,16 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
             return;
           }
         }
-        // PI controller; Soderlind (2002) via Hairer, beta1 = 0.7/5,
-        // beta2 = 0.4/5, safety 0.9, growth limited to [0.2, 10]
-        const double q11 = std::pow(std::max(err, 1e-10), 0.14);
-        double q = q11 / std::pow(qold, 0.08);
-        q = std::min(5.0, std::max(0.1, q / 0.9));
+        // PI controller (Soderlind 2002; Hairer), safety 0.9, growth limited 
+        // to [0.2, 10]
+        const double q = rkcontrol::pi_factor(err, qold, 0.14, 0.08);
         qold = std::max(err, 1e-4);
         const double hnew = h / q;
         // A step cut short to hit tout says little about the step size
         hnext = truncated ? std::max(hnext, hnew) : hnew;
         tn = t;
         hlast = h;
-        t += h;
+        t = tnew;
         double* tmp = yold;
         yold = yc;
         yc = ynew;
@@ -263,14 +259,22 @@ void TSIT54::update(LSODA_ODE_SYSTEM_TYPE f, std::vector<double>& y,
         break;
       }
 
-      ++nrej;
+      // A landing step shorter than hmin cannot be retried smaller, and a retry
+      // raised to hmin would pass tout
+      const bool sub_min = landing && h < hmin;
+      tfail = tnew;
       if(!std::isfinite(err)) {
         nonfinite = true;
         h *= 0.2;
       } else {
         h *= std::max(0.2, 0.9 * std::pow(err, -0.2));
       }
+      if(sub_min) {
+        *istate = nonfinite ? -10 : -2;
+        return;
+      }
       truncated = false;
+      landing = false;
       hnext = h;
     }
   }

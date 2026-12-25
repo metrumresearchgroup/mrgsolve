@@ -175,9 +175,9 @@ solver_name <- function(x) {
 #' @param .x a model object.
 #' @param name the solver to use: `"lsoda"`, `"tsit"`, `"vern"`, `"expm"`, or `"expm_full"`;
 #' if `NULL` (the default), the current solver is returned.
-#' @param ... other model settings to update, for example `rtol` or `atol`; 
-#' passed to [update()]; only scalar tolerances can be set this way; use 
-#' [custom_tol()] and friends for vector tolerances.
+#' @param ... Other model settings passed to [update()] when `name` is
+#' supplied, including `rtol`, `atol`, and `stiffsteps`. Only scalar tolerances
+#' can be set this way. Use [custom_tol()] for vector tolerances.
 #' 
 #' @details
 #' * `"lsoda"` (the default) switches automatically between a non-stiff 
@@ -212,17 +212,54 @@ solver_name <- function(x) {
 #' * For a linear model (`$LINCMT`) start with `"expm"`. Compare with
 #'   `"expm_full"` to check a small compartment's trajectory.
 #' 
-#' A solver is never switched automatically; if `"tsit"` or `"vern"` cannot 
-#' solve the problem (too many steps or a step size that becomes too small, for 
-#' example, because the model is stiff) the simulation stops with a message and 
-#' you should use `"lsoda"`. The explicit solvers check for stiffness with the 
-#' `stiffsteps` setting. 
+#' See [solversettings] for details on the settings available for each solver.
 #' 
 #' Tolerances can be set for individual compartments with [custom_tol()],
 #' [custom_rtol()] and [custom_atol()]; these apply to all of the ODE solvers. 
 #' 
 #' Models that are not solved with ODEs (closed-form `$PKMODEL` models) have no 
 #' solver; `solver()` returns `NA` for these and it is an error to set one.
+#'
+#' @section Stiffness detection:
+#' The explicit solvers `"tsit"` and `"vern"` check whether numerical
+#' stability forces them to take smaller steps than the requested accuracy
+#' would require. Only these two solvers use `stiffsteps`. The default solver,
+#' `"lsoda"`, automatically switches between non-stiff and stiff methods.
+#'
+#' Even a simple PK model can require many small steps to keep the numerical
+#' solution stable. For example, during a long interval between oral doses,
+#' rapid absorption can still limit the step size after the depot is nearly
+#' empty.
+#'
+#' The solver uses two stages of an accepted step to estimate the magnitude
+#' of the dominant eigenvalue of the Jacobian. It multiplies this estimate by
+#' the step size and counts the step as stiff if the product exceeds the
+#' solver's stability threshold. The solver skips steps capped by `hmax` or
+#' shortened to reach a target time.
+#'
+#' `stiffsteps` sets how many consecutive checks must indicate stiffness
+#' before the simulation stops (default 100). A check below or at the
+#' threshold resets the count. For example, `"tsit"` reports the following
+#' error when the count reaches `stiffsteps`.
+#'
+#' ```
+#' [mrgsolve] tsit returned with negative istate: -11
+#'   the model looks stiff: the step size is limited by stability, not accuracy.
+#'   use solver = "lsoda", or set stiffsteps = 0 to turn this check off.
+#'
+#' Error: simulation terminated.
+#' ```
+#'
+#' We recommend rerunning the simulation with `solver = "lsoda"`.
+#' To keep the same explicit solver, rerun with `stiffsteps = 0` to disable
+#' the check. Integration may be slow and the `maxsteps` limit still applies.
+#' For example, if `mod` uses `"tsit"` or `"vern"`, keep your original
+#' simulation arguments and add one of these settings.
+#'
+#' ```r
+#' mrgsim(mod, solver = "lsoda")
+#' mrgsim(mod, stiffsteps = 0)
+#' ```
 #' 
 #' @section The matrix exponential solver:
 #' 

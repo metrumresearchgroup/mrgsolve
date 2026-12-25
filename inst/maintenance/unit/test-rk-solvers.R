@@ -440,6 +440,9 @@ test_that("negative tolerances and step bounds are rejected", {
     expect_error(mrgsim(update(m, atol = -1)), "atol must be non-negative")
     expect_error(mrgsim(update(m, hmin = -1)), "hmin must be non-negative")
     expect_error(mrgsim(update(m, hmax = -1)), "hmax must be non-negative")
+    expect_error(mrgsim(update(m, hmin = 0.1, hmax = 0.01)),
+                 "hmin must not exceed hmax")
+    expect_s4_class(mrgsim(update(m, hmin = 0.1, hmax = 0)), "mrgsims")
     # zero is meaningful for the step bounds and for either tolerance alone
     expect_s4_class(mrgsim(update(m, hmin = 0, hmax = 0)), "mrgsims")
     expect_s4_class(mrgsim(update(m, rtol = 0, atol = 1e-8)), "mrgsims")
@@ -522,4 +525,128 @@ test_that("stiffsteps does not stop a model that is not stiff", {
                      stiffsteps = 5)
     expect_equal(out$CENT, ref$CENT, tolerance = 1e-5)
   }
+})
+
+test_that("the clock and the state take the same step at a large time origin", {
+  clock <- mcode("rk-clock", '
+  $INIT X = 1
+  $ODE
+  dxdt_X = 1024;
+  ', quiet = TRUE)
+  for(solver in c("tsit", "vern")) {
+    for(origin in c(0, 2^30)) {
+      d <- data.frame(ID = 1, time = origin + c(0, 1/1024))
+      x <- mrgsim_df(clock, data = d, solver = solver, hmax = 1e-6)
+      expect_equal(x$X[2], 2, tolerance = 1e-8)
+    }
+  }
+})
+
+test_that("a non-finite dense output value is an error", {
+  dense <- mcode("rk-dense-nan", '
+  $INIT X = 1
+  $ODE
+  dxdt_X = (SOLVERTIME > 0.285 && SOLVERTIME < 0.295) ? std::nan("") : 1.0;
+  ', quiet = TRUE)
+  x <- capture.output(
+    res <- try(mrgsim_df(dense, solver = "vern", hmin = 1, hmax = 1, 
+                         delta = 0.5, end = 1), silent = TRUE), 
+    type = "message"
+  )
+  expect_s3_class(res, "try-error")
+  expect_match(paste(x, collapse = "\n"), "vern returned with negative istate: -10")
+})
+
+test_that("a landing step may be shorter than hmin", {
+  land <- mcode("rk-land-hmin", '
+  $CMT X
+  $ODE
+  dxdt_X = (SOLVERTIME > 0.05 && X < 1) ? std::nan("") : 1.0;
+  ', quiet = TRUE)
+  d <- data.frame(ID = 1, time = c(0, 0.05, 0.2), evid = c(0, 1, 0), 
+                  cmt = 1, amt = c(0, 10, 0))
+  for(solver in c("tsit", "vern")) {
+    for(hmin in c(0, 0.1)) {
+      x <- mrgsim_df(land, data = d, solver = solver, hmin = hmin)
+      expect_equal(x$X, c(0, 10.05, 10.2), tolerance = 1e-8)
+    }
+  }
+})
+
+test_that("a rejected step at a large time origin does not retry forever", {
+  m <- mcode("rk-reject-clock", '
+  $GLOBAL
+  int calls = 0;
+  $MAIN
+  if(NEWIND <= 1) calls = 0;
+  $INIT X = 1
+  $ODE
+  if(++calls > 2000) throw std::runtime_error("2000 derivative calls");
+  dxdt_X = SOLVERTIME > 1073741824.0 ? 1.0 : 0.0;
+  ', quiet = TRUE)
+  u <- 2^-22
+  d <- data.frame(ID = 1, time = 2^30 + c(0, 16 * u))
+  for(solver in c("tsit", "vern")) {
+    scale <- switch(solver, tsit = 0.0052844325, vern = 0.0349533268)
+    x <- capture.output(
+      res <- try(mrgsim_df(m, data = d, solver = solver, hmax = u, maxsteps = 4,
+                           rtol = 0, atol = scale * u / 2), silent = TRUE),
+      type = "message"
+    )
+    expect_s3_class(res, "try-error")
+    expect_false(grepl("2000 derivative calls", paste(res, collapse = "")))
+    expect_match(paste(x, collapse = "\n"), "negative istate: -2")
+  }
+})
+
+test_that("a rejected landing step shorter than hmin does not pass the event", {
+  m <- mcode("rk-reject-land", '
+  $INIT X = 1
+  $ODE
+  if(SOLVERTIME > 0.05) throw std::runtime_error("pre-dose call past target");
+  dxdt_X = 40 * X;
+  ', quiet = TRUE)
+  d <- data.frame(ID = 1, time = c(0, 0.05), evid = c(0, 1), amt = c(0, 10), 
+                  cmt = 1)
+  for(solver in c("tsit", "vern")) {
+    x <- capture.output(
+      res <- try(mrgsim_df(m, data = d, solver = solver, hmin = 0.1), 
+                 silent = TRUE), 
+      type = "message"
+    )
+    expect_s3_class(res, "try-error")
+    expect_false(grepl("pre-dose call", paste(res, collapse = "")))
+    expect_match(paste(x, collapse = "\n"), "negative istate: -2")
+  }
+})
+
+test_that("steps capped by hmax stay ineligible for stiffness detection", {
+  m <- mcode("rk-rounded-cap", '
+  $INIT X = 1
+  $PARAM K = 34
+  $ODE
+  dxdt_X = -K * X;
+  ', quiet = TRUE)
+  for(solver in c("tsit", "vern")) {
+    k <- if(solver == "tsit") 33 else 43.5
+    out <- mrgsim_df(m, solver = solver, param = list(K = k), hmin = 0.1, 
+                     hmax = 0.1, stiffsteps = 1, rtol = 1e-2, atol = 10, 
+                     delta = 1, end = 2)
+    expect_equal(nrow(out), 3)
+  }
+})
+
+test_that("a non-finite interpolated state is an error", {
+  m <- mcode("rk-overflow-dense", '
+  $INIT X = 1
+  $ODE
+  dxdt_X = SOLVERTIME == 2.5 ? 1e308 : 0;
+  ', quiet = TRUE)
+  x <- capture.output(
+    res <- try(mrgsim_df(m, solver = "vern", hmin = 20, hmax = 20, delta = 5, 
+                         end = 20), silent = TRUE), 
+    type = "message"
+  )
+  expect_s3_class(res, "try-error")
+  expect_match(paste(x, collapse = "\n"), "negative istate: -10")
 })

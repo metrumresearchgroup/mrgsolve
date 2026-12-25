@@ -29,7 +29,7 @@ extern "C"{DL_FUNC tofun(SEXP a);}
 void negative_istate(int istate, int maxsteps, double rtol, double atol, int itol);
 
 // Same, for the explicit solvers ("tsit", "vern")
-void negative_istate_solver(const char* solver, int istate, int maxsteps, double rtol, double atol, int itol);
+void negative_istate_rk(const char* solver, int istate, int maxsteps, double rtol, double atol, int itol);
 
 arma::mat MVGAUSS(Rcpp::NumericMatrix& OMEGA_, int n);
 

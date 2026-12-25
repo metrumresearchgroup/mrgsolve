@@ -115,7 +115,7 @@ void negative_istate(int istate, int maxsteps, double rtol, double atol, int ito
 }
 
 
-void negative_istate_solver(const char* solver, int istate, int maxsteps, double rtol, double atol, int itol) {
+void negative_istate_rk(const char* solver, int istate, int maxsteps, double rtol, double atol, int itol) {
   
   Rcpp::Rcerr << std::endl << "[mrgsolve] " << solver << " returned with negative istate: " << istate << std::endl;
   
