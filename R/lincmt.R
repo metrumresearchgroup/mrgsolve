@@ -173,7 +173,7 @@ lincmt_spec <- function(x, build, spec) {
   vars <- cppv[["var"]]
   context <- cppv[["context"]]
 
-  k <- lincmt_symbols(c(Pars(x), names(x@fixed), vars), length(cmt))
+  k <- lincmt_symbols(unique(c(Pars(x), names(x@fixed), vars)), length(cmt))
 
   # autodec pools assignments across blocks. Check the original blocks
   # before accepting an automatically declared rate.
