@@ -414,10 +414,47 @@ void odeproblem::advance(double tfrom, double tto, LSODA& solver) {
   this->init_derivs(tto);
 }
 
+// Closed-form PK solutions for advan 1/2/3/4/11/12 (tau <= 0, no steady state).
+//
+// Every source compartment (depot, central, peripherals) contributes to each
+// target compartment as a sum of exponentials in the eigenvalues alpha[i]:
+//
+//   target += sum_i a[i] * W[i]      W[i] = init*E[i] + r*G[i]
+//   E[i] = exp(-alpha[i]*dt)         G[i] = (1 - E[i])/alpha[i]
+//
+// where init is the amount in the source compartment at the start of the
+// interval and r is its constant input rate.  E and G depend only on dt and
+// the eigenvalues, so they are computed once per advance rather than once per
+// source/target pair.  This is what PolyExp() evaluates for tau <= 0 and
+// ss = false.
+
+template<int N>
+static inline void pe_terms(const double dt, const double* alpha,
+                            double* E, double* G) {
+  for(int i = 0; i < N; ++i) {
+    E[i] = exp(-alpha[i]*dt);
+    G[i] = alpha[i] > 0 ? (1.0 - E[i])/alpha[i] : dt;
+  }
+}
+
+template<int N>
+static inline void pe_source(const double init, const double r,
+                             const double* E, const double* G, double* W) {
+  // PolyExp() ignores a bolus that isn't positive
+  const double b = init > 0 ? init : 0.0;
+  for(int i = 0; i < N; ++i) W[i] = b*E[i] + r*G[i];
+}
+
+template<int N>
+static inline double pe_dot(const double* a, const double* W) {
+  double result = 0;
+  for(int i = 0; i < N; ++i) result += a[i]*W[i];
+  return result;
+}
+
 void odeproblem::advan2(const double& tfrom, const double& tto) {
   
-  
-  double dt = tto-tfrom;
+  const double dt = tto-tfrom;
   
   if(MRGSOLVE_GET_PRED_CL <= 0) {
     Rcpp::stop("pred_CL has a 0 or negative value.");
@@ -426,8 +463,8 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
     Rcpp::stop("pred_VC has a 0 or negative value.");
   }
   
-  double k10 = MRGSOLVE_GET_PRED_K10;
-  double ka =  MRGSOLVE_GET_PRED_KA;
+  const double k10 = MRGSOLVE_GET_PRED_K10;
+  const double ka =  MRGSOLVE_GET_PRED_KA;
   
   if(k10 <= 0) Rcpp::stop("k10 has a 0 or negative value");
   
@@ -437,18 +474,14 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
     Rcpp::stop("k10 is too close to ka for analytical solution to one-compartment model.");
   }
   
-  //a and alpha are private members
-  alpha[0] = k10;
-  alpha[1] = ka;
-  
-  a[0] = ka/(ka-alpha[0]);
-  a[1] = -a[0];
+  const double alpha[2] = {k10, ka};
+  double E[2], G[2], W[2];
+  pe_terms<2>(dt, alpha, E, G);
   
   double init0 = 0, init1 = 0;
   int eqoffset = 0;
   
   if(Neq==1) {
-    init0 = 0;
     init1 = this->y(0);
     eqoffset = 1;
   }
@@ -457,30 +490,26 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
     init1 = this->y(1);
   }
   
-  
   double pred0 = 0, pred1 = 0;
   
-  if(Neq ==2) {
+  if(Neq == 2) {
     if((init0!=0) || (R0[0]!=0)) {
       
-      pred0 = init0*exp(-ka*dt);//+ R0[0]*(1-exp(-ka*dt))/ka;
+      pred0 = init0*E[1] + R0[0]*G[1];
       
-      if(ka > 0) { // new
-        pred0 += R0[0]*(1.0-exp(-ka*dt))/ka; // new
-        pred1 +=
-          PolyExp(dt,init0,0.0  ,0.0,0.0,false,a,alpha,2) +
-          PolyExp(dt,0.0  ,R0[0],dt ,0.0,false,a,alpha,2);
-      } else {
-        pred0 += R0[0]*dt; // new
+      if(ka > 0) {
+        double a[2];
+        a[0] = ka/(ka-k10);
+        a[1] = -a[0];
+        pe_source<2>(init0, R0[0], E, G, W);
+        pred1 += pe_dot<2>(a, W);
       }
     }
   }
   
   if((init1!=0) || (R0[1-eqoffset]!=0)) {
-    a[0] = 1;
-    pred1 +=
-      PolyExp(dt,init1,0.0  ,0.0,0.0,false,a,alpha,1) +
-      PolyExp(dt,0.0  ,R0[1-eqoffset],dt ,0.0,false,a,alpha,1);
+    pe_source<1>(init1, R0[1-eqoffset], E, G, W);
+    pred1 += W[0];
   }
   
   if(Neq==2) {
@@ -495,7 +524,7 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
 
 void odeproblem::advan4(const double& tfrom, const double& tto) {
   
-  double dt = tto - tfrom;
+  const double dt = tto - tfrom;
   
   // Make sure parameters are valid
   if (MRGSOLVE_GET_PRED_VC <=  0) Rcpp::stop("pred_VC has a 0 or negative  value.");
@@ -503,91 +532,67 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   if (MRGSOLVE_GET_PRED_Q  <   0) Rcpp::stop("pred_Q has a  negative  value.");
   if (MRGSOLVE_GET_PRED_CL <=  0) Rcpp::stop("pred_CL has a 0 or negative  value.");
   
-  double ka =  MRGSOLVE_GET_PRED_KA;
-  double k10 = MRGSOLVE_GET_PRED_K10;
-  double k12 = MRGSOLVE_GET_PRED_K12;
-  double k21 = MRGSOLVE_GET_PRED_K21;
+  const double ka =  MRGSOLVE_GET_PRED_KA;
+  const double k10 = MRGSOLVE_GET_PRED_K10;
+  const double k12 = MRGSOLVE_GET_PRED_K12;
+  const double k21 = MRGSOLVE_GET_PRED_K21;
   
-  double ksum = k10+k12+k21;
+  const double ksum = k10+k12+k21;
   
   double init0 = 0, init1 = 0, init2 = 0,  pred0 = 0, pred1 = 0, pred2 = 0;
   
   int eqoffset = 0;
   
   if(Neq == 2) {
-    init0 = 0; init1 = this->y(0); init2 = this->y(1);
+    init1 = this->y(0); init2 = this->y(1);
     eqoffset = 1;
   }
   if(Neq ==3) {
     init0 = this->y(0); init1 = this->y(1); init2 = this->y(2);
   }
   
-  //a and alpha are private members
+  const double disc = sqrt(ksum*ksum-4.0*k10*k21);
+  const double alpha[3] = {(ksum + disc)/2.0, (ksum - disc)/2.0, ka};
+  const double inv = 1.0/(alpha[1]-alpha[0]); // (alpha[0]-alpha[1]) is -1/inv
   
-  alpha[0] = (ksum + sqrt(ksum*ksum-4.0*k10*k21))/2.0;
-  alpha[1] = (ksum - sqrt(ksum*ksum-4.0*k10*k21))/2.0;
-  alpha[2] = ka;
+  double E[3], G[3], W[3], a[3];
+  pe_terms<3>(dt, alpha, E, G);
   
   if(Neq==3) { // only do the absorption compartment if we have 3
     if((init0 != 0) || (R0[0] != 0)) {
       
-      pred0 = init0*exp(-ka*dt);// + R0[0]*(1.0-exp(-ka*dt))/ka;
+      pred0 = init0*E[2] + R0[0]*G[2];
       
-      a[0] = ka*(k21-alpha[0])/((ka-alpha[0])*(alpha[1]-alpha[0]));
-      a[1] = ka*(k21-alpha[1])/((ka-alpha[1])*(alpha[0]-alpha[1]));
-      a[2] = -(a[0]+a[1]);
-      
-      if(ka > 0) {  // new
-        pred0 += R0[0]*(1.0-exp(-ka*dt))/ka; // new
-        pred1 +=
-          PolyExp(dt,init0,0,0,0,false,a,alpha,3) +
-          PolyExp(dt,0,R0[0],dt,0,false,a,alpha,3);
+      if(ka > 0) {
+        pe_source<3>(init0, R0[0], E, G, W);
         
-        a[0] = ka * k12/((ka-alpha[0])*(alpha[1]-alpha[0]));
-        a[1] = ka * k12/((ka-alpha[1])*(alpha[0]-alpha[1]));
+        // central
+        a[0] = ka*(k21-alpha[0])*inv/(ka-alpha[0]);
+        a[1] = -ka*(k21-alpha[1])*inv/(ka-alpha[1]);
+        a[2] = -(a[0]+a[1]);
+        pred1 += pe_dot<3>(a, W);
+        
+        // peripheral
+        a[0] = ka*k12*inv/(ka-alpha[0]);
+        a[1] = -ka*k12*inv/(ka-alpha[1]);
         a[2] = -(a[0] + a[1]);
-        
-        pred2 +=
-          PolyExp(dt,init0,0,0,0,false,a,alpha,3) +
-          PolyExp(dt,0,R0[0],dt,0,false,a,alpha,3);
-      } else {
-        pred0 += R0[0]*dt; // new
+        pred2 += pe_dot<3>(a, W);
       }
     }
   }
   
   if((init1 != 0) || (R0[1-eqoffset] != 0)) {
+    pe_source<2>(init1, R0[1-eqoffset], E, G, W);
     
-    a[0] = (k21 - alpha[0])/(alpha[1]-alpha[0]) ;
-    a[1] = (k21 - alpha[1])/(alpha[0]-alpha[1]) ;
-    
-    pred1 +=
-      PolyExp(dt,init1,0,0,0,false,a,alpha,2) +
-      PolyExp(dt,0,R0[1-eqoffset],dt,0,false,a,alpha,2);
-    
-    a[0] = k12/(alpha[1]-alpha[0]) ;
-    a[1] = -a[0];
-    
-    pred2 +=
-      PolyExp(dt,init1,0,0,0,false,a,alpha,2) +
-      PolyExp(dt,0,R0[1-eqoffset],dt,0,false,a,alpha,2);
+    pred1 += ((k21 - alpha[0])*W[0] - (k21 - alpha[1])*W[1])*inv;
+    pred2 += k12*(W[0] - W[1])*inv;
   }
   
   if((init2 != 0) || (R0[2-eqoffset] != 0)) {
+    pe_source<2>(init2, R0[2-eqoffset], E, G, W);
     
-    a[0] = k21/(alpha[1]-alpha[0]);
-    a[1] = -a[0];
-    
-    pred1 +=
-      PolyExp(dt,init2,0,0,0,false,a,alpha,2) +
-      PolyExp(dt,0,R0[2-eqoffset],dt,0,false,a,alpha,2);
-    
-    a[0] = (k10 + k12 - alpha[0])/(alpha[1]-alpha[0]);
-    a[1] = (k10 + k12 - alpha[1])/(alpha[0]-alpha[1]);
-    
-    pred2 +=
-      PolyExp(dt,init2,0,0,0,false,a,alpha,2) +
-      PolyExp(dt,0,R0[2-eqoffset],dt,0,false,a,alpha,2);
+    pred1 += k21*(W[0] - W[1])*inv;
+    pred2 += ((k10 + k12 - alpha[0])*W[0] - (k10 + k12 - alpha[1])*W[1])*inv;
   }
   
   if(Neq ==2) {
@@ -604,7 +609,7 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
 
 void odeproblem::advan11(const double& tfrom, const double& tto) {
 
-  double dt = tto - tfrom;
+  const double dt = tto - tfrom;
 
   if(MRGSOLVE_GET_PRED_CL  <= 0) Rcpp::stop("pred_CL has a 0 or negative value.");
   if(MRGSOLVE_GET_PRED_VC  <= 0) Rcpp::stop("pred_VC has a 0 or negative value.");
@@ -613,49 +618,53 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
   if(MRGSOLVE_GET_PRED_Q   <  0) Rcpp::stop("pred_Q has a negative value.");
   if(MRGSOLVE_GET_PRED_Q2  <  0) Rcpp::stop("pred_Q2 has a negative value.");
 
-  double ka  = MRGSOLVE_GET_PRED_KA;
-  double k10 = MRGSOLVE_GET_PRED_K10;
-  double k12 = MRGSOLVE_GET_PRED_K12;
-  double k21 = MRGSOLVE_GET_PRED_K21;
-  double k13 = MRGSOLVE_GET_PRED_K13;
-  double k31 = MRGSOLVE_GET_PRED_K31;
+  const double ka  = MRGSOLVE_GET_PRED_KA;
+  const double k10 = MRGSOLVE_GET_PRED_K10;
+  const double k12 = MRGSOLVE_GET_PRED_K12;
+  const double k21 = MRGSOLVE_GET_PRED_K21;
+  const double k13 = MRGSOLVE_GET_PRED_K13;
+  const double k31 = MRGSOLVE_GET_PRED_K31;
 
   if(k10 <= 0) Rcpp::stop("k10 has a 0 or negative value");
 
   // Eigenvalues of the 3-compartment system via trigonometric cubic solution
   // Characteristic polynomial: x^3 - sigma1*x^2 + sigma2*x - sigma3 = 0
-  double sigma1 = k10 + k12 + k21 + k13 + k31;
-  double sigma2 = k10*k21 + k10*k31 + k12*k31 + k13*k21 + k21*k31;
-  double sigma3 = k10*k21*k31;
+  const double sigma1 = k10 + k12 + k21 + k13 + k31;
+  const double sigma2 = k10*k21 + k10*k31 + k12*k31 + k13*k21 + k21*k31;
+  const double sigma3 = k10*k21*k31;
 
   // Depressed cubic via substitution x = t + sigma1/3
-  double p3 = sigma1 / 3.0;
-  double aa = sigma2 - sigma1*sigma1 / 3.0;
-  double bb = 2.0*sigma1*sigma1*sigma1 / 27.0 - sigma1*sigma2 / 3.0 + sigma3;
+  const double p3 = sigma1 / 3.0;
+  const double aa = sigma2 - sigma1*sigma1 / 3.0;
+  const double bb = 2.0*sigma1*sigma1*sigma1 / 27.0 - sigma1*sigma2 / 3.0 + sigma3;
 
   // Trigonometric solution (all three roots are real for PK systems)
   // Depressed cubic: t^3 + aa*t + q = 0 where q = -bb
   // arccos argument: 3q/(2*aa) * sqrt(-3/aa) = bb/(2*sq^3) where sq = sqrt(-aa/3)
-  double sq = sqrt(-aa / 3.0);
-  double theta = acos(bb / (2.0 * sq * sq * sq)) / 3.0;
-  double m = 2.0 * sq;
+  const double sq = sqrt(-aa / 3.0);
+  const double theta = acos(bb / (2.0 * sq * sq * sq)) / 3.0;
+  const double m = 2.0 * sq;
 
+  double alpha[4];
   alpha[0] = p3 + m * cos(theta);
   alpha[1] = p3 + m * cos(theta - 2.0*M_PI/3.0);
   alpha[2] = p3 + m * cos(theta - 4.0*M_PI/3.0);
   alpha[3] = ka;
 
-  // Denominators for partial fraction decomposition
-  double d0 = (alpha[1]-alpha[0])*(alpha[2]-alpha[0]);
-  double d1 = (alpha[0]-alpha[1])*(alpha[2]-alpha[1]);
-  double d2 = (alpha[0]-alpha[2])*(alpha[1]-alpha[2]);
+  // Reciprocals of the denominators for partial fraction decomposition
+  const double id0 = 1.0/((alpha[1]-alpha[0])*(alpha[2]-alpha[0]));
+  const double id1 = 1.0/((alpha[0]-alpha[1])*(alpha[2]-alpha[1]));
+  const double id2 = 1.0/((alpha[0]-alpha[2])*(alpha[1]-alpha[2]));
+  const double id[3] = {id0, id1, id2};
+
+  double E[4], G[4], W[4], a[4];
+  pe_terms<4>(dt, alpha, E, G);
 
   double init0=0, init1=0, init2=0, init3=0;
   double pred0=0, pred1=0, pred2=0, pred3=0;
   int eqoffset = 0;
 
   if(Neq == 3) {
-    init0 = 0;
     init1 = this->y(0); init2 = this->y(1); init3 = this->y(2);
     eqoffset = 1;
   }
@@ -668,133 +677,82 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
   if(Neq == 4) {
     if((init0 != 0) || (R0[0] != 0)) {
 
-      pred0 = init0 * exp(-ka * dt);
-
-      // Central compartment coefficients for dose absorbed from depot
-      a[0] = ka*(k21-alpha[0])*(k31-alpha[0]) / ((ka-alpha[0])*d0);
-      a[1] = ka*(k21-alpha[1])*(k31-alpha[1]) / ((ka-alpha[1])*d1);
-      a[2] = ka*(k21-alpha[2])*(k31-alpha[2]) / ((ka-alpha[2])*d2);
-      a[3] = -(a[0]+a[1]+a[2]);
+      pred0 = init0*E[3] + R0[0]*G[3];
 
       if(ka > 0) {
-        pred0 += R0[0]*(1.0-exp(-ka*dt))/ka;
-        pred1 +=
-          PolyExp(dt,init0,0,0,0,false,a,alpha,4) +
-          PolyExp(dt,0,R0[0],dt,0,false,a,alpha,4);
+        pe_source<4>(init0, R0[0], E, G, W);
+        
+        double f[3];
+        for(int i = 0; i < 3; ++i) f[i] = ka*id[i]/(ka-alpha[i]);
+
+        // Central compartment coefficients for dose absorbed from depot
+        for(int i = 0; i < 3; ++i) a[i] = f[i]*(k21-alpha[i])*(k31-alpha[i]);
+        a[3] = -(a[0]+a[1]+a[2]);
+        pred1 += pe_dot<4>(a, W);
 
         // Peripheral-1 coefficients for dose from depot
-        a[0] = ka*k12*(k31-alpha[0]) / ((ka-alpha[0])*d0);
-        a[1] = ka*k12*(k31-alpha[1]) / ((ka-alpha[1])*d1);
-        a[2] = ka*k12*(k31-alpha[2]) / ((ka-alpha[2])*d2);
+        for(int i = 0; i < 3; ++i) a[i] = f[i]*k12*(k31-alpha[i]);
         a[3] = -(a[0]+a[1]+a[2]);
-
-        pred2 +=
-          PolyExp(dt,init0,0,0,0,false,a,alpha,4) +
-          PolyExp(dt,0,R0[0],dt,0,false,a,alpha,4);
+        pred2 += pe_dot<4>(a, W);
 
         // Peripheral-2 coefficients for dose from depot
-        a[0] = ka*k13*(k21-alpha[0]) / ((ka-alpha[0])*d0);
-        a[1] = ka*k13*(k21-alpha[1]) / ((ka-alpha[1])*d1);
-        a[2] = ka*k13*(k21-alpha[2]) / ((ka-alpha[2])*d2);
+        for(int i = 0; i < 3; ++i) a[i] = f[i]*k13*(k21-alpha[i]);
         a[3] = -(a[0]+a[1]+a[2]);
-
-        pred3 +=
-          PolyExp(dt,init0,0,0,0,false,a,alpha,4) +
-          PolyExp(dt,0,R0[0],dt,0,false,a,alpha,4);
-      } else {
-        pred0 += R0[0]*dt;
+        pred3 += pe_dot<4>(a, W);
       }
     }
   }
 
   // Central compartment contribution 
   if((init1 != 0) || (R0[1-eqoffset] != 0)) {
+    pe_source<3>(init1, R0[1-eqoffset], E, G, W);
 
-    a[0] = (k21-alpha[0])*(k31-alpha[0]) / d0;
-    a[1] = (k21-alpha[1])*(k31-alpha[1]) / d1;
-    a[2] = (k21-alpha[2])*(k31-alpha[2]) / d2;
+    for(int i = 0; i < 3; ++i) a[i] = (k21-alpha[i])*(k31-alpha[i])*id[i];
+    pred1 += pe_dot<3>(a, W);
 
-    pred1 +=
-      PolyExp(dt,init1,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[1-eqoffset],dt,0,false,a,alpha,3);
+    for(int i = 0; i < 3; ++i) a[i] = k12*(k31-alpha[i])*id[i];
+    pred2 += pe_dot<3>(a, W);
 
-    a[0] = k12*(k31-alpha[0]) / d0;
-    a[1] = k12*(k31-alpha[1]) / d1;
-    a[2] = k12*(k31-alpha[2]) / d2;
-
-    pred2 +=
-      PolyExp(dt,init1,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[1-eqoffset],dt,0,false,a,alpha,3);
-
-    a[0] = k13*(k21-alpha[0]) / d0;
-    a[1] = k13*(k21-alpha[1]) / d1;
-    a[2] = k13*(k21-alpha[2]) / d2;
-
-    pred3 +=
-      PolyExp(dt,init1,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[1-eqoffset],dt,0,false,a,alpha,3);
+    for(int i = 0; i < 3; ++i) a[i] = k13*(k21-alpha[i])*id[i];
+    pred3 += pe_dot<3>(a, W);
   }
 
   // Peripheral-1 compartment contribution 
   if((init2 != 0) || (R0[2-eqoffset] != 0)) {
+    pe_source<3>(init2, R0[2-eqoffset], E, G, W);
 
     // periph1 -> central: cofactor is k21*(k31-alpha)
-    a[0] = k21*(k31-alpha[0]) / d0;
-    a[1] = k21*(k31-alpha[1]) / d1;
-    a[2] = k21*(k31-alpha[2]) / d2;
-
-    pred1 +=
-      PolyExp(dt,init2,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[2-eqoffset],dt,0,false,a,alpha,3);
+    for(int i = 0; i < 3; ++i) a[i] = k21*(k31-alpha[i])*id[i];
+    pred1 += pe_dot<3>(a, W);
 
     // periph1 -> periph1: cofactor is (k10+k12+k13-alpha)*(k31-alpha) - k13*k31
-    a[0] = ((k10+k12+k13-alpha[0])*(k31-alpha[0]) - k13*k31) / d0;
-    a[1] = ((k10+k12+k13-alpha[1])*(k31-alpha[1]) - k13*k31) / d1;
-    a[2] = ((k10+k12+k13-alpha[2])*(k31-alpha[2]) - k13*k31) / d2;
-
-    pred2 +=
-      PolyExp(dt,init2,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[2-eqoffset],dt,0,false,a,alpha,3);
+    for(int i = 0; i < 3; ++i) {
+      a[i] = ((k10+k12+k13-alpha[i])*(k31-alpha[i]) - k13*k31)*id[i];
+    }
+    pred2 += pe_dot<3>(a, W);
 
     // periph1 -> periph2: cofactor is k13*k21
-    a[0] = k13*k21 / d0;
-    a[1] = k13*k21 / d1;
-    a[2] = k13*k21 / d2;
-
-    pred3 +=
-      PolyExp(dt,init2,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[2-eqoffset],dt,0,false,a,alpha,3);
+    for(int i = 0; i < 3; ++i) a[i] = k13*k21*id[i];
+    pred3 += pe_dot<3>(a, W);
   }
 
   // Peripheral-2 compartment
   if((init3 != 0) || (R0[3-eqoffset] != 0)) {
+    pe_source<3>(init3, R0[3-eqoffset], E, G, W);
 
     // periph2 -> central: cofactor is k31*(k21-alpha)
-    a[0] = k31*(k21-alpha[0]) / d0;
-    a[1] = k31*(k21-alpha[1]) / d1;
-    a[2] = k31*(k21-alpha[2]) / d2;
-
-    pred1 +=
-      PolyExp(dt,init3,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[3-eqoffset],dt,0,false,a,alpha,3);
+    for(int i = 0; i < 3; ++i) a[i] = k31*(k21-alpha[i])*id[i];
+    pred1 += pe_dot<3>(a, W);
 
     // periph2 -> periph1: cofactor is k12*k31
-    a[0] = k12*k31 / d0;
-    a[1] = k12*k31 / d1;
-    a[2] = k12*k31 / d2;
-
-    pred2 +=
-      PolyExp(dt,init3,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[3-eqoffset],dt,0,false,a,alpha,3);
+    for(int i = 0; i < 3; ++i) a[i] = k12*k31*id[i];
+    pred2 += pe_dot<3>(a, W);
 
     // periph2 -> periph2: cofactor is (k10+k12+k13-alpha)*(k21-alpha) - k12*k21
-    a[0] = ((k10+k12+k13-alpha[0])*(k21-alpha[0]) - k12*k21) / d0;
-    a[1] = ((k10+k12+k13-alpha[1])*(k21-alpha[1]) - k12*k21) / d1;
-    a[2] = ((k10+k12+k13-alpha[2])*(k21-alpha[2]) - k12*k21) / d2;
-
-    pred3 +=
-      PolyExp(dt,init3,0,0,0,false,a,alpha,3) +
-      PolyExp(dt,0,R0[3-eqoffset],dt,0,false,a,alpha,3);
+    for(int i = 0; i < 3; ++i) {
+      a[i] = ((k10+k12+k13-alpha[i])*(k21-alpha[i]) - k12*k21)*id[i];
+    }
+    pred3 += pe_dot<3>(a, W);
   }
 
   if(Neq == 3) {
