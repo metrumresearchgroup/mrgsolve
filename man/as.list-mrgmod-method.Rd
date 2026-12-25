@@ -68,6 +68,7 @@ cpp file
 \item \code{maxsteps}: see \link{solversettings}
 \item \code{hmin}: see \link{solversettings}
 \item \code{hmax}: see \link{solversettings}
+\item \code{stiffsteps}: see \link{solversettings}
 \item \code{itol}: 1 (use scalar values) or 4 (use customized values)
 \item \code{itol_type}: either "scalar" (\code{itol = 1}) or "custom" (\code{itol = 4})
 \item \code{envir}: the model environment

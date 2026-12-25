@@ -217,14 +217,14 @@ void datarecord::implement(odeproblem* prob) {
 /* 
  * Brings system to steady state if appropriate.
  */
-void datarecord::steady(odeproblem* prob, reclist& thisi, LSODA& solver) {
+void datarecord::steady(odeproblem* prob, reclist& thisi) {
   if(Ss > 0) {
-    if(Rate == 0) this->steady_bolus(prob,solver);
-    if(Rate >  0) this->steady_infusion(prob,thisi,solver);
+    if(Rate == 0) this->steady_bolus(prob);
+    if(Rate >  0) this->steady_infusion(prob,thisi);
   }
 }
 
-void datarecord::steady_bolus(odeproblem* prob, LSODA& solver) {
+void datarecord::steady_bolus(odeproblem* prob) {
   
   prob->ss_flag = true;
   
@@ -259,7 +259,7 @@ void datarecord::steady_bolus(odeproblem* prob, LSODA& solver) {
     
     evon->implement(prob);
     prob->lsoda_init();
-    prob->advance(tfrom,tto,solver);
+    prob->advance(tfrom,tto, true);
     
     size_t ngood = 0, j = 0;
     for(size_t jj=0; jj < n_cmt; ++jj) {
@@ -300,7 +300,7 @@ void datarecord::steady_bolus(odeproblem* prob, LSODA& solver) {
       if(tto <= tfrom) {
         throw Rcpp::exception("tto <= tfrom in seady_bolus with lag time.",false);  
       }
-      prob->advance(tfrom, tto, solver);
+      prob->advance(tfrom, tto, true);
     }
   }
   
@@ -315,15 +315,15 @@ void datarecord::steady_bolus(odeproblem* prob, LSODA& solver) {
 } 
 
 
-void datarecord::steady_infusion(odeproblem* prob, reclist& thisi, LSODA& solver) {
+void datarecord::steady_infusion(odeproblem* prob, reclist& thisi) {
   
   if(this->unarmed()) {
-    this->steady_bolus(prob,solver);
+    this->steady_bolus(prob);
     return;
   }
   
   if(this->ss_infusion()) {
-    this->steady_zero(prob,solver);
+    this->steady_zero(prob);
     return;
   }
   
@@ -377,7 +377,7 @@ void datarecord::steady_infusion(odeproblem* prob, reclist& thisi, LSODA& solver
     // first one is before or at the next infusion start time
     while((!offs.empty()) && (offs[0]->time()  <= nexti)) {
       toff = offs[0]->time();
-      prob->advance(tfrom,toff,solver);
+      prob->advance(tfrom,toff, true);
       offs[0]->implement(prob);
       prob->lsoda_init();
       tfrom = toff;
@@ -385,7 +385,7 @@ void datarecord::steady_infusion(odeproblem* prob, reclist& thisi, LSODA& solver
     }
     
     prob->lsoda_init();
-    prob->advance(tfrom,nexti,solver);
+    prob->advance(tfrom,nexti, true);
     
     tfrom = nexti;
     
@@ -438,11 +438,11 @@ void datarecord::steady_infusion(odeproblem* prob, reclist& thisi, LSODA& solver
       evon->time(tfrom);
       evon->implement(prob);
       toff  = tfrom + duration;
-      prob->advance(tfrom,toff,solver);
+      prob->advance(tfrom,toff, true);
       rec_ptr evoff = NEWREC(Cmt, 9, Amt, toff, Rate, Fn);
       evoff->implement(prob);
       prob->lsoda_init();
-      prob->advance(toff, (nexti - lagt),solver);
+      prob->advance(toff, (nexti - lagt), true);
     }
   }
   if(Ss == 2) {
@@ -470,10 +470,10 @@ void datarecord::steady_infusion(odeproblem* prob, reclist& thisi, LSODA& solver
   prob->system_at_ss = true;
 }
 
-void datarecord::steady_zero(odeproblem* prob, LSODA& solver) {
+void datarecord::steady_zero(odeproblem* prob) {
   
   if(this->unarmed()) {
-    this->steady_bolus(prob,solver);
+    this->steady_bolus(prob);
     return;
   }
   
@@ -497,7 +497,7 @@ void datarecord::steady_zero(odeproblem* prob, LSODA& solver) {
   for(int i=1; i < N_SS ; ++i) {
     prob->lsoda_init();
     tto = tfrom + duration;
-    prob->advance(tfrom,tto,solver);
+    prob->advance(tfrom,tto, true);
     tfrom = tto;
     size_t ngood = 0, j = 0;
     for(size_t jj=0; jj < n_cmt; ++jj) {

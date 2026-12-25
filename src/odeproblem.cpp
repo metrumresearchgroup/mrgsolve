@@ -26,6 +26,7 @@
 #include "RcppInclude.h"
 #include "odeproblem.h"
 #include "mrgsolve.h"
+#include "SolverSet.h"
 
 static Rcpp::NumericMatrix OMEGADEF(1,1);
 static arma::mat OMGADEF(1,1,arma::fill::zeros);
@@ -57,6 +58,7 @@ odeproblem::odeproblem(Rcpp::List param,
   Istate = 1;
   
   Advan = 13;
+  Solvers = nullptr;
   
   Param.assign(Npar,0.0);
   Y.assign(Neq,0.0);
@@ -344,6 +346,7 @@ void odeproblem::reset_newid(const double id_) {
   
   d.SYSTEMOFF=0;
   this->lsoda_init();
+  this->solver_newid();
   d.id = id_;
 }
 
@@ -377,7 +380,22 @@ void odeproblem::off(const unsigned short int eq_n) {
   this->y(eq_n,0.0);
 }
 
-void odeproblem::advance(double tfrom, double tto, LSODA& solver) {
+void odeproblem::solver_newid() {
+  if(Solvers != nullptr) Solvers->newid();
+}
+
+// Advance with one of the explicit Runge-Kutta solvers (tsit54, vern76)
+template<class S>
+static void advance_rk(odeproblem* prob, S* s, const char* name, 
+                       std::vector<double>& y, int& istate, double tfrom, 
+                       double tto, bool land) {
+  s->update(main_derivs, y, tfrom, tto, &istate, land, prob);
+  if(istate < 0) {
+    negative_istate_rk(name, istate, s->Maxsteps, s->Rtol, s->Atol, s->itol);
+  }
+}
+
+void odeproblem::advance(double tfrom, double tto, bool land) {
   
   if(Neq == 0) return;
   
@@ -386,32 +404,44 @@ void odeproblem::advance(double tfrom, double tto, LSODA& solver) {
     return;
   }
 
-  if(Advan != 13) {
-    if((Advan==2) || (Advan==1)) {
-      this->advan2(tfrom,tto);
-      return;
+  if(is_ode() && Solvers == nullptr) {
+    Rcpp::stop("[mrgsolve] solvers have not been set up.");
+  }
+  
+  switch(Advan) {
+  case 1: case 2:
+    this->advan2(tfrom,tto);
+    return;
+  case 3: case 4:
+    this->advan4(tfrom,tto);
+    return;
+  case 11: case 12:
+    this->advan11(tfrom,tto);
+    return;
+  case 13: {
+    LSODA* ls = Solvers->lsoda.get();
+    ls->lsoda_update(main_derivs,Neq,Y,Yout,&tfrom,tto,&Istate,this);
+    if(Istate < 0) {
+      negative_istate(Istate, ls->Maxsteps, ls->Rtol, ls->Atol, ls->itol);  
     }
-    
-    if((Advan==4) || (Advan==3)) {
-      this->advan4(tfrom,tto);
-      return;
-    }
-
-    if((Advan==12) || (Advan==11)) {
-      this->advan11(tfrom,tto);
-      return;
-    }
-    // If Advan isn't 13, it needs to be 0/1/2/3/4/11/12
+    this->init_derivs(tto);
+    return;
+  }
+  case 54: {
+    TSIT54* ts = Solvers->tsit54.get();
+    advance_rk(this, ts, "tsit", Y, Istate, tfrom, tto, land);
+    // The last stage of a step is f(tto, Y), exactly what init_derivs
+    // computes, so skip the extra call to the model
+    if(!ts->landed()) this->init_derivs(tto);
+    return;
+  }
+  case 76:
+    advance_rk(this, Solvers->vern76.get(), "vern", Y, Istate, tfrom, tto, land);
+    this->init_derivs(tto);
+    return;
+  default:
     Rcpp::stop("[mrgsolve] advan has invalid value.");
   }
-  
-  solver.lsoda_update(main_derivs,Neq,Y,Yout,&tfrom,tto,&Istate,this);
-  
-  if(Istate < 0) {
-    negative_istate(Istate, solver.Maxsteps, solver.Rtol, solver.Atol, solver.itol);  
-  }
-  
-  this->init_derivs(tto);
 }
 
 void odeproblem::advan2(const double& tfrom, const double& tto) {
@@ -931,7 +961,7 @@ void odeproblem::copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod) {
   Atol = Rcpp::as<double>(mod.slot("atol"));
   ssRtol = Rcpp::as<double>(mod.slot("ss_rtol"));
   ssAtol = Rcpp::as<double>(mod.slot("ss_atol"));
-  if(Advan==13) {
+  if(is_ode()) {
     ssRtol = std::max(ssRtol,Rtol);
     ssAtol = std::max(ssAtol,Atol);
   }
@@ -950,8 +980,7 @@ void odeproblem::copy_funs(const Rcpp::List& funs) {
 
 void odeproblem::advan(int x) {
   Advan = x;
-  
-  if(Advan==13) return;
+  if(is_ode()) return;
   
   if((x==1) || (x ==2)) {
     a.assign(2,0.0);

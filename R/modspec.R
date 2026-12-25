@@ -27,7 +27,7 @@ has_block_markers <- function(x) any(grepl(block_re, x))
 
 ## Generate an advan/trans directive
 advtr <- function(advan,trans) {
-  if(advan==13 | trans %in% c(0,1)) return(NULL)
+  if(advan %in% GLOBALS$SOLVERS | trans %in% c(0,1)) return(NULL)
   if((advan %in% c(1,2)) & !(trans %in% c(2,11))) {
     stop("ADVAN 1 and 2 can only use trans 1, 2, or 11", call. = FALSE)
   }

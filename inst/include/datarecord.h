@@ -94,10 +94,10 @@ public:
   void schedule(reclist& thisi, double maxtime, bool put_ev_first, 
                 const unsigned int maxpos, double lagt);
   void implement(odeproblem* prob);
-  void steady_zero(odeproblem* prob, LSODA& solver);
-  void steady_infusion(odeproblem* prob,reclist& thisi,LSODA& solver);
-  void steady_bolus(odeproblem* prob,LSODA& solver);
-  void steady(odeproblem* prob, reclist& thisi,LSODA& solver);
+  void steady_zero(odeproblem* prob);
+  void steady_infusion(odeproblem* prob,reclist& thisi);
+  void steady_bolus(odeproblem* prob);
+  void steady(odeproblem* prob, reclist& thisi);
   
   bool infusion(){return (Evid==1 || Evid==4 || Evid==5) && (Rate > 0);}
   bool int_infusion(){return (Evid==1 || Evid==4 || Evid==5) && (Rate > 0) && (Amt > 0);}
