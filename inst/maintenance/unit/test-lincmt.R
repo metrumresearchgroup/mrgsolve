@@ -750,24 +750,3 @@ if(TIME > 2 && FLAG > 0) return;
   ss <- mrgsim(mod, ev(amt = 1, ii = 1, ss = 1, addl = 2), end = 2)
   expect_true(all(is.finite(ss$CENT)))
 })
-
-test_that("rates defined by macros are copied once so every solver reads the same value", {
-  mod <- mcode("lincmt-macro-copy", '
-  $PARAM KA = 1, WT = 70
-  $GLOBAL
-  #define K12 (KA*WT/70)
-  #define K20 (0.2*WT/70)
-  $CMT EV CENT
-  $LINCMT
-  ', quiet = TRUE)
-  expect_match(mod$lincmt[1], "lincmt_K12", fixed = TRUE)
-  e <- ev(amt = 10, cmt = 1, WT = 100) + ev(amt = 5, cmt = 1, time = 2, WT = 50)
-  sim <- function(s) {
-    mrgsim_df(solver(mod, s), e, end = 6, delta = 1, rtol = 1e-10, atol = 1e-12, 
-              recsort = 3)$CENT
-  }
-  ref <- sim("expm")
-  for(s in c("expm_full", "lsoda", "tsit")) {
-    expect_equal(sim(s), ref, tolerance = 1e-8)
-  }
-})

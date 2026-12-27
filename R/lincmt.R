@@ -216,20 +216,14 @@ lincmt_spec <- function(x, build, spec) {
     )
   }
   
-  # A rate defined by a macro is expanded wherever it is used, so the derivative
-  # code would re-evaluate it at every call while pred holds the $MAIN value.
-  # Copy it to a variable at the end of $MAIN; the equations and pred both read
-  # that copy.
   macro <- symbol %in% build[["defines"]]
-  hidden <- paste0("lincmt_", symbol[macro])
-  k$symbol[macro] <- hidden
+  k$symbol[macro] <- sprintf("(%s)", symbol[macro])
   rates <- data.frame(from = k$from, to = k$to, name = symbol,
                       stringsAsFactors = FALSE)
   eq <- lincmt_equations(cmt, k)
   pred <- k$symbol
   list(equations = eq, rates = rates, guard = lincmt_guard(length(pred)),
-       globals = if(length(hidden)) sprintf("double %s = 0;", hidden) else character(0),
-       pred = c(sprintf("%s = (%s);", hidden, symbol[macro]), lincmt_pred(pred)))
+       pred = lincmt_pred(pred))
 }
 
 # First statement of $MAIN: size pred to hold one slot per rate constant (in
