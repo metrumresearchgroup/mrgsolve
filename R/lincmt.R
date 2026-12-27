@@ -150,25 +150,22 @@ lincmt_symbols <- function(tokens, n) {
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate balances, grouping macro expressions before multiplication.
+# Generate balances: the inflows minus the outflows of each compartment.
 # cmt: compartment names
 # k: data frame from lincmt_symbols()
 lincmt_equations <- function(cmt, k) {
   vapply(seq_along(cmt), FUN.VALUE = "", function(i) {
     inflow <- k[k$to == i, , drop = FALSE]
     outflow <- k[k$from == i, , drop = FALSE]
-    terms <- character(0)
+    terms <- ""
     if(nrow(inflow)) {
-      terms <- paste0(inflow$symbol, "*", cmt[inflow$from])
-      terms <- paste(terms, collapse = " + ")
+      terms <- paste(paste0(inflow$symbol, "*", cmt[inflow$from]), collapse = " + ")
     }
     if(nrow(outflow)) {
-      out <- paste(outflow$symbol, collapse = " + ")
-      if(nrow(outflow) > 1) out <- paste0("(", out, ")")
-      out <- paste0(out, "*", cmt[i])
-      terms <- if(length(terms)) paste(terms, "-", out) else paste0("-", out)
+      out <- paste(paste0(outflow$symbol, "*", cmt[i]), collapse = " - ")
+      terms <- if(nzchar(terms)) paste(terms, "-", out) else paste0("-", out)
     }
-    if(!length(terms)) terms <- "0"
+    if(!nzchar(terms)) terms <- "0"
     paste0("dxdt_", cmt[i], " = ", terms, ";")
   })
 }

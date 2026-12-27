@@ -73,7 +73,7 @@ test_that("lincmt_symbols validates indices", {
 test_that("lincmt_equations generates inflow minus outflow", {
   k <- mrgsolve:::lincmt_symbols(c("K12", "K21", "K10"), 2)
   ode <- mrgsolve:::lincmt_equations(c("CENT", "PERIPH"), k)
-  expect_equal(ode[1], "dxdt_CENT = K21*PERIPH - (K10 + K12)*CENT;")
+  expect_equal(ode[1], "dxdt_CENT = K21*PERIPH - K10*CENT - K12*CENT;")
   expect_equal(ode[2], "dxdt_PERIPH = K12*CENT - K21*PERIPH;")
   # a compartment with no flows
   k <- mrgsolve:::lincmt_symbols("K12", 3)
