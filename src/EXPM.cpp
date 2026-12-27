@@ -264,6 +264,14 @@ void EXPM::advance_direct(const double* y, double dt) {
 }
 
 void EXPM::update(odeproblem* prob, double tfrom, double tto) {
+  // The flag slot follows the coefficients in pred: $MAIN sets it after writing
+  // them, so zero means an early return skipped the update. odeproblem zeroes
+  // it before each $MAIN call, as one call can feed several advances (ss).
+  const size_t flag = prob->Lin_from.size();
+  if(prob->pred.size() <= flag || prob->pred[flag] == 0) {
+    Rcpp::stop("[mrgsolve] $MAIN returned before the $LINCMT rate constants "
+               "were set; remove the early return.");
+  }
   prepare_system(prob);
   const double dt = tto - tfrom;
   // Efficiency: prefer a cached direct transition and try decomposition only

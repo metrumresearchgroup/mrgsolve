@@ -220,6 +220,10 @@ public:
   void lincmt(const Rcpp::S4& mod);
   /// Stop if any $LINCMT rate constant in pred is negative or not finite
   void check_lincmt() const;
+  /// Zero the $LINCMT flag slot (after the coefficients in pred) before each $MAIN
+  /// call; generated $MAIN code sets it after the coefficients, so a zero at advance
+  /// means an early return skipped the update
+  void clear_lincmt_flag();
   void copy_funs(const Rcpp::List& funs);
   
   bool any_mtime() {return d.mevector.size() > 0;}

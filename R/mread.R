@@ -401,7 +401,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     if(solver_name(x) %in% c("expm", "expm_full")) check_expm(x)
     lin <- lincmt_spec(x, build, spec, lincmt_acc)
     spec[["ODE"]] <- c(lin[["equations"]], spec[["ODE"]])
-    spec[["MAIN"]] <- c(spec[["MAIN"]], lin[["pred"]])
+    spec[["MAIN"]] <- c(lin[["guard"]], spec[["MAIN"]], lin[["pred"]])
     x@shlib[["lincmt"]][["equations"]] <- lin[["equations"]]
     x@shlib[["lincmt"]][["rates"]] <- lin[["rates"]]
   }

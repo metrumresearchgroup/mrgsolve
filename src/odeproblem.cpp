@@ -220,6 +220,7 @@ void odeproblem::set_d(rec_ptr this_rec) {
 void odeproblem::init_call(const double& time) {
   
   d.time = time;
+  this->clear_lincmt_flag();
   
   if(Do_Init_Calc) {
     Inits(Init_value,Y,Param,F,Alag,R,D,d,pred,simeta);
@@ -244,6 +245,7 @@ void odeproblem::init_call(const double& time) {
  */
 void odeproblem::init_call_record(const double& time) {
   d.time = time;
+  this->clear_lincmt_flag();
   Inits(Init_dummy,Y,Param,F,Alag,R,D,d,pred,simeta);
   if(!Lin_from.empty()) this->check_lincmt();
 }
@@ -1091,11 +1093,17 @@ void odeproblem::lincmt(const Rcpp::S4& mod) {
     Lin_name.push_back(Rcpp::as<std::string>(name[i]));
     Lin_accum.push_back(int(accum[i]));
   }
-  pred.assign(Lin_from.size(), 0.0);
+  pred.assign(Lin_from.size() + 1, 0.0); // the last slot is the $MAIN-completed flag
+}
+
+void odeproblem::clear_lincmt_flag() {
+  if(Lin_from.empty()) return;
+  if(pred.size() <= Lin_from.size()) pred.resize(Lin_from.size() + 1, 0.0);
+  pred[Lin_from.size()] = 0;
 }
 
 void odeproblem::check_lincmt() const {
-  for(size_t i = 0; i < pred.size(); ++i) {
+  for(size_t i = 0; i < Lin_from.size(); ++i) {
     if(!(pred[i] >= 0) || !std::isfinite(pred[i])) {
       Rcpp::stop("[mrgsolve] %s must be finite and >= 0 (value %g).",
                  Lin_name[i].c_str(), pred[i]);

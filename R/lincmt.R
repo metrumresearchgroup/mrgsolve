@@ -340,16 +340,26 @@ lincmt_spec <- function(x, build, spec, acc) {
     eq <- c(eq, a$equations)
     pred <- c(pred, a$pred)
   }
-  list(equations = eq, rates = rates, pred = lincmt_pred(pred))
+  list(equations = eq, rates = rates, guard = lincmt_guard(length(pred)),
+       pred = lincmt_pred(pred))
+}
+
+# First statement of $MAIN: size pred to hold one slot per rate constant and
+# accumulate scale (in rate table order) plus the trailing "fresh" flag.
+lincmt_guard <- function(n) {
+  sprintf("if (_pred_.size() < %d) _pred_.resize(%d);", n + 1L, n + 1L)
 }
 
 # Code for the end of $MAIN that copies each rate constant (then each accumulate
-# scale) into the pred array (the same array $PKMODEL uses). The slot is the row
-# of the rate table
-# stored on the model (from, to) and the pred array line up.
+# scale) into the pred array (the same array $PKMODEL uses), then sets the flag
+# slot after the last of them. The slot is the row of the rate table stored on
+# the model (from, to) and the pred array line up. An early return in user code
+# skips these lines and leaves the flag at zero; the EXPM advance zeroes the
+# flag and stops if it finds it zero.
 lincmt_pred <- function(values) {
   if(!length(values)) return(character(0))
-  sprintf("_pred_[%d] = %s;", seq_along(values) - 1L, values)
+  c(sprintf("_pred_[%d] = %s;", seq_along(values) - 1L, values),
+    sprintf("_pred_[%d] = 1;", length(values)))
 }
 
 check_expm <- function(x) {

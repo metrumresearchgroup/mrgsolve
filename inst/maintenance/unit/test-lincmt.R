@@ -730,3 +730,23 @@ test_that("rate constants reach pred in the order of the rate table", {
   out <- mrgsim(mod, ev(amt = 1), end = 1)
   expect_equal(c(out$P0[1], out$P1[1], out$P2[1]), c(1, 0.1, 0.5))
 })
+
+test_that("lincmt errors when an early return skips the rate constants", {
+  code <- '
+$PARAM K10 = 1, FLAG = 0
+$CMT CENT
+$LINCMT
+$MAIN
+if(TIME > 2 && FLAG > 0) return;
+'
+  mod <- mcode("lincmt-early-return", code, quiet = TRUE)
+  out <- mrgsim(mod, ev(amt = 1), end = 4)
+  expect_equal(out$CENT[out$time == 1], exp(-1))
+  expect_error(
+    mrgsim(param(mod, FLAG = 1), ev(amt = 1), end = 4),
+    "returned before the \\$LINCMT rate constants"
+  )
+  # one $MAIN call can feed several advances (steady state): no false error
+  ss <- mrgsim(mod, ev(amt = 1, ii = 1, ss = 1, addl = 2), end = 2)
+  expect_true(all(is.finite(ss$CENT)))
+})
