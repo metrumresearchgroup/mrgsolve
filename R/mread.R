@@ -401,6 +401,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     lin <- lincmt_spec(x, build, spec)
     spec[["ODE"]] <- c(lin[["equations"]], spec[["ODE"]])
     spec[["MAIN"]] <- c(lin[["guard"]], spec[["MAIN"]], lin[["pred"]])
+    spec[["GLOBAL"]] <- c(spec[["GLOBAL"]], lin[["globals"]])
     x@shlib[["lincmt"]][["equations"]] <- lin[["equations"]]
     x@shlib[["lincmt"]][["rates"]] <- lin[["rates"]]
   }
