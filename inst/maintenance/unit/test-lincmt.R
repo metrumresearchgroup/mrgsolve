@@ -676,14 +676,14 @@ test_that("as.list exposes the generated equations for lincmt", {
   mod <- modlib("pk2lin", compile = FALSE)
   eq <- as.list(mod)[["lincmt"]]
   expect_is(eq, "character")
-  expect_length(eq, 5)
+  expect_length(eq, 3)
   expect_match(eq[1], "^dxdt_EV = ")
   expect_identical(mod$lincmt, eq)
   mod <- modlib("pk2", compile = FALSE)
   expect_false("lincmt" %in% names(as.list(mod)))
 })
 
-test_that("$LINCMT only accepts @accumulate; comments are allowed", {
+test_that("$LINCMT accepts no code; comments are allowed", {
   code <- '
   $PARAM K12 = 1, K20 = 0.1
   $CMT A B
@@ -691,7 +691,7 @@ test_that("$LINCMT only accepts @accumulate; comments are allowed", {
   '
   expect_error(
     mcode("lincmt-code", paste(code, "dxdt_B += 1;"), compile = FALSE, quiet = TRUE),
-    regexp = "only accepts @accumulate"
+    regexp = "does not accept code"
   )
   expect_error(
     mcode("lincmt-comment", paste(code, "// nothing here\n/* or here */"), 

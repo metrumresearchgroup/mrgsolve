@@ -1077,7 +1077,6 @@ void odeproblem::lincmt(const Rcpp::S4& mod) {
   Lin_from.clear();
   Lin_to.clear();
   Lin_name.clear();
-  Lin_accum.clear();
   const Rcpp::List shlib = mod.slot("shlib");
   if(!shlib.containsElementNamed("lincmt")) return;
   const Rcpp::List info = shlib["lincmt"];
@@ -1086,12 +1085,10 @@ void odeproblem::lincmt(const Rcpp::S4& mod) {
   const Rcpp::NumericVector from = rates["from"];
   const Rcpp::NumericVector to = rates["to"];
   const Rcpp::CharacterVector name = rates["name"];
-  const Rcpp::NumericVector accum = rates["accum"];
   for(R_xlen_t i = 0; i < from.size(); ++i) {
     Lin_from.push_back(int(from[i]));
     Lin_to.push_back(int(to[i]));
     Lin_name.push_back(Rcpp::as<std::string>(name[i]));
-    Lin_accum.push_back(int(accum[i]));
   }
   pred.assign(Lin_from.size() + 1, 0.0); // the last slot is the $MAIN-completed flag
 }

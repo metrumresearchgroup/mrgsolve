@@ -7,8 +7,7 @@
 # compartment numbers (K1T12, K12T1, K10T0) and is needed only when the name
 # can be read more than one way (K111 with 11 compartments is K1T11 or K11T1).
 # The default solver is the matrix exponential (the equations are linear); we 
-# generate the dxdt equations from the K symbols and the code in the block 
-# follows them.
+# generate the dxdt equations from the K symbols; the block takes no code.
 
 # $LINCMT replaces $ODE (and $DES), so it can't be combined with them or 
 # with the other ways of specifying the dynamics.
@@ -22,8 +21,7 @@ check_lincmt_blocks <- function(blocks, incoming) {
     what <- paste0("$", incoming[found][1])
     abort(
       c(
-        paste0("$LINCMT can't be used with ", what, "."),
-        i = "Put additional derivative code in the $LINCMT block."
+        paste0("$LINCMT can't be used with ", what, ".")
       ),
       call = NULL
     )
@@ -31,134 +29,25 @@ check_lincmt_blocks <- function(blocks, incoming) {
   invisible(NULL)
 }
 
-# The only thing $LINCMT accepts is @accumulate options, one per line:
-#
-#   @accumulate from to scale
-#
-# which adds `scale * from` to the rate of change of compartment `to` (an
-# accumulator such as AUC: `@accumulate CENT AUC 1/V2`). `scale` is optional
-# (default 1) and is the rest of the line: a C++ expression in parameters and
-# $MAIN variables. It can't depend on compartment amounts, so the system stays
-# linear. Nothing accumulates while a steady state advance is running (an
-# accumulator that kept growing would never reach steady state).
-#
-# This only reads the options. Compartment names are checked later, when the
-# compartments are known.
+# $LINCMT takes no code: the equations are generated from the rate constants,
+# which are defined in $MAIN or $PARAM. Comments are allowed.
 #
 # code: the lines of the block
-# Returns a data frame with `from`, `to`, `scale` (text)
-lincmt_accumulate_parse <- function(code) {
-  bad <- function(why) {
+lincmt_check_empty <- function(code) {
+  text <- paste(code, collapse = "\n")
+  text <- gsub("(?s)/\\*.*?\\*/", "", text, perl = TRUE)
+  text <- gsub("//[^\n]*", "", text)
+  if(nzchar(trimws(text))) {
     abort(
       c(
-        "$LINCMT only accepts @accumulate options.",
-        i = why,
+        "$LINCMT does not accept code.",
+        i = paste0("Found: ", trimws(strsplit(trimws(text), "\n")[[1]][1])),
         i = "Define the rate constants (e.g. K12, K10) in $MAIN or $PARAM."
       ),
       call = NULL
     )
   }
-  opts <- scrape_opts(code, allow_multiple = TRUE)
-  text <- gsub("(?s)/\\*.*?\\*/", "", paste(opts[["x"]], collapse = "\n"), perl = TRUE)
-  if(nzchar(trimws(text))) bad(paste0("Found: ", trimws(strsplit(trimws(text), "\n")[[1]][1])))
-  other <- setdiff(names(opts), c("x", "accumulate"))
-  if(length(other)) bad(paste0("Unknown option: @", other[1]))
-  acc <- opts[["accumulate"]]
-  if(is.null(acc)) {
-    return(data.frame(from = character(0), to = character(0),
-                      scale = character(0), stringsAsFactors = FALSE))
-  }
-  pattern <- "^[[:space:]]*([^[:space:]]+)[[:space:]]+([^[:space:]]+)[[:space:]]*(.*?)[[:space:]]*$"
-  if(!is.character(acc) || !all(grepl(pattern, acc, perl = TRUE))) {
-    bad("Use @accumulate <from> <to> [<scale>].")
-  }
-  scale <- sub(pattern, "\\3", acc, perl = TRUE)
-  data.frame(
-    from = sub(pattern, "\\1", acc, perl = TRUE),
-    to = sub(pattern, "\\2", acc, perl = TRUE),
-    scale = ifelse(nzchar(scale), scale, "1"),
-    stringsAsFactors = FALSE
-  )
-}
-
-# Check the @accumulate options against the compartments and return the
-# rows to add to the rate table (accum = 1) and the lines for $ODE.
-lincmt_accumulate <- function(acc, cmt, k, symbol) {
-  rows <- acc
-  for(what in c("from", "to")) {
-    wrong <- !(acc[[what]] %in% cmt)
-    if(any(wrong)) {
-      abort(
-        c(
-          paste0("@accumulate `", what, "` must be a compartment."),
-          setNames(paste0(acc[[what]][wrong], " is not in ", paste(cmt, collapse = ", ")), "*")
-        ),
-        call = NULL
-      )
-    }
-  }
-  if(any(acc$from == acc$to)) {
-    abort("@accumulate `from` and `to` must be different compartments.", call = NULL)
-  }
-  # An accumulator is a dead end: nothing flows into it except accumulate and
-  # nothing leaves it
-  dest <- match(acc$to, cmt)
-  used <- k$from %in% dest | k$to %in% dest
-  if(any(used)) {
-    abort(
-      c(
-        "An @accumulate `to` compartment can't have rate constants.",
-        setNames(
-          paste0(symbol[used], " involves ", cmt[ifelse(k$from[used] %in% dest, k$from[used], k$to[used])]), 
-          "*"
-        )
-      ),
-      call = NULL
-    )
-  }
-  chained <- acc$from %in% acc$to
-  if(any(chained)) {
-    abort(
-      c(
-        "An @accumulate `from` compartment can't be an accumulator.",
-        setNames(paste0(acc$from[chained], " is also the `to` of an @accumulate"), "*")
-      ),
-      call = NULL
-    )
-  }
-  pair <- paste(acc$from, acc$to)
-  if(any(duplicated(pair))) {
-    abort(
-      paste0("@accumulate is repeated for: ", paste(pair[duplicated(pair)], collapse = ", ")),
-      call = NULL
-    )
-  }
-  for(i in seq_len(nrow(acc))) {
-    tokens <- regmatches(acc$scale[i], gregexpr("[A-Za-z_][A-Za-z0-9_]*", acc$scale[i]))[[1]]
-    dep <- intersect(tokens, c(cmt, "SOLVERTIME"))
-    if(length(dep)) {
-      abort(
-        c(
-          paste0("@accumulate `scale` can't use ", paste(dep, collapse = ", "), "."),
-          i = "The scale must not depend on compartment amounts or solver time."
-        ),
-        call = NULL
-      )
-    }
-  }
-  list(
-    rates = data.frame(
-      from = match(acc$from, cmt), 
-      to = match(acc$to, cmt),
-      name = sprintf("@accumulate %s %s", acc$from, acc$to),
-      accum = rep(1, nrow(acc)),
-      stringsAsFactors = FALSE
-    ),
-    pred = sprintf("(%s)", acc$scale),
-    equations = sprintf(
-      "if(!SS_ADVANCE) dxdt_%s += (%s)*%s;", acc$to, acc$scale, acc$from
-    )
-  )
+  invisible(NULL)
 }
 
 # Can `a` (from) and `b` (to) be compartment numbers? Both are text; the
@@ -293,7 +182,7 @@ lincmt_equations <- function(cmt, k) {
 # #define and autodec). The generated equations go in front of the user's 
 # $LINCMT code, so rate constants set in $LINCMT, $TABLE or $EVENT would be stale
 # and are an error.
-lincmt_spec <- function(x, build, spec, acc) {
+lincmt_spec <- function(x, build, spec) {
   cmt <- Cmt(x)
   if(!length(cmt)) {
     stop(
@@ -329,29 +218,21 @@ lincmt_spec <- function(x, build, spec, acc) {
   
   macro <- symbol %in% build[["defines"]]
   k$symbol[macro] <- sprintf("(%s)", symbol[macro])
-  rates <- data.frame(from = k$from, to = k$to, name = symbol, 
-                      accum = rep(0, nrow(k)),
+  rates <- data.frame(from = k$from, to = k$to, name = symbol,
                       stringsAsFactors = FALSE)
   eq <- lincmt_equations(cmt, k)
   pred <- k$symbol
-  if(nrow(acc)) {
-    a <- lincmt_accumulate(acc, cmt, k, symbol)
-    rates <- rbind(rates, a$rates)
-    eq <- c(eq, a$equations)
-    pred <- c(pred, a$pred)
-  }
   list(equations = eq, rates = rates, guard = lincmt_guard(length(pred)),
        pred = lincmt_pred(pred))
 }
 
-# First statement of $MAIN: size pred to hold one slot per rate constant and
-# accumulate scale (in rate table order) plus the trailing "fresh" flag.
+# First statement of $MAIN: size pred to hold one slot per rate constant (in
+# rate table order) plus the trailing "fresh" flag.
 lincmt_guard <- function(n) {
   sprintf("if (_pred_.size() < %d) _pred_.resize(%d);", n + 1L, n + 1L)
 }
 
-# Code for the end of $MAIN that copies each rate constant (then each accumulate
-# scale) into the pred array (the same array $PKMODEL uses), then sets the flag
+# Code for the end of $MAIN that copies each rate constant into the pred array (the same array $PKMODEL uses), then sets the flag
 # slot after the last of them. The slot is the row of the rate table stored on
 # the model (from, to) and the pred array line up. An early return in user code
 # skips these lines and leaves the flag at zero; the EXPM advance zeroes the

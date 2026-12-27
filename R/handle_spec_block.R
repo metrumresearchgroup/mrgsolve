@@ -885,8 +885,8 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' You can also select an ODE solver explicitly to integrate the same
 #' equations numerically.
 #'
-#' The `$LINCMT` block takes no arguments. Leave it empty, or use it only for
-#' `@accumulate` options (see below); other code is an error. A model
+#' The `$LINCMT` block takes no arguments or code; leave it empty (comments are
+#' fine). A model
 #' can have only one `$LINCMT` block and cannot combine it with `$ODE`,
 #' `$DES`, `$PKMODEL`, `$PRED`, `$VCMT` or `$TRANSIT`.
 #'
@@ -909,8 +909,8 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' compartments preserves the meaning of the rate constant. The output
 #' compartment can also be numbered `n + 1`, where `n` is the number of
 #' declared compartments. With `$CMT CENT PERIPH`, both `K10` and `K13`
-#' denote elimination from `CENT`. If you append `AUC` as compartment 3,
-#' `K13` now specifies transfer from `CENT` to `AUC`, while `K10` still
+#' denote elimination from `CENT`. If you append another compartment as number 3,
+#' `K13` now specifies transfer from `CENT` to that compartment, while `K10` still
 #' specifies elimination from `CENT`.
 #'
 #' The output compartment is implicit. mrgsolve does not automatically
@@ -927,26 +927,6 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' - Each flow can be defined only once (`K12` and `K1T2` can't both appear) 
 #'   and a flow can't be from a compartment to itself.
 #' 
-#' **Accumulating a quantity**
-#'
-#' Use the block option `@accumulate from to scale` to add `scale * from` to
-#' the rate of change of compartment `to`. For example, `@accumulate CENT AUC 1/V2`
-#' with `AUC` declared in `$CMT` accumulates the area under the concentration
-#' curve, the same as `dxdt_AUC = CENT/V2` in `$ODE`. Use one line for each
-#' accumulator. `from` and `to` are compartment names. `scale` is optional
-#' (the default is 1) and is the rest of the line: a C++ expression in
-#' parameters and `$MAIN` variables. It is evaluated at each record and held
-#' constant during an advance, and must be finite and greater than or equal to
-#' zero. It can't use compartment amounts or solver time, so the system stays
-#' linear. Nothing accumulates while the system advances to steady state, so
-#' accumulators start at zero after a steady state dose.
-#'
-#' An accumulator is a dead end. It can't be part of any rate constant (a `K`
-#' name that involves it is an error, so number it after the compartments that
-#' use rate constants and keep `K10`-style elimination), and it can't be the
-#' `from` of another `@accumulate`. Several `@accumulate` lines can add to the
-#' same accumulator.
-#'
 #' **Using an ODE solver**
 #'
 #' To compare solutions, use `solver(mod, "lsoda")` to integrate the same

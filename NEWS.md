@@ -2,9 +2,8 @@
 
 - Added `$LINCMT` for linear compartment models (NONMEM ADVAN5). Define
   transfer and elimination rates such as `K12` and `K10` to generate the
-  compartment equations. The block takes no code; use the
-  `@accumulate` option, such as `@accumulate CENT AUC 1/V2`, to accumulate a
-  quantity like AUC. See `?LINCMT` and the new `pk2lin` library model.
+  compartment equations. The block takes no code. See `?LINCMT` and the new
+  `pk2lin` library model.
 - The default solver for `$LINCMT` is `"expm"`. It uses the matrix exponential
   with rate constants and infusion inputs held constant during each advance.
   Use `solver(mod, "lsoda")` to integrate the same equations numerically.

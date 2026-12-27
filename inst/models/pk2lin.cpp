@@ -9,7 +9,6 @@ $CMT @annotated
 EV     : Extravascular compartment (mass)
 CENT   : Central compartment (mass)
 PERIPH : Peripheral compartment (mass) 
-AUC    : Area under the plasma concentration curve (mass*time/volume)
 
 $GLOBAL
 #define CP (CENT/V2)
@@ -21,7 +20,6 @@ double K23 = Q/V2;
 double K32 = Q/V3;
 
 $LINCMT
-@accumulate CENT AUC 1/V2
 
 $CAPTURE @annotated
 CP : Plasma concentration (mass/volume)

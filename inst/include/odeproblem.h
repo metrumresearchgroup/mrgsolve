@@ -286,7 +286,6 @@ public:
     
   std::vector<double> pred; ///< brings clearances, volumes, and & for advan 1/2/3/4; rate constants for $LINCMT
   std::vector<int> Lin_from; ///< $LINCMT: source compartment (1-based) of each rate in pred
-  std::vector<int> Lin_accum; ///< $LINCMT: 1 if the pred value is an accumulate() scale rather than a rate constant
   std::vector<std::string> Lin_name; ///< $LINCMT: rate constant symbol, for messages
   std::vector<int> Lin_to; ///< $LINCMT: destination compartment (1-based; 0 is the output)
 

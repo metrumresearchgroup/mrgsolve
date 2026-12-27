@@ -66,8 +66,7 @@ private:
   void decompose();
 
   /// Build A from the rate constants in prob->pred and the rate table
-  /// (Lin_from, Lin_to): each rate leaves its source and enters its destination; an accumulate() scale
-  /// only adds to the destination (and is zero while advancing to steady state).
+  /// (Lin_from, Lin_to): each rate leaves its source and enters its destination.
   /// Rows of compartments that are turned off are zero.
   void assemble(const odeproblem* prob, arma::mat& out) const;
 

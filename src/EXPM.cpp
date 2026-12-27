@@ -30,12 +30,6 @@ void EXPM::assemble(const odeproblem* prob, arma::mat& out) const {
     const double rate = prob->pred[i];
     const int from = prob->Lin_from[i] - 1;
     const int to = prob->Lin_to[i] - 1;
-    if(prob->Lin_accum[i]) {
-      // accumulate(): the destination gains rate * source and the source is
-      // unchanged; nothing accumulates while advancing to steady state
-      if(!prob->ss_flag) out(to, from) += rate;
-      continue;
-    }
     out(from, from) -= rate;
     if(to >= 0) out(to, from) += rate;
   }

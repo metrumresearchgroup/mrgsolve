@@ -23,8 +23,8 @@ to either matrix exponential solver.
 You can also select an ODE solver explicitly to integrate the same
 equations numerically.
 
-The \verb{$LINCMT} block takes no arguments. Leave it empty, or use it only for
-\verb{@accumulate} options (see below); other code is an error. A model
+The \verb{$LINCMT} block takes no arguments or code; leave it empty (comments are
+fine). A model
 can have only one \verb{$LINCMT} block and cannot combine it with \verb{$ODE},
 \verb{$DES}, \verb{$PKMODEL}, \verb{$PRED}, \verb{$VCMT} or \verb{$TRANSIT}.
 
@@ -47,8 +47,8 @@ equation for each compartment gives the total inflow minus the total outflow.
 compartments preserves the meaning of the rate constant. The output
 compartment can also be numbered \code{n + 1}, where \code{n} is the number of
 declared compartments. With \verb{$CMT CENT PERIPH}, both \code{K10} and \code{K13}
-denote elimination from \code{CENT}. If you append \code{AUC} as compartment 3,
-\code{K13} now specifies transfer from \code{CENT} to \code{AUC}, while \code{K10} still
+denote elimination from \code{CENT}. If you append another compartment as number 3,
+\code{K13} now specifies transfer from \code{CENT} to that compartment, while \code{K10} still
 specifies elimination from \code{CENT}.
 
 The output compartment is implicit. mrgsolve does not automatically
@@ -65,26 +65,6 @@ you must write one of those.
 \item Each flow can be defined only once (\code{K12} and \code{K1T2} can't both appear)
 and a flow can't be from a compartment to itself.
 }
-
-\strong{Accumulating a quantity}
-
-Use the block option \verb{@accumulate from to scale} to add \code{scale * from} to
-the rate of change of compartment \code{to}. For example, \verb{@accumulate CENT AUC 1/V2}
-with \code{AUC} declared in \verb{$CMT} accumulates the area under the concentration
-curve, the same as \code{dxdt_AUC = CENT/V2} in \verb{$ODE}. Use one line for each
-accumulator. \code{from} and \code{to} are compartment names. \code{scale} is optional
-(the default is 1) and is the rest of the line: a C++ expression in
-parameters and \verb{$MAIN} variables. It is evaluated at each record and held
-constant during an advance, and must be finite and greater than or equal to
-zero. It can't use compartment amounts or solver time, so the system stays
-linear. Nothing accumulates while the system advances to steady state, so
-accumulators start at zero after a steady state dose.
-
-An accumulator is a dead end. It can't be part of any rate constant (a \code{K}
-name that involves it is an error, so number it after the compartments that
-use rate constants and keep \code{K10}-style elimination), and it can't be the
-\code{from} of another \verb{@accumulate}. Several \verb{@accumulate} lines can add to the
-same accumulator.
 
 \strong{Using an ODE solver}
 

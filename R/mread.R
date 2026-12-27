@@ -203,10 +203,9 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   # on it is processed as $ODE and `lincmt` flags that the equations are 
   # generated from the rate constants
   lincmt <- "LINCMT" %in% names(spec)
-  lincmt_acc <- NULL
   if(lincmt) {
     check_lincmt_blocks(names(spec), incoming_block_names)
-    lincmt_acc <- lincmt_accumulate_parse(spec[["LINCMT"]])
+    lincmt_check_empty(spec[["LINCMT"]])
     names(spec) <- sub("^LINCMT$", "ODE", names(spec))
     # the statements are not C++; the generated equations replace them
     spec[["ODE"]] <- character(0)
@@ -399,7 +398,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   }
   if(lincmt) {
     if(solver_name(x) %in% c("expm", "expm_full")) check_expm(x)
-    lin <- lincmt_spec(x, build, spec, lincmt_acc)
+    lin <- lincmt_spec(x, build, spec)
     spec[["ODE"]] <- c(lin[["equations"]], spec[["ODE"]])
     spec[["MAIN"]] <- c(lin[["guard"]], spec[["MAIN"]], lin[["pred"]])
     x@shlib[["lincmt"]][["equations"]] <- lin[["equations"]]
