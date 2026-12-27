@@ -150,7 +150,7 @@ lincmt_symbols <- function(tokens, n) {
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate balances, grouping macro expressions before multiplication.
+# Generate balances: inflows minus the summed outflows times the amount.
 # cmt: compartment names
 # k: data frame from lincmt_symbols()
 lincmt_equations <- function(cmt, k) {
