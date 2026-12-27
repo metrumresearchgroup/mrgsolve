@@ -7,7 +7,8 @@
 # compartment numbers (K1T12, K12T1, K10T0) and is needed only when the name
 # can be read more than one way (K111 with 11 compartments is K1T11 or K11T1).
 # The default solver is the matrix exponential (the equations are linear); we 
-# generate the dxdt equations from the K symbols; the block takes no code.
+# generate the dxdt equations from the K symbols and the code in the block 
+# follows them.
 
 # $LINCMT replaces $ODE (and $DES), so it can't be combined with them or 
 # with the other ways of specifying the dynamics.
@@ -21,28 +22,8 @@ check_lincmt_blocks <- function(blocks, incoming) {
     what <- paste0("$", incoming[found][1])
     abort(
       c(
-        paste0("$LINCMT can't be used with ", what, ".")
-      ),
-      call = NULL
-    )
-  }
-  invisible(NULL)
-}
-
-# $LINCMT takes no code: the equations are generated from the rate constants,
-# which are defined in $MAIN or $PARAM. Comments are allowed.
-#
-# code: the lines of the block
-lincmt_check_empty <- function(code) {
-  text <- paste(code, collapse = "\n")
-  text <- gsub("(?s)/\\*.*?\\*/", "", text, perl = TRUE)
-  text <- gsub("//[^\n]*", "", text)
-  if(nzchar(trimws(text))) {
-    abort(
-      c(
-        "$LINCMT does not accept code.",
-        i = paste0("Found: ", trimws(strsplit(trimws(text), "\n")[[1]][1])),
-        i = "Define the rate constants (e.g. K12, K10) in $MAIN or $PARAM."
+        paste0("$LINCMT can't be used with ", what, "."),
+        i = "Put additional derivative code in the $LINCMT block."
       ),
       call = NULL
     )
@@ -150,7 +131,7 @@ lincmt_symbols <- function(tokens, n) {
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate balances: inflows minus the summed outflows times the amount.
+# Generate balances from the stored rate constants.
 # cmt: compartment names
 # k: data frame from lincmt_symbols()
 lincmt_equations <- function(cmt, k) {
@@ -173,9 +154,7 @@ lincmt_equations <- function(cmt, k) {
   })
 }
 
-# Called from mread() after the model object is made. Returns a list with the
-# generated `equations` for $ODE, the `rates` table (from, to; row i is pred slot
-# i - 1) and the `pred` lines for the end of $MAIN.
+# Called from mread() after the model object is made. 
 #
 # Candidate symbols are parameter names (including $FIXED) and the variables that mread found
 # in the model code (`build$cpp_variables`; declarations with a type, 
@@ -216,47 +195,42 @@ lincmt_spec <- function(x, build, spec) {
     )
   }
   
-  # A macro is expanded at every use, so the derivative code and pred could
-  # read different values; require a variable or parameter
-  macro <- symbol %in% build[["defines"]]
-  if(any(macro)) {
+  macro <- intersect(symbol, build[["defines"]])
+  if(length(macro)) {
     abort(
       c(
-        "Rate constants can't be defined with #define:",
-        setNames(symbol[macro], "*"),
-        i = "Define them as parameters or assign them in $MAIN."
+        paste0(
+          "Rate constant(s) defined by a #define; declare them in $PARAM or ",
+          "$FIXED, or as a variable in $MAIN (e.g. double K10 = CL/V;):"
+        ),
+        setNames(macro, "*")
       ),
       call = NULL
     )
   }
-  rates <- data.frame(from = k$from, to = k$to, name = symbol,
-                      stringsAsFactors = FALSE)
-  eq <- lincmt_equations(cmt, k)
-  pred <- k$symbol
-  list(equations = eq, rates = rates, guard = lincmt_guard(length(pred)),
-       pred = lincmt_pred(pred))
+  lincmt_equations(cmt, k)
 }
 
-# First statement of $MAIN: size pred to hold one slot per rate constant (in
-# rate table order) plus the trailing "fresh" flag.
-lincmt_guard <- function(n) {
-  sprintf("if (_pred_.size() < %d) _pred_.resize(%d);", n + 1L, n + 1L)
-}
-
-# Code for the end of $MAIN that copies each rate constant into the pred array (the same array $PKMODEL uses), then sets the flag
-# slot after the last of them. The slot is the row of the rate table stored on
-# the model (from, to) and the pred array line up. An early return in user code
-# skips these lines and leaves the flag at zero; the EXPM advance zeroes the
-# flag and stops if it finds it zero.
-lincmt_pred <- function(values) {
-  if(!length(values)) return(character(0))
-  c(sprintf("_pred_[%d] = %s;", seq_along(values) - 1L, values),
-    sprintf("_pred_[%d] = 1;", length(values)))
+# The derivative code can still be integrated by an ODE solver when
+# it depends on solver time. Keep this information across solver changes.
+lincmt_info <- function(code, plugins) {
+  # modelparse already removed line comments. Ignore quoted text and
+  # block comments before checking for direct references to solver time.
+  code <- paste(code, collapse = "\n")
+  code <- gsub('(?s)"(?:[^"\\\\]|\\\\.)*"|/\\*.*?\\*/', "", code, perl = TRUE)
+  time <- if("nm-vars" %in% plugins) "\\b(SOLVERTIME|T)\\b" else "\\bSOLVERTIME\\b"
+  list(uses_time = grepl(time, code))
 }
 
 check_expm <- function(x) {
   info <- shlib(x)[["lincmt"]]
   if(is.null(info)) {
     stop('The matrix exponential solver requires a linear model with a $LINCMT block.', call. = FALSE)
+  }
+  if(info$uses_time) {
+    stop(
+      'SOLVERTIME in $LINCMT requires an ODE solver. Use solver = "lsoda".',
+      call. = FALSE
+    )
   }
 }

@@ -194,7 +194,8 @@ solver_name <- function(x) {
 #' * `"expm"` solves a linear system with the matrix exponential (NONMEM's 
 #'   ADVAN5, general linear model). It is available for models with 
 #'   a `$LINCMT` block, where the `dxdt` equations are generated from rate 
-#'   constants. The block selects it by default and `solver(mod, "lsoda")` switches back to an ODE 
+#'   constants; the model must be linear in the compartments. The block 
+#'   selects it by default and `solver(mod, "lsoda")` switches back to an ODE 
 #'   solver. The `rtol`, `atol` and `maxsteps` settings do not apply.
 #' * `"expm_full"` uses the direct matrix exponential at every advance of
 #'   a `$LINCMT` model and reuses the transition for identical intervals,
@@ -269,9 +270,11 @@ solver_name <- function(x) {
 #' step size to control. Accuracy depends on numerical scaling, conditioning
 #' and floating-point arithmetic. Neither `rtol` nor `atol` applies.
 #'
-#' At each advance the solver builds `A` from the current values of the
-#' rate constants and takes the constant input from the infusion rates. Both
-#' can change at any record; see [LINCMT].
+#' At each advance the solver evaluates the derivatives to reconstruct
+#' `A` and the constant input. Both can change at any record. The solver
+#' does not check for nonlinearity in code you add to the `$LINCMT` block;
+#' the model author must ensure that the entire system
+#' satisfies the requirements in [LINCMT].
 #'
 #' The solver reuses the last matrix exponential when the matrix, input
 #' and interval are unchanged. For repeated calculations with the same

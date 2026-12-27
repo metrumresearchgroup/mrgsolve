@@ -1,12 +1,38 @@
 library(testthat)
 library(mrgsolve)
 
-test_that("fixed rates and expressions give the intended balances", {
+test_that("amount units, changing intervals and batching preserve the analytical solution", {
+  mod <- mcode("lin-scale", '
+  $PARAM K10 = 0.1, INPUT = 0
+  $CMT CENT
+  $LINCMT
+  dxdt_CENT += INPUT;
+  ', quiet = TRUE)
+  ref <- -expm1(-0.1) / 0.1
+  for(rate in c(1, 1e12, 1e15)) {
+    for(input in c(0, rate)) {
+      dose <- ev(amt = 2 * rate, rate = rate, ID = 1:9)
+      run <- function(d) {
+        out <- mrgsim_df(mod, d, param = list(INPUT = input), end = 1)
+        out$CENT[out$time == 1] / (rate + input)
+      }
+      # Exercise both transition reuse and changing intervals on the same matrix.
+      out <- mrgsim_df(mod, ev(amt = 2 * rate, rate = rate),
+                        param = list(INPUT = input), end = 1, add = c(0.125, 0.375, 0.75))
+      expect_equal(out$CENT / (rate + input), -expm1(-0.1 * out$time) / 0.1,
+                   tolerance = 1e-11)
+      expect_equal(run(dose), rep(ref, 9), tolerance = 1e-11)
+      expect_equal(run(ev(amt = 2 * rate, rate = rate)), ref, tolerance = 1e-11)
+    }
+  }
+})
+
+test_that("fixed rates and tracked expressions give the intended balances", {
   mod <- mcode("lin-fixed", '
-  $GLOBAL
-  double K12 = 0.1 + 0.9;
   $FIXED K20 = 0.3
   $CMT A B
+  $MAIN
+  double K12 = 0.1 + 0.9;
   $LINCMT
   ', quiet = TRUE)
   out <- mrgsim_df(mod, ev(amt = 100), end = 3)
@@ -34,6 +60,33 @@ test_that("autodeclared rates have to be assigned before derivative evaluation",
   }
 })
 
+test_that("generated balances cannot be overwritten by another generator", {
+  for(block in c("$VCMT B", "$TRANSIT n = 2, tr = 1")) {
+    code <- paste("$PARAM K12 = 1", "$CMT A", block, "$LINCMT", sep = "\n")
+    expect_error(mcode("lin-conflict", code, compile = FALSE), "can't be used")
+  }
+})
+
+test_that("solver precedence and time dependence survive solver changes", {
+  code <- '$PARAM K10 = 0.1
+  $CMT CENT
+  $LINCMT
+  dxdt_CENT -= SOLVERTIME * CENT;'
+  read <- function(...) mcode("lin-time", code, compile = FALSE, quiet = TRUE, ...)
+  expect_error(read(), "SOLVERTIME")
+  mod <- read(solv = "lsoda")
+  expect_equal(solver(mod), "lsoda")
+  expect_error(solver(mod, "expm"), "SOLVERTIME")
+  expect_equal(solver(solver(mod, "vern")), "vern")
+  code <- paste("$PLUGIN nm-vars", sub("SOLVERTIME", "T", code), sep = "\n")
+  expect_error(read(), "SOLVERTIME")
+  code <- '$PARAM K10 = 0.1
+  $CMT CENT
+  $LINCMT
+  /* SOLVERTIME */'
+  expect_equal(solver(read()), "expm")
+})
+
 test_that("small downstream amounts survive cancellation in real and complex modes", {
   mod <- mcode("lin-modes", '
   $PARAM K12 = 1e-6, K23 = 2e-6, K31 = 0
@@ -59,19 +112,68 @@ test_that("small downstream amounts survive cancellation in real and complex mod
   }
 })
 
+test_that("repeated intervals respect input and matrix changes after decomposition", {
+  mod <- mcode("lin-transition", '
+  $PARAM K10 = 0.2, INPUT = 0
+  $CMT A
+  $LINCMT
+  dxdt_A += INPUT;
+  ', quiet = TRUE)
+  # Both matrices reach the eigen path with dt = 2. The second must
+  # discard the first matrix's factors even though the interval matches.
+  d <- data.frame(
+    ID = 1,
+    time = cumsum(c(0, 1, 2, 3, 2, 2, 2, 2, 1, 3, 2, 2, 2)),
+    K10 = c(rep(0.25, 8), rep(0.125, 5)),
+    INPUT = c(0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 0, 0)
+  )
+  out <- mrgsim_df(mod, d, init = list(A = 10), nocb = TRUE)
+  expected <- 10
+  for(i in 2:nrow(d)) {
+    z <- -d$K10[i] * (d$time[i] - d$time[i-1])
+    expected[i] <- expected[i-1] * exp(z) - d$INPUT[i] * expm1(z) / d$K10[i]
+  }
+  expect_equal(out$A, expected, tolerance = 1e-12)
+
+  expect_error(mrgsim(mod, param = list(K10 = 1e25, INPUT = 1e280), end = 1),
+               "non-finite.*probe.*scale")
+  expect_error(mrgsim(mod, param = list(K10 = -1000), end = 1),
+               "matrix exponential")
+  # The exponential is finite until the normalized input column is rescaled.
+  expect_error(mrgsim(mod, param = list(K10 = 0, INPUT = 1e308), end = 2, delta = 2),
+               "non-finite matrix exponential")
+})
+
+test_that("a one-bit change in a transfer rate invalidates the transition", {
+  mod <- mcode("lin-reservoir", '
+  $PARAM K12 = 0.25, OUT = 0
+  $CMT A B
+  $LINCMT
+  dxdt_A = 0;
+  dxdt_B -= OUT;
+  ', quiet = TRUE)
+  d <- data.frame(ID = 1, time = 0:2, K12 = c(0.25, 0.25, 0.25 + 2^-54))
+  out <- mrgsim_df(mod, d, init = list(A = 2^54), param = list(OUT = 2^52),
+                   nocb = TRUE)
+  expect_equal(out$B, c(0, 0, 1))
+})
+
 test_that("random linear systems agree with direct advances on the largest-amount scale", {
   mod <- mcode("lin-normwise", '
-  $PARAM K10 = 0.5, K12 = 0.25, K23 = 0.125, K34 = 0.25
+  $PARAM K10 = 0.5, K12 = 0.25, K23 = 0.125, K34 = 0.25, INPUT = 0
   $CMT A B C D
   $LINCMT
+  dxdt_A += INPUT;
   ', quiet = TRUE)
   cmts <- c("A", "B", "C", "D")
   set.seed(3907)
   for(trial in seq_len(12)) {
     # Each matrix sees a direct transition hit, then three distinct intervals.
-    # Revisit the last direct transition at a repeated eigen dt.
+    # Revisit the last direct transition and change input at a repeated eigen dt.
     dt <- rep(c(1, 1, 2, 3, 2, 3, 3), 2)
-    d <- data.frame(ID = 1, time = c(0, cumsum(dt)))
+    d <- data.frame(ID = 1, time = c(0, cumsum(dt)),
+                    INPUT = c(0, rep(c(0, 0, 0, 0, 0, 0, 4), 2)))
+    # Dyadic rates keep the reconstructed matrix exact when the input changes.
     for(k in c("K10", "K12", "K23", "K34")) {
       rates <- sample(1:32, 2) / 64
       d[[k]] <- rep(rates, c(8, 7))
@@ -105,86 +207,4 @@ test_that("direct-only propagation preserves a small upstream terminal amount", 
   ref <- mrgsim_df(mod, end = 10.5, delta = 10.5, init = list(B = 36))
   out <- mrgsim_df(mod, obs, init = list(B = 36, D = 3e14))
   expect_lt(abs(tail(out$B, 1) / tail(ref$B, 1) - 1), 1e-12)
-})
-
-# The input to the system is the infusion rate. These tests change it by
-# infusion records to check that a cached transition or eigenbasis is not
-# reused when the input, interval or matrix changes.
-
-test_that("amount units, changing intervals and batching preserve the analytical solution", {
-  mod <- mcode("lin-scale", '
-  $PARAM K10 = 0.1
-  $CMT CENT
-  $LINCMT
-  ', quiet = TRUE)
-  ref <- -expm1(-0.1) / 0.1
-  for(rate in c(1, 1e12, 1e15)) {
-    for(extra in c(0, rate)) {
-      # an overlapping second infusion into the same compartment doubles the input
-      dose <- ev(amt = 2 * rate, rate = rate)
-      if(extra > 0) dose <- c(dose, ev(amt = 2 * extra, rate = extra))
-      run <- function(d) {
-        out <- mrgsim_df(mod, d, end = 1)
-        out$CENT[out$time == 1] / (rate + extra)
-      }
-      # Exercise both transition reuse and changing intervals on the same matrix.
-      out <- mrgsim_df(mod, dose, end = 1, add = c(0.125, 0.375, 0.75))
-      expect_equal(out$CENT / (rate + extra), -expm1(-0.1 * out$time) / 0.1,
-                   tolerance = 1e-11)
-      expect_equal(run(dose), ref, tolerance = 1e-11)
-      expect_equal(run(as.data.frame(dose)[rep(seq_len(nrow(dose)), 9), ] |>
-                         transform(ID = rep(1:9, each = nrow(dose)))),
-                   rep(ref, 9), tolerance = 1e-11)
-    }
-  }
-})
-
-test_that("repeated intervals respect input and matrix changes after decomposition", {
-  mod <- mcode("lin-transition", '
-  $PARAM K10 = 0.2
-  $CMT A
-  $LINCMT
-  ', quiet = TRUE)
-  # Both matrices reach the eigen path with dt = 2. The second must
-  # discard the first matrix's factors even though the interval matches. An
-  # infusion of 5 runs over the intervals ending at rows 7 to 11.
-  time <- cumsum(c(0, 1, 2, 3, 2, 2, 2, 2, 1, 3, 2, 2, 2))
-  K10 <- c(rep(0.25, 8), rep(0.125, 5))
-  input <- c(0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 0, 0)
-  obs <- data.frame(ID = 1, time = time, K10 = K10, evid = 0, amt = 0, rate = 0, cmt = 1)
-  inf <- data.frame(ID = 1, time = time[6], K10 = K10[6], evid = 1, 
-                    amt = 5 * (time[11] - time[6]), rate = 5, cmt = 1)
-  d <- rbind(obs, inf)
-  d <- d[order(d$time, -d$evid), ]
-  out <- mrgsim_df(mod, d, init = list(A = 10), nocb = TRUE)
-  out <- out[!duplicated(out$time, fromLast = TRUE), ]
-  expected <- 10
-  for(i in 2:length(time)) {
-    z <- -K10[i] * (time[i] - time[i-1])
-    expected[i] <- expected[i-1] * exp(z) - input[i] * expm1(z) / K10[i]
-  }
-  expect_equal(out$A, expected, tolerance = 1e-12)
-})
-
-test_that("a changed matrix invalidates the transition when the interval repeats", {
-  mod <- mcode("lin-same-dt", '
-  $PARAM K12 = 0.25, K20 = 0.1
-  $CMT A B
-  $LINCMT
-  ', quiet = TRUE)
-  # every interval has dt = 1, so only a change of matrix can force a new transition
-  d <- data.frame(ID = 1, time = 0:7, K12 = rep(c(0.25, 0.5, 0.25, 1), c(3, 2, 1, 2)),
-                  K20 = rep(c(0.1, 0.2), c(5, 3)))
-  for(name in c("expm", "expm_full")) {
-    m <- solver(mod, name)
-    out <- mrgsim_df(m, d, init = list(A = 100, B = 10), nocb = TRUE)
-    # A fresh simulation with one advance always computes the transition directly.
-    expected <- matrix(c(100, 10), nrow(d), 2, byrow = TRUE)
-    for(i in 2:nrow(d)) {
-      step <- mrgsim_df(m, init = list(A = expected[i - 1, 1], B = expected[i - 1, 2]),
-                        param = as.list(d[i, c("K12", "K20")]), end = 1, delta = 1)
-      expected[i, ] <- unlist(step[2, c("A", "B")])
-    }
-    expect_equal(unname(as.matrix(out[c("A", "B")])), expected, tolerance = 1e-13)
-  }
 })

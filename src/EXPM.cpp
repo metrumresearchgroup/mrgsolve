@@ -19,34 +19,45 @@
 #include "odeproblem.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 EXPM::EXPM(int neq, bool use_eigen) :
-  n(neq), use_eigen(use_eigen), candidate(n,n), input(n, arma::fill::zeros),
-  next(n) {}
+  n(neq), use_eigen(use_eigen), candidate(n,n), offset(n, arma::fill::zeros), input(n, arma::fill::zeros),
+  state(n), deriv(n), next(n) {}
 
-void EXPM::assemble(const odeproblem* prob, arma::mat& out) const {
-  out.zeros(n, n);
-  for(size_t i = 0; i < prob->Lin_from.size(); ++i) {
-    const double rate = prob->pred[i];
-    const int from = prob->Lin_from[i] - 1;
-    const int to = prob->Lin_to[i] - 1;
-    out(from, from) -= rate;
-    if(to >= 0) out(to, from) += rate;
-  }
-  // A compartment that is turned off keeps its amount: zero its row, as the
-  // ODE solvers do by multiplying the derivative by On
-  for(int i = 0; i < n; ++i) {
-    if(prob->On[i] == 0) out.row(i).zeros();
-  }
+/// Report a non-finite derivative probe, with step giving the amount scale.
+static void nonfinite_probe(double step) {
+  Rcpp::stop("[mrgsolve] non-finite derivative probe at amount scale %.6g; "
+             "check rates, inputs and units.", step);
 }
 
-// Efficiency: the matrix and input are rebuilt at every advance, which costs
-// far less than an advance; reuse of the transition and eigenbasis depends on
-// exact comparison with the previous matrix and input.
-void EXPM::prepare_system(const odeproblem* prob) {
-  assemble(prob, candidate);
+// Reconstruct every column on every advance, including at ID and SS changes.
+// Accuracy: choose a power-of-two probe for affine systems to reduce loss of
+// small coefficients in f(h e_j) - f(0). Homogeneous systems use h = 1.
+void EXPM::probe_system(odeproblem* prob, double time) {
+  state.zeros();
+  prob->call_derivs_no_infusion(&time, state.memptr(), deriv.memptr());
+  offset = deriv;
+  if(!offset.is_finite()) Rcpp::stop("[mrgsolve] non-finite model input.");
+  const double size = arma::norm(offset, "inf");
+  double h = 1;
+  if(size > 0) {
+    // Separate the offset and the probe by one mantissa. Leave the same
+    // headroom for multiplication by large rates near the exponent limit.
+    using limits = std::numeric_limits<double>;
+    const int exponent = std::min(std::ilogb(size) + limits::digits,
+                                  limits::max_exponent - limits::digits);
+    h = std::ldexp(1.0, std::max(0, exponent));
+  }
+  for(int j = 0; j < n; ++j) {
+    state[j] = h;
+    prob->call_derivs_no_infusion(&time, state.memptr(), deriv.memptr());
+    state[j] = 0;
+    for(int i = 0; i < n; ++i) candidate(i,j) = (deriv[i] - offset[i]) / h;
+  }
   const bool new_matrix = A.is_empty() ||
     !std::equal(candidate.begin(), candidate.end(), A.begin());
+  if(!candidate.is_finite()) nonfinite_probe(h);
   if(new_matrix) {
     A = candidate;
     misses = 0;
@@ -55,7 +66,7 @@ void EXPM::prepare_system(const odeproblem* prob) {
     transition_dt = -1;
   }
   for(int i = 0; i < n; ++i) {
-    const double rate = prob->R0[i] * prob->On[i];
+    const double rate = offset[i] + prob->R0[i] * prob->On[i];
     if(!std::isfinite(rate)) Rcpp::stop("[mrgsolve] non-finite input rate.");
     if(rate != input[i]) transition_dt = -1;
     input[i] = rate;
@@ -258,15 +269,7 @@ void EXPM::advance_direct(const double* y, double dt) {
 }
 
 void EXPM::update(odeproblem* prob, double tfrom, double tto) {
-  // The flag slot follows the coefficients in pred: $MAIN sets it after writing
-  // them, so zero means an early return skipped the update. odeproblem zeroes
-  // it before each $MAIN call, as one call can feed several advances (ss).
-  const size_t flag = prob->Lin_from.size();
-  if(prob->pred.size() <= flag || prob->pred[flag] == 0) {
-    Rcpp::stop("[mrgsolve] $MAIN returned before the $LINCMT rate constants "
-               "were set; remove the early return.");
-  }
-  prepare_system(prob);
+  probe_system(prob, tfrom);
   const double dt = tto - tfrom;
   // Efficiency: prefer a cached direct transition and try decomposition only
   // on the third miss for a matrix to amortize its setup over repeated advances.

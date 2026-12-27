@@ -115,6 +115,15 @@ public:
   void solvers(SolverSet* set) {Solvers = set;}
   /// re-initialize the solver for a new individual
   void solver_newid();
+  /// Call the $ODE function, apply On/Off, but leave out the infusion rate
+  ///
+  /// Intentionally defined inline in the class body (rather than in
+  /// odeproblem.cpp) so the compiler can inline it into the caller; EXPM
+  /// calls it repeatedly when it probes the system matrix.
+  void call_derivs_no_infusion(double *t, double *y, double *ydot) {
+    Derivs(t,y,ydot,Init_value,Param,ss_flag);
+    for(int i = 0; i < Neq; ++i) ydot[i] *= On[i];
+  }
   void call_derivs(double *t, double *y, double *ydot);
   void init(int pos, double value){Init_value[pos] = value;}
   double init(int pos){return Init_value[pos];}
@@ -215,15 +224,6 @@ public:
   
   /// copies items passed in through parin into the odeproblem object
   void copy_parin(const Rcpp::List& parin, const Rcpp::S4& mod);
-  /// Read the <code>$LINCMT</code> rate table (if any) from the model and size pred
-  /// to hold one rate constant per row: pred[i] is the flow Lin_from[i] to Lin_to[i]
-  void lincmt(const Rcpp::S4& mod);
-  /// Stop if any $LINCMT rate constant in pred is negative or not finite
-  void check_lincmt() const;
-  /// Zero the $LINCMT flag slot (after the coefficients in pred) before each $MAIN
-  /// call; generated $MAIN code sets it after the coefficients, so a zero at advance
-  /// means an early return skipped the update
-  void clear_lincmt_flag();
   void copy_funs(const Rcpp::List& funs);
   
   bool any_mtime() {return d.mevector.size() > 0;}
@@ -284,10 +284,7 @@ public:
   arma::mat Omega;///< variance/covariance matrix for between-subject variability
   arma::mat Sigma;///< variance/covariance matrix for within-subject variability
     
-  std::vector<double> pred; ///< brings clearances, volumes, and & for advan 1/2/3/4; rate constants for $LINCMT
-  std::vector<int> Lin_from; ///< $LINCMT: source compartment (1-based) of each rate in pred
-  std::vector<std::string> Lin_name; ///< $LINCMT: rate constant symbol, for messages
-  std::vector<int> Lin_to; ///< $LINCMT: destination compartment (1-based; 0 is the output)
+  std::vector<double> pred; ///< brings clearances, volumes, and & for advan 1/2/3/4
 
   deriv_func Derivs; ///< <code>$ODE</code> function
   init_func Inits; ///< <code>$MAIN</code> function

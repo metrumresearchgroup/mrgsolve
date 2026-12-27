@@ -205,10 +205,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   lincmt <- "LINCMT" %in% names(spec)
   if(lincmt) {
     check_lincmt_blocks(names(spec), incoming_block_names)
-    lincmt_check_empty(spec[["LINCMT"]])
     names(spec) <- sub("^LINCMT$", "ODE", names(spec))
-    # the statements are not C++; the generated equations replace them
-    spec[["ODE"]] <- character(0)
   }
   
   ## Pull out the settings and ENV now
@@ -317,7 +314,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   )
   
   if(lincmt) {
-    x@shlib[["lincmt"]] <- list()
+    x@shlib[["lincmt"]] <- lincmt_info(spec[["ODE"]], names(plugin))
   }
 
   # updates -----
@@ -398,11 +395,9 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   }
   if(lincmt) {
     if(solver_name(x) %in% c("expm", "expm_full")) check_expm(x)
-    lin <- lincmt_spec(x, build, spec)
-    spec[["ODE"]] <- c(lin[["equations"]], spec[["ODE"]])
-    spec[["MAIN"]] <- c(lin[["guard"]], spec[["MAIN"]], lin[["pred"]])
-    x@shlib[["lincmt"]][["equations"]] <- lin[["equations"]]
-    x@shlib[["lincmt"]][["rates"]] <- lin[["rates"]]
+    lineq <- lincmt_spec(x, build, spec)
+    spec[["ODE"]] <- c(lineq, spec[["ODE"]])
+    x@shlib[["lincmt"]][["equations"]] <- lineq
   }
 
   # more captures ----
