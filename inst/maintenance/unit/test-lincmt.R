@@ -228,11 +228,11 @@ test_that("rate constants are found from the variables mread found", {
     $LINCMT
     ', compile = FALSE, quiet = TRUE)
   )
-  # #define and $GLOBAL are found
+  # variables declared in $GLOBAL are found
   mod <- mcode("lincmt-define", '
   $CMT A
   $GLOBAL
-  #define K10 0.3
+  double K10 = 0.3;
   $LINCMT
   ', quiet = TRUE)
   out <- mrgsim_df(
@@ -544,14 +544,20 @@ test_that("solver() switches a $LINCMT model between expm and the ODE solvers", 
   expect_error(update(house(), solver = "expm"), "LINCMT")
 })
 
-test_that("lincmt works with rate constants defined as parenthesized macros", {
+test_that("rate constants defined with #define are an error", {
   code <- '
   $GLOBAL
   #define K12 (0.1 + 0.2)
   $CMT CENT PERIPH
   $LINCMT
   '
-  mod <- mcode("lin-macro", code, quiet = TRUE)
+  expect_error(
+    mcode("lin-macro", code, compile = FALSE, quiet = TRUE),
+    regexp = "#define"
+  )
+  # a variable with the same value is fine
+  code <- sub("#define K12 (0.1 + 0.2)", "double K12 = 0.1 + 0.2;", code, fixed = TRUE)
+  mod <- mcode("lin-macro-var", code, quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 100), end = 1, delta = 1)
   # total mass is conserved with no elimination
   expect_equal(out$CENT[3] + out$PERIPH[3], 100, tolerance = 1e-5)

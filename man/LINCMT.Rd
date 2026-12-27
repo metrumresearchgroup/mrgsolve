@@ -54,9 +54,10 @@ specifies elimination from \code{CENT}.
 The output compartment is implicit. mrgsolve does not automatically
 accumulate the amount eliminated in a simulation output column.
 \itemize{
-\item Define rate constants in \verb{$PARAM}, \verb{$FIXED}, \verb{$GLOBAL} (e.g., \verb{#define}),
+\item Define rate constants in \verb{$PARAM}, \verb{$FIXED}, \verb{$GLOBAL} (e.g., \verb{double K12 = 0.1;}),
 \verb{$PREAMBLE} or \verb{$MAIN}. They must be available before derivative
-evaluation. Defining a rate in \verb{$LINCMT}, \verb{$TABLE} or \verb{$EVENT} is an error.
+evaluation. Defining a rate in \verb{$LINCMT}, \verb{$TABLE} or \verb{$EVENT} is an error,
+and so is defining one with \verb{#define}.
 \item The letter \code{T} separates the two compartment numbers (e.g., \code{K1T12},
 \code{K12T1}, \code{K10T0}). It is optional when the name can be read only one way
 given the number of compartments. \code{K12} is always 1 to 2, but with 11

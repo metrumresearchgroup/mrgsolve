@@ -216,8 +216,19 @@ lincmt_spec <- function(x, build, spec) {
     )
   }
   
+  # A macro is expanded at every use, so the derivative code and pred could
+  # read different values; require a variable or parameter
   macro <- symbol %in% build[["defines"]]
-  k$symbol[macro] <- sprintf("(%s)", symbol[macro])
+  if(any(macro)) {
+    abort(
+      c(
+        "Rate constants can't be defined with #define:",
+        setNames(symbol[macro], "*"),
+        i = "Define them as parameters or assign them in $MAIN."
+      ),
+      call = NULL
+    )
+  }
   rates <- data.frame(from = k$from, to = k$to, name = symbol,
                       stringsAsFactors = FALSE)
   eq <- lincmt_equations(cmt, k)

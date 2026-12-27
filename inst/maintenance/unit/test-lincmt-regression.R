@@ -1,10 +1,10 @@
 library(testthat)
 library(mrgsolve)
 
-test_that("fixed rates and macro expressions give the intended balances", {
+test_that("fixed rates and expressions give the intended balances", {
   mod <- mcode("lin-fixed", '
   $GLOBAL
-  #define K12 0.1 + 0.9
+  double K12 = 0.1 + 0.9;
   $FIXED K20 = 0.3
   $CMT A B
   $LINCMT

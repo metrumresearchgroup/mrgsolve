@@ -916,9 +916,10 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' The output compartment is implicit. mrgsolve does not automatically
 #' accumulate the amount eliminated in a simulation output column.
 #'
-#' - Define rate constants in `$PARAM`, `$FIXED`, `$GLOBAL` (e.g., `#define`),
+#' - Define rate constants in `$PARAM`, `$FIXED`, `$GLOBAL` (e.g., `double K12 = 0.1;`),
 #'   `$PREAMBLE` or `$MAIN`. They must be available before derivative
-#'   evaluation. Defining a rate in `$LINCMT`, `$TABLE` or `$EVENT` is an error.
+#'   evaluation. Defining a rate in `$LINCMT`, `$TABLE` or `$EVENT` is an error,
+#'   and so is defining one with `#define`.
 #' - The letter `T` separates the two compartment numbers (e.g., `K1T12`, 
 #'   `K12T1`, `K10T0`). It is optional when the name can be read only one way
 #'   given the number of compartments. `K12` is always 1 to 2, but with 11 
