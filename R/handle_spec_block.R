@@ -936,8 +936,9 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #'   `$GLOBAL`, `$PREAMBLE` or `$MAIN` (e.g., `double K10 = CL/V;`, or an
 #'   `autodec` variable assigned in `$MAIN`). They must be available before
 #'   derivative evaluation. Defining a rate in `$LINCMT`, `$TABLE` or `$EVENT`
-#'   is an error. A rate defined with `#define` (including a numeric literal)
-#'   is an error; replace `#define K10 (CL/V)` with `double K10 = CL/V;` in
+#'   is an error. Avoid `#define` for rate constants, even for numeric
+#'   literals. A macro can go undetected and its flow can be omitted from
+#'   the generated equations. For example, define `double K10 = CL/V;` in
 #'   `$MAIN`.
 #' - The letter `T` separates the two compartment numbers (e.g., `K1T12`, 
 #'   `K12T1`, `K10T0`). It is optional when the name can be read only one way

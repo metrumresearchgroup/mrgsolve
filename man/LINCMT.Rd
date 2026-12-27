@@ -74,8 +74,9 @@ accumulate the amount eliminated in a simulation output column.
 \verb{$GLOBAL}, \verb{$PREAMBLE} or \verb{$MAIN} (e.g., \verb{double K10 = CL/V;}, or an
 \code{autodec} variable assigned in \verb{$MAIN}). They must be available before
 derivative evaluation. Defining a rate in \verb{$LINCMT}, \verb{$TABLE} or \verb{$EVENT}
-is an error. A rate defined with \verb{#define} (including a numeric literal)
-is an error; replace \verb{#define K10 (CL/V)} with \verb{double K10 = CL/V;} in
+is an error. Avoid \verb{#define} for rate constants, even for numeric
+literals. A macro can go undetected and its flow can be omitted from
+the generated equations. For example, define \verb{double K10 = CL/V;} in
 \verb{$MAIN}.
 \item The letter \code{T} separates the two compartment numbers (e.g., \code{K1T12},
 \code{K12T1}, \code{K10T0}). It is optional when the name can be read only one way

@@ -1,6 +1,23 @@
 library(testthat)
 library(mrgsolve)
 
+test_that("EXPM refreshes values assigned in $LINCMT after an advance", {
+  mod <- mcode("lin-endpoint-capture", '
+  $PARAM K10 = 1
+  $CMT A
+  $LINCMT
+  double OBS = A;
+  $CAPTURE OBS
+  ', quiet = TRUE)
+
+  for(name in c("expm", "expm_full")) {
+    out <- mrgsim_df(mod, solver = name, init = list(A = 2), end = 1, delta = 1)
+    endpoint <- out[out$time == 1, ]
+    expect_equal(endpoint$A, 2 * exp(-1), info = name)
+    expect_equal(endpoint$OBS, endpoint$A, info = name)
+  }
+})
+
 test_that("amount units, changing intervals and batching preserve the analytical solution", {
   mod <- mcode("lin-scale", '
   $PARAM K10 = 0.1, INPUT = 0
