@@ -144,6 +144,26 @@ test_that("repeated intervals respect input and matrix changes after decompositi
                "non-finite matrix exponential")
 })
 
+test_that("EXPM uses the NOCB rate at an inserted lagged dose", {
+  mod <- mcode("lin-lagged-nocb", '
+  $PARAM K10 = 0.1
+  $CMT A
+  $MAIN
+  ALAG_A = 1;
+  $LINCMT
+  ', quiet = TRUE)
+  d <- data.frame(ID = 1, time = c(0, 2), evid = c(1, 0),
+                  cmt = 1, amt = c(1, 0), K10 = c(0.1, 1))
+
+  # NOCB copies K10 = 1 at the inserted dose at time 1, where $MAIN is skipped.
+  # The initial amount decays for two hours and the dose decays for one.
+  expected <- 100 * exp(-2) + exp(-1)
+  for(name in c("expm", "expm_full")) {
+    out <- mrgsim_df(mod, d, solver = name, init = list(A = 100), nocb = TRUE)
+    expect_equal(out$A[out$time == 2], expected, tolerance = 1e-12, info = name)
+  }
+})
+
 test_that("a one-bit change in a transfer rate invalidates the transition", {
   mod <- mcode("lin-reservoir", '
   $PARAM K12 = 0.25, OUT = 0
