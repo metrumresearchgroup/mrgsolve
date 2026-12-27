@@ -122,8 +122,8 @@ and floating-point arithmetic. Neither \code{rtol} nor \code{atol} applies.
 
 At each advance the solver evaluates the derivatives to reconstruct
 \code{A} and the constant input. Both can change at any record. The solver
-checks sample amounts for nonlinearity, but these checks can miss
-nonlinear terms. The model author must ensure that the entire system
+does not check for nonlinearity in code you add to the \verb{$LINCMT} block;
+the model author must ensure that the entire system
 satisfies the requirements in \link{LINCMT}.
 
 The solver reuses the last matrix exponential when the matrix, input

@@ -131,7 +131,7 @@ lincmt_symbols <- function(tokens, n) {
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate balances, grouping macro expressions before multiplication.
+# Generate balances from the stored rate constants.
 # cmt: compartment names
 # k: data frame from lincmt_symbols()
 lincmt_equations <- function(cmt, k) {
@@ -195,8 +195,19 @@ lincmt_spec <- function(x, build, spec) {
     )
   }
   
-  macro <- symbol %in% build[["defines"]]
-  k$symbol[macro] <- sprintf("(%s)", symbol[macro])
+  macro <- intersect(symbol, build[["defines"]])
+  if(length(macro)) {
+    abort(
+      c(
+        paste0(
+          "Rate constant(s) defined by a #define; declare them in $PARAM or ",
+          "$FIXED, or as a variable in $MAIN (e.g. double K10 = CL/V;):"
+        ),
+        setNames(macro, "*")
+      ),
+      call = NULL
+    )
+  }
   lincmt_equations(cmt, k)
 }
 

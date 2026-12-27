@@ -31,36 +31,13 @@ static void nonfinite_probe(double step) {
              "check rates, inputs and units.", step);
 }
 
-// Sample the derivative at a mixture of amounts to catch common nonlinear
-// terms. This is a diagnostic, not a proof for arbitrary model code.
-void EXPM::check_linear(odeproblem* prob, double time, double step) {
-  for(int j = 0; j < n; ++j) state[j] = step * (1.5 + std::sqrt(j + 1.0));
-  prob->call_derivs_no_infusion(&time, state.memptr(), deriv.memptr());
-  for(int i = 0; i < n; ++i) {
-    double expected = offset[i];
-    double scale = std::abs(expected);
-    for(int j = 0; j < n; ++j) {
-      const double term = candidate(i,j) * state[j];
-      expected += term;
-      scale += std::abs(term);
-    }
-    if(!std::isfinite(scale) || !std::isfinite(deriv[i])) nonfinite_probe(step);
-    if(std::abs(deriv[i] - expected) > 1e-9 * scale) {
-      Rcpp::stop("[mrgsolve] the model is not linear in the compartments; "
-                 "the expm solver requires a linear system; use "
-                 "solver = \"lsoda\" for this model (probe scale %.6g).", step);
-    }
-  }
-}
-
 // Reconstruct every column on every advance, including at ID and SS changes.
 // Accuracy: choose a power-of-two probe for affine systems to reduce loss of
 // small coefficients in f(h e_j) - f(0). Homogeneous systems use h = 1.
 void EXPM::probe_system(odeproblem* prob, double time) {
   state.zeros();
   prob->call_derivs_no_infusion(&time, state.memptr(), deriv.memptr());
-  const bool new_offset = !std::equal(deriv.begin(), deriv.end(), offset.begin());
-  if(new_offset) offset = deriv;
+  offset = deriv;
   if(!offset.is_finite()) Rcpp::stop("[mrgsolve] non-finite model input.");
   const double size = arma::norm(offset, "inf");
   double h = 1;
@@ -80,12 +57,7 @@ void EXPM::probe_system(odeproblem* prob, double time) {
   }
   const bool new_matrix = A.is_empty() ||
     !std::equal(candidate.begin(), candidate.end(), A.begin());
-  // Efficiency: repeat the extra linearity probes when the matrix or offset changes.
-  if(new_matrix || new_offset) {
-    if(!candidate.is_finite()) nonfinite_probe(h);
-    check_linear(prob, time, 1);
-    if(h != 1) check_linear(prob, time, h);
-  }
+  if(!candidate.is_finite()) nonfinite_probe(h);
   if(new_matrix) {
     A = candidate;
     misses = 0;

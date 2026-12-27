@@ -272,8 +272,8 @@ solver_name <- function(x) {
 #'
 #' At each advance the solver evaluates the derivatives to reconstruct
 #' `A` and the constant input. Both can change at any record. The solver
-#' checks sample amounts for nonlinearity, but these checks can miss
-#' nonlinear terms. The model author must ensure that the entire system
+#' does not check for nonlinearity in code you add to the `$LINCMT` block;
+#' the model author must ensure that the entire system
 #' satisfies the requirements in [LINCMT].
 #'
 #' The solver reuses the last matrix exponential when the matrix, input

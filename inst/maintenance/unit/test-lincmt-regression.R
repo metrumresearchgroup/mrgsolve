@@ -27,12 +27,12 @@ test_that("amount units, changing intervals and batching preserve the analytical
   }
 })
 
-test_that("fixed rates and macro expressions give the intended balances", {
+test_that("fixed rates and tracked expressions give the intended balances", {
   mod <- mcode("lin-fixed", '
-  $GLOBAL
-  #define K12 0.1 + 0.9
   $FIXED K20 = 0.3
   $CMT A B
+  $MAIN
+  double K12 = 0.1 + 0.9;
   $LINCMT
   ', quiet = TRUE)
   out <- mrgsim_df(mod, ev(amt = 100), end = 3)

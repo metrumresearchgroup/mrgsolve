@@ -69,10 +69,6 @@ private:
   /// total input rates, including infusions. Update caches when these change.
   void probe_system(odeproblem* prob, double time);
 
-  /// Compare the derivatives in prob at the given time with the reconstructed
-  /// affine system. step sets the amount scale of the probe. Throw on a mismatch.
-  void check_linear(odeproblem* prob, double time, double step);
-
   /// Advance initial amounts y by dt using A and the total input rates.
   /// Reuse or compute the direct transition and write the result to next.
   void advance_direct(const double* y, double dt);
