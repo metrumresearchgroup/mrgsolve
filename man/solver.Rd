@@ -41,8 +41,7 @@ output at very many times it is no faster than \code{"tsit"}.
 \item \code{"expm"} solves a linear system with the matrix exponential (NONMEM's
 ADVAN5, general linear model). It is available for models with
 a \verb{$LINCMT} block, where the \code{dxdt} equations are generated from rate
-constants; the model must be linear in the compartments. The block
-selects it by default and \code{solver(mod, "lsoda")} switches back to an ODE
+constants. The block selects it by default and \code{solver(mod, "lsoda")} switches back to an ODE
 solver. The \code{rtol}, \code{atol} and \code{maxsteps} settings do not apply.
 \item \code{"expm_full"} uses the direct matrix exponential at every advance of
 a \verb{$LINCMT} model and reuses the transition for identical intervals,
@@ -120,11 +119,9 @@ is \verb{x(dt) = exp(A dt) x(0) + dt phi1(A dt) R}, with
 step size to control. Accuracy depends on numerical scaling, conditioning
 and floating-point arithmetic. Neither \code{rtol} nor \code{atol} applies.
 
-At each advance the solver evaluates the derivatives to reconstruct
-\code{A} and the constant input. Both can change at any record. The solver
-does not check for nonlinearity in code you add to the \verb{$LINCMT} block;
-the model author must ensure that the entire system
-satisfies the requirements in \link{LINCMT}.
+At each advance the solver builds \code{A} from the current values of the
+rate constants and takes the constant input from the infusion rates. Both
+can change at any record; see \link{LINCMT}.
 
 The solver reuses the last matrix exponential when the matrix, input
 and interval are unchanged. For repeated calculations with the same

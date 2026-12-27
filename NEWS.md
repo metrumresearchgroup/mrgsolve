@@ -2,16 +2,12 @@
 
 - Added `$LINCMT` for linear compartment models (NONMEM ADVAN5). Define
   transfer and elimination rates such as `K12` and `K10` to generate the
-  compartment equations. The block can also include derivative code, for
-  example to accumulate AUC. See `?LINCMT` and the new `pk2lin` library model.
-  Rate constants must come from `$PARAM`, `$FIXED` or a variable declared in
-  `$MAIN` (e.g., `double K10 = CL/V;`); a rate defined with `#define` is an
-  error.
+  compartment equations. The block takes no code; use the
+  `@accumulate` option, such as `@accumulate CENT AUC 1/V2`, to accumulate a
+  quantity like AUC. See `?LINCMT` and the new `pk2lin` library model.
 - The default solver for `$LINCMT` is `"expm"`. It uses the matrix exponential
-  and requires linear dynamics with constant coefficients and inputs during
-  each advance. mrgsolve does not check code you add to the block for
-  nonlinearity; the model author is responsible. Use `solver(mod, "lsoda")` to integrate the same equations
-  numerically, including models extended with nonlinear terms.
+  with rate constants and infusion inputs held constant during each advance.
+  Use `solver(mod, "lsoda")` to integrate the same equations numerically.
 - The `"expm"` eigen path targets accuracy relative to the largest compartment
   amount at each output time. It retries the interval with the direct matrix
   exponential when large terms nearly cancel. Much smaller compartments can

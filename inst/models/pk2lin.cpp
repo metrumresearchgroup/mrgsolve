@@ -21,8 +21,7 @@ double K23 = Q/V2;
 double K32 = Q/V3;
 
 $LINCMT
-// hold AUC when advancing to steady state
-dxdt_AUC = SS_ADVANCE ? 0.0 : CP;
+@accumulate CENT AUC 1/V2
 
 $CAPTURE @annotated
 CP : Plasma concentration (mass/volume)

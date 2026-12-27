@@ -228,11 +228,11 @@ test_that("rate constants are found from the variables mread found", {
     $LINCMT
     ', compile = FALSE, quiet = TRUE)
   )
-  # a double declared in $GLOBAL is found
+  # #define and $GLOBAL are found
   mod <- mcode("lincmt-define", '
   $CMT A
   $GLOBAL
-  double K10 = 0.3;
+  #define K10 0.3
   $LINCMT
   ', quiet = TRUE)
   out <- mrgsim_df(
@@ -253,59 +253,11 @@ test_that("rate constants defined after the generated equations are an error", {
     $CMT A B
     $PARAM K12 = 1
     $LINCMT
+    $TABLE
     double K20 = 0.1;
     ', compile = FALSE, quiet = TRUE),
     regexp = "K20"
   )
-})
-
-test_that("user code in $LINCMT follows the generated equations", {
-  code <- '
-  $PARAM K12 = 0.5, K20 = 0.2, KE = 0.1
-  $CMT A B EFFECT
-  $LINCMT
-  dxdt_B += 0;
-  dxdt_EFFECT = KE*(B - EFFECT);
-  '
-  mod <- mcode("lincmt-user", code, quiet = TRUE)
-  ref <- mcode("lincmt-user-ref", '
-  $PARAM K12 = 0.5, K20 = 0.2, KE = 0.1
-  $CMT A B EFFECT
-  $ODE
-  dxdt_A = -K12*A;
-  dxdt_B = K12*A - K20*B;
-  dxdt_EFFECT = KE*(B - EFFECT);
-  ', quiet = TRUE)
-  dose <- ev(amt = 100)
-  out <- mrgsim_df(mod, dose, end = 24, delta = 1, rtol = 1e-10, atol = 1e-12)
-  ans <- mrgsim_df(ref, dose, end = 24, delta = 1, rtol = 1e-10, atol = 1e-12)
-  expect_equal(out, ans, tolerance = 1e-8)
-})
-
-test_that("user code can override a generated equation", {
-  mod <- mcode("lincmt-override", '
-  $PARAM K12 = 0.5
-  $CMT A B
-  $LINCMT
-  dxdt_B = 0;
-  ', quiet = TRUE)
-  out <- mrgsim_df(mod, ev(amt = 100), end = 5, delta = 1)
-  expect_true(all(out$B == 0))
-})
-
-test_that("AUC compartment added after the generated equations", {
-  # 1-cmt IV bolus: AUC(0,t) = dose/CL * (1 - exp(-k*t)), where C = A/V
-  mod <- mcode("lincmt-auc", '
-  $PARAM CL = 2, V = 10
-  $CMT CENT AUC
-  $MAIN
-  double K10 = CL/V;
-  $LINCMT
-  dxdt_AUC = CENT/V;
-  ', quiet = TRUE)
-  out <- mrgsim_df(mod, ev(amt = 100), end = 24, delta = 4, rtol = 1e-10, atol = 1e-12)
-  df <- out[out$time > 0, ]
-  expect_equal(df$AUC, 100 / 2 * (1 - exp(-0.2 * df$time)), tolerance = 1e-6)
 })
 
 test_that("lincmt_parse flags problem names with a message", {
@@ -391,33 +343,6 @@ test_that("lincmt handles covariates that change over time", {
   d$CL <- 1
   c <- mrgsim_d(mod_exp, d, end = 72, delta = 0.7, add = c(10, 20, 30, 41))
   expect_gt(max(abs(c$CP - b$CP)), 0.1)
-})
-
-test_that("lincmt works with an AUC compartment defined in $LINCMT", {
-  code <- sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm)
-  code <- paste(code, "$LINCMT dxdt_AUC = CENT/V;")
-  mod <- mcode("lincmt-auc", code)
-  expect_equal(mod@advan, 5)
-  e <- ev(amt = 100, cmt = 1)
-  out <- mrgsim_df(mod, e, end = 3000, delta = 5)
-  # AUC to infinity for an oral dose is F*Dose/CL
-  expect_equal(out$AUC[nrow(out)], 100/1, tolerance = 1e-5)
-  ref <- solver(mod, "lsoda", rtol = 1e-10, atol = 1e-12)
-  expect_equal(out, mrgsim_df(ref, e, end = 3000, delta = 5), tolerance = 1e-6)
-})
-
-test_that("lincmt works with steady state when AUC is held with SS_ADVANCE", {
-  code <- sub("\\$CMT GUT CENT PERIPH", "$CMT GUT CENT PERIPH AUC", code_expm)
-  code <- paste(code, "$LINCMT dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V;")
-  mod <- mcode("lincmt-ssauc", code)
-  ref <- solver(mod, "lsoda", rtol = 1e-10, atol = 1e-12)
-  e <- ev(amt = 100, cmt = 1, ii = 12, ss = 1, addl = 3)
-  expect_silent(a <- mrgsim_df(ref, e, end = 48))
-  expect_silent(b <- mrgsim_df(mod, e, end = 48))
-  expect_equal(b, a, tolerance = 1e-6)
-  # AUC starts at zero after the steady-state advance
-  expect_equal(b$AUC[1], 0)
-  expect_gt(b$AUC[nrow(b)], 0)
 })
 
 # Many records per ID so the matrix is decomposed; the decomposition must be 
@@ -559,18 +484,6 @@ test_that("lincmt compartment off, reset, and dose records", {
   expect_lsoda(mod_exp, d, end = 48, delta = 0.5)
 })
 
-test_that("nonlinear derivative code is integrated by an explicit ODE solver", {
-  # mrgsolve does not check $LINCMT code for linearity; use an ODE solver
-  mod <- mcode("lincmt-nonlin", '
-  $PARAM K12 = 0.5, VM = 2, KM = 5
-  $CMT A B
-  $LINCMT dxdt_A -= VM*A/(KM + A);
-', solver = "lsoda", quiet = TRUE)
-  out <- mrgsim_df(mod, ev(amt = 100), end = 5, rtol = 1e-10, atol = 1e-12)
-  expect_true(all(is.finite(out$A)))
-  expect_lt(tail(out$A, 1), 100)
-})
-
 test_that("$PKMODEL advan = 5 points to lincmt", {
   expect_error(
     mcode("lin-advan5", "$PARAM CL = 1\n$PKMODEL advan = 5", compile = FALSE),
@@ -631,40 +544,18 @@ test_that("solver() switches a $LINCMT model between expm and the ODE solvers", 
   expect_error(update(house(), solver = "expm"), "LINCMT")
 })
 
-test_that("lincmt works with rate constants defined as tracked variables", {
+test_that("lincmt works with rate constants defined as parenthesized macros", {
   code <- '
-  $PARAM CL = 0.3
+  $GLOBAL
+  #define K12 (0.1 + 0.2)
   $CMT CENT PERIPH
-  $MAIN
-  double K12 = CL;
   $LINCMT
   '
-  mod <- mcode("lin-tracked", code, quiet = TRUE)
+  mod <- mcode("lin-macro", code, quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 100), end = 1, delta = 1)
   # total mass is conserved with no elimination
   expect_equal(out$CENT[3] + out$PERIPH[3], 100, tolerance = 1e-5)
   expect_equal(out$CENT[3], 100 * exp(-0.3), tolerance = 1e-5)
-})
-
-test_that("rate constants defined with #define are an error at read", {
-  read <- function(def) {
-    mcode("lin-define-err", paste0("$GLOBAL\n", def, "\n$PARAM K20 = 0.1\n$CMT A B\n$LINCMT"),
-          compile = FALSE, quiet = TRUE)
-  }
-  expect_error(read("#define K12 0.3"), "K12")
-  expect_error(read("#define K12 (K20*A)"), "K12")
-  # a valid rate alongside a rejected one does not hide the rejection
-  err <- tryCatch(read("#define K12 0.3"), error = conditionMessage)
-  expect_match(err, "K12")
-  expect_no_match(err, "K20")
-  # other macros are fine
-  expect_length(read("#define CP (A/2)")$lincmt, 2)
-  # each tracked declaration type is accepted
-  for(decl in c("double K12 = 0.3;", "const double K12 = 0.3;", "int K12 = 1;")) {
-    mod <- mcode("lin-decl", paste0("$GLOBAL\n", decl, "\n$CMT A B\n$LINCMT"),
-                 compile = FALSE, quiet = TRUE)
-    expect_length(mod$lincmt, 2)
-  }
 })
 
 test_that("lincmt re-probes the matrix for a new ID and within an ID", {
@@ -781,68 +672,61 @@ test_that("lincmt matches lsoda for random linear models with changing rates", {
   }
 })
 
-test_that("lincmt sees a coefficient that is tiny at the scale of the probe", {
-  # Amounts in pg with the coefficient of AUC scaled to mg: the coefficient 
-  # is 1e-10 once SS_ADVANCE clears, but the amounts are around 1e11
-  code <- '
-  $PARAM K10 = 0.1, V = 10, SCALE = 1e-9
-  $CMT CENT AUC
-  $LINCMT
-  dxdt_AUC = SS_ADVANCE ? 0.0 : CENT/V * SCALE;
-  '
-  mod <- mcode("lin-ss-units", code, quiet = TRUE)
-  for(k in c(1, 1e9)) {
-    run <- function(solver_name) {
-      out <- mrgsim(
-        mod,
-        ev(amt = 100 * k, ii = 12, ss = 1),
-        param = list(SCALE = 1/k),
-        solver = solver_name,
-        end = 12,
-        delta = 4,
-        rtol = 1e-11,
-        atol = 1e-13
-      )
-      tail(out$AUC, 1)
-    }
-    expect_equal(run("expm"), 100, tolerance = 1e-6)
-    expect_equal(run("expm"), run("lsoda"), tolerance = 1e-6)
-  }
-  
-  # A rate that changes from 0 to a tiny value while the amount is huge
-  mod <- mcode(
-    "lin-tiny-rate",
-    "$PARAM K12 = 0\n$CMT A B\n$LINCMT",
-    quiet = TRUE
-  )
-  d <- data.frame(
-    ID = 1,
-    time = 0:3,
-    evid = c(1, 0, 0, 0),
-    amt = c(1e10, 0, 0, 0),
-    cmt = 1,
-    K12 = c(0, 0, 1e-10, 1e-10)
-  )
-  out <- mrgsim(mod, data = d, nocb = TRUE, rtol = 1e-11, atol = 1e-13)
-  expect_equal(out$B[4], 2, tolerance = 1e-6)
-  ref <- mrgsim(
-    mod,
-    data = d,
-    nocb = TRUE,
-    solver = "lsoda",
-    rtol = 1e-11,
-    atol = 1e-13
-  )
-  expect_equal(out$B, ref$B, tolerance = 1e-6)
-})
-
 test_that("as.list exposes the generated equations for lincmt", {
   mod <- modlib("pk2lin", compile = FALSE)
   eq <- as.list(mod)[["lincmt"]]
   expect_is(eq, "character")
-  expect_length(eq, 4)
+  expect_length(eq, 5)
   expect_match(eq[1], "^dxdt_EV = ")
   expect_identical(mod$lincmt, eq)
   mod <- modlib("pk2", compile = FALSE)
   expect_false("lincmt" %in% names(as.list(mod)))
+})
+
+test_that("$LINCMT only accepts @accumulate; comments are allowed", {
+  code <- '
+  $PARAM K12 = 1, K20 = 0.1
+  $CMT A B
+  $LINCMT
+  '
+  expect_error(
+    mcode("lincmt-code", paste(code, "dxdt_B += 1;"), compile = FALSE, quiet = TRUE),
+    regexp = "only accepts @accumulate"
+  )
+  expect_error(
+    mcode("lincmt-comment", paste(code, "// nothing here\n/* or here */"), 
+          compile = FALSE, quiet = TRUE),
+    regexp = NA
+  )
+})
+
+test_that("rate constants must be non-negative and finite", {
+  mod <- mcode("lincmt-neg", '
+  $PARAM K12 = 1, K20 = 0.1
+  $CMT A B
+  $LINCMT
+  ', quiet = TRUE)
+  for(s in c("expm", "expm_full", "lsoda")) {
+    m <- solver(mod, s)
+    expect_error(mrgsim(m, ev(amt = 1), param = list(K20 = -0.1)), regexp = "K20.*>= 0")
+    expect_error(mrgsim(m, ev(amt = 1), param = list(K12 = Inf)), regexp = "K12.*>= 0")
+    expect_error(mrgsim(m, ev(amt = 1), param = list(K12 = NaN)), regexp = "K12.*>= 0")
+    expect_error(mrgsim(m, ev(amt = 1), param = list(K12 = 0)), regexp = NA)
+  }
+})
+
+test_that("rate constants reach pred in the order of the rate table", {
+  mod <- mcode("lincmt-pred", '
+  $PARAM K12 = 1, K20 = 0.1, K21 = 0.5
+  $CMT A B
+  $LINCMT
+  $TABLE
+  capture P0 = _pred_[0]; capture P1 = _pred_[1]; capture P2 = _pred_[2];
+  ', quiet = TRUE)
+  rates <- mrgsolve:::shlib(mod)[["lincmt"]][["rates"]]
+  expect_equal(rates$name, c("K12", "K20", "K21"))
+  expect_equal(rates$from, c(1, 2, 2))
+  expect_equal(rates$to, c(2, 0, 1))
+  out <- mrgsim(mod, ev(amt = 1), end = 1)
+  expect_equal(c(out$P0[1], out$P1[1], out$P2[1]), c(1, 0.1, 0.5))
 })

@@ -36,9 +36,9 @@ public:
 private:
   const int n;
   const bool use_eigen;
-  // The derivative function is A y + offset, before external infusions.
+  // The derivative function is A y + input, where input is the infusion rates.
   arma::mat A, candidate;
-  arma::vec offset, input, state, deriv, next;
+  arma::vec input, next;
 
   // Last transition, valid while A, total input and interval are unchanged.
   arma::mat transition;
@@ -65,9 +65,15 @@ private:
   /// Try to prepare a real or complex eigendecomposition of the current matrix A.
   void decompose();
 
-  /// Probe the derivatives in prob at the given time to recover A and the
-  /// total input rates, including infusions. Update caches when these change.
-  void probe_system(odeproblem* prob, double time);
+  /// Build A from the rate constants in prob->pred and the rate table
+  /// (Lin_from, Lin_to): each rate leaves its source and enters its destination; an accumulate() scale
+  /// only adds to the destination (and is zero while advancing to steady state).
+  /// Rows of compartments that are turned off are zero.
+  void assemble(const odeproblem* prob, arma::mat& out) const;
+
+  /// Assemble A and the infusion input rates for this advance. Reset the caches
+  /// that depend on them when they change.
+  void prepare_system(const odeproblem* prob);
 
   /// Advance initial amounts y by dt using A and the total input rates.
   /// Reuse or compute the direct transition and write the result to next.
