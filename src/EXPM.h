@@ -38,7 +38,7 @@ private:
   const bool use_eigen;
   // The derivative function is A y + offset, before external infusions.
   arma::mat A, candidate;
-  arma::vec offset, input, state, deriv, next;
+  arma::vec offset, input, state, next;
 
   // Last transition, valid while A, total input and interval are unchanged.
   arma::mat transition;

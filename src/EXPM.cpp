@@ -23,7 +23,7 @@
 
 EXPM::EXPM(int neq, bool use_eigen) :
   n(neq), use_eigen(use_eigen), candidate(n,n), offset(n, arma::fill::zeros), input(n, arma::fill::zeros),
-  state(n), deriv(n), next(n) {}
+  state(n), next(n) {}
 
 /// Report a non-finite derivative probe, with step giving the amount scale.
 static void nonfinite_probe(double step) {
@@ -36,8 +36,7 @@ static void nonfinite_probe(double step) {
 // small coefficients in f(h e_j) - f(0). Homogeneous systems use h = 1.
 void EXPM::probe_system(odeproblem* prob, double time) {
   state.zeros();
-  prob->call_derivs_no_infusion(&time, state.memptr(), deriv.memptr());
-  offset = deriv;
+  prob->call_derivs_no_infusion(&time, state.memptr(), offset.memptr());
   if(!offset.is_finite()) Rcpp::stop("[mrgsolve] non-finite model input.");
   const double size = arma::norm(offset, "inf");
   double h = 1;
@@ -50,10 +49,11 @@ void EXPM::probe_system(odeproblem* prob, double time) {
     h = std::ldexp(1.0, std::max(0, exponent));
   }
   for(int j = 0; j < n; ++j) {
+    double* column = candidate.colptr(j);
     state[j] = h;
-    prob->call_derivs_no_infusion(&time, state.memptr(), deriv.memptr());
+    prob->call_derivs_no_infusion(&time, state.memptr(), column);
     state[j] = 0;
-    for(int i = 0; i < n; ++i) candidate(i,j) = (deriv[i] - offset[i]) / h;
+    for(int i = 0; i < n; ++i) column[i] = (column[i] - offset[i]) / h;
   }
   const bool new_matrix = A.is_empty() ||
     !std::equal(candidate.begin(), candidate.end(), A.begin());
