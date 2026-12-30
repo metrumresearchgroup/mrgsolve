@@ -31,9 +31,11 @@ static void nonfinite_probe(double step) {
              "check rates, inputs and units.", step);
 }
 
-// Reconstruct every column on every advance, including at ID and SS changes.
-// Accuracy: choose a power-of-two probe for affine systems to reduce loss of
-// small coefficients in f(h e_j) - f(0). Homogeneous systems use h = 1.
+// For f(y) = A y + b, the zero probe gives b and (f(h e_j) - b) / h
+// gives column j of A. Probe on every advance so that the matrix reflects
+// the current model, including subject, event and steady-state changes.
+// Keep engine-managed infusions out of the probes and add them to b
+// afterward, so infusion changes alone leave the reconstructed A intact.
 void EXPM::probe_system(odeproblem* prob, double time) {
   state.zeros();
   prob->call_derivs_no_infusion(&time, state.memptr(), offset.memptr());
@@ -41,14 +43,17 @@ void EXPM::probe_system(odeproblem* prob, double time) {
   const double size = arma::norm(offset, "inf");
   double h = 1;
   if(size > 0) {
-    // Separate the offset and the probe by one mantissa. Leave the same
-    // headroom for multiplication by large rates near the exponent limit.
+    // Choose h from the scale of the largest offset to reduce rounding
+    // loss when recovering small coefficients. Use a power of two for
+    // binary scaling. Clamp the exponent to limit the probe size and leave
+    // some room for multiplication by the rates. The scale is a heuristic.
     using limits = std::numeric_limits<double>;
     const int exponent = std::min(std::ilogb(size) + limits::digits,
                                   limits::max_exponent - limits::digits);
     h = std::ldexp(1.0, std::max(0, exponent));
   }
   for(int j = 0; j < n; ++j) {
+    // Write the derivative output into the matrix column and rescale in place.
     double* column = candidate.colptr(j);
     state[j] = h;
     prob->call_derivs_no_infusion(&time, state.memptr(), column);
@@ -74,9 +79,9 @@ void EXPM::probe_system(odeproblem* prob, double time) {
 }
 
 namespace {
-// Largest augmented matrix (n + 1) handled by expm_small(); it costs about
-// 19 m^3 flops and beats arma::expmat only up to m ~ 9 (benchmarked: 3x faster
-// at m = 3, even at m = 10, 2x slower at m = 16)
+// Use the stack-buffer kernel for small matrices where it can avoid the
+// overhead of the general Armadillo routine. The cutoff applies to the
+// matrix being exponentiated, including any extra dimension for forcing.
 static const int EXPM_MAX = 9;
 
 /// Multiply the column-major m-by-m matrices A and B into the separate buffer C.
@@ -148,8 +153,9 @@ static bool expm_small(const double* X, const int m, double* E) {
 
 } // namespace
 
-// Only use a well-conditioned eigenbasis. The direct exponential also
-// handles defective systems and is the fallback if LAPACK fails.
+// Use an eigenbasis only if inversion succeeds and the estimated
+// 1-norm condition number is below 1000. The direct exponential can also
+// handle matrices without a usable eigenbasis, including defective matrices.
 template<typename T>
 void EXPM::Eigen<T>::prepare(const arma::Col<T>& lambda, const arma::Mat<T>& V) {
   if(!arma::inv(inverse, V)) return;
@@ -224,7 +230,9 @@ bool EXPM::Eigen<T>::advance(const double* y, const arma::vec& input,
       sum += term;
     }
     // Accuracy: retry directly when large modal contributions nearly cancel.
-    // The ratio below estimates cancellation at reconstruction only.
+    // This heuristic covers the final reconstruction. Error from the
+    // decomposition or the earlier projections can still dominate a
+    // small compartment amount.
     next[i] = std::real(sum);
     if(!std::isfinite(magnitude) || magnitude > 1e4 * std::abs(next[i])) {
       return false;
@@ -233,10 +241,13 @@ bool EXPM::Eigen<T>::advance(const double* y, const arma::vec& input,
   return true;
 }
 
-// For x' = A x + R, the last column of exp([A R; 0 0] dt) is the
-// response to R. It is linear in R.
-// Accuracy: normalize the input column and rescale the response afterward
-// to avoid excessive scaling when input rates are large.
+// The standard homogeneous advance is exp(A * dt) * x. For x' = A x + R,
+// the block exponential exp([A R; 0 0] * dt) gives exp(A * dt) in its
+// top-left block and the additive response to R at the top of its last
+// column. This also works when A is singular.
+// The response is linear in the added column. Use R / norm(R, inf) in
+// the column and restore dt and norm(R, inf) afterward. This keeps the
+// forcing column from driving extra scaling and squaring when rates are large.
 void EXPM::advance_direct(const double* y, double dt) {
   if(dt != transition_dt) {
     const double size = arma::norm(input, "inf");
@@ -271,8 +282,9 @@ void EXPM::advance_direct(const double* y, double dt) {
 void EXPM::update(odeproblem* prob, double tfrom, double tto) {
   probe_system(prob, tfrom);
   const double dt = tto - tfrom;
-  // Efficiency: prefer a cached direct transition and try decomposition only
-  // on the third miss for a matrix to amortize its setup over repeated advances.
+  // Prefer a direct cache hit. For expm, try decomposition once on the
+  // third cache miss with the current matrix so it has a chance to pay
+  // off across repeated advances. expm_full always uses the direct path.
   constexpr int threshold = 3;
   const double* y = prob->Y.data();
   bool advanced = false;
