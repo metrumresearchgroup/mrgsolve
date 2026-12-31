@@ -278,8 +278,7 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
   }
   
   # Subroutines
-  subr <- collect_subr(spec)
-  if(lincmt) subr[["advan"]] <- GLOBALS$SOLVERS[["expm"]]
+  subr <- collect_subr(spec, lincmt = lincmt)
   
   # capture  ----
   capture_more <- capture

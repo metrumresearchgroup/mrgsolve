@@ -1015,14 +1015,17 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 NULL
 
 ## Collect PKMODEL information; hopefully will be deprecating ADVAN2 and ADVAN4 soon
-collect_subr <- function(x, what = "PKMODEL") {
+collect_subr <- function(x, what = "PKMODEL", lincmt = FALSE) {
   
   if("PRED" %in% names(x)) {
     ans <- list(advan = 0, trans = 0, n = 0)
     return(ans)
   }
   
-  ans <- list(advan = 13, trans = 1)
+  # $LINCMT (which can't be combined with $PKMODEL) defaults to the matrix 
+  # exponential solver; everything else defaults to the ODE solver
+  advan <- if(lincmt) GLOBALS$SOLVERS[["expm"]] else GLOBALS$SOLVERS[["lsoda"]]
+  ans <- list(advan = advan, trans = 1)
   
   y <- x[names(x) %in% what]
   
