@@ -312,10 +312,10 @@ mread <- function(model, project = getOption("mrgsolve.project", getwd()),
     plugin = names(plugin),
     modfile = basename(build[["modfile"]])
   )
-  
-  if(lincmt) {
-    x@shlib[["lincmt"]] <- lincmt_info(spec[["ODE"]], names(plugin))
-  }
+
+  # Remember that the model was written with $LINCMT; only such models can 
+  # switch to the matrix exponential solvers
+  x@shlib[["has_lincmt"]] <- lincmt
 
   # updates -----
   # First update with what we found in the model specification file

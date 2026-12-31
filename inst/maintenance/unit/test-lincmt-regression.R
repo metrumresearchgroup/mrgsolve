@@ -84,24 +84,21 @@ test_that("generated balances cannot be overwritten by another generator", {
   }
 })
 
-test_that("solver precedence and time dependence survive solver changes", {
+test_that("only $LINCMT models can switch to the expm solvers", {
   code <- '$PARAM K10 = 0.1
   $CMT CENT
-  $LINCMT
-  dxdt_CENT -= SOLVERTIME * CENT;'
-  read <- function(...) mcode("lin-time", code, compile = FALSE, quiet = TRUE, ...)
-  expect_error(read(), "SOLVERTIME")
-  mod <- read(solv = "lsoda")
+  $LINCMT'
+  mod <- mcode("lin-switch", code, compile = FALSE, quiet = TRUE)
+  expect_equal(solver(mod), "expm")
+  mod <- solver(mod, "lsoda")
   expect_equal(solver(mod), "lsoda")
-  expect_error(solver(mod, "expm"), "SOLVERTIME")
-  expect_equal(solver(solver(mod, "vern")), "vern")
-  code <- paste("$PLUGIN nm-vars", sub("SOLVERTIME", "T", code), sep = "\n")
-  expect_error(read(), "SOLVERTIME")
-  code <- '$PARAM K10 = 0.1
+  expect_equal(solver(solver(mod, "expm_full")), "expm_full")
+  code <- '$PARAM CL = 1
   $CMT CENT
-  $LINCMT
-  /* SOLVERTIME */'
-  expect_equal(solver(read()), "expm")
+  $ODE dxdt_CENT = -CL*CENT;'
+  mod <- mcode("ode-switch", code, compile = FALSE, quiet = TRUE)
+  expect_error(solver(mod, "expm"), "LINCMT")
+  expect_error(solver(mod, "expm_full"), "LINCMT")
 })
 
 test_that("small downstream amounts survive cancellation in real and complex modes", {
