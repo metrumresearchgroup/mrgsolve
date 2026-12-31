@@ -565,7 +565,7 @@ test_that("nonlinear derivative code is integrated by an explicit ODE solver", {
   $PARAM K12 = 0.5, VM = 2, KM = 5
   $CMT A B
   $LINCMT dxdt_A -= VM*A/(KM + A);
-', solver = "lsoda", quiet = TRUE)
+  ', solver = "lsoda", quiet = TRUE)
   out <- mrgsim_df(mod, ev(amt = 100), end = 5, rtol = 1e-10, atol = 1e-12)
   expect_true(all(is.finite(out$A)))
   expect_lt(tail(out$A, 1), 100)
@@ -661,8 +661,12 @@ test_that("rate constants defined with #define are an error at read", {
   expect_length(read("#define CP (A/2)")$lincmt, 2)
   # each tracked declaration type is accepted
   for(decl in c("double K12 = 0.3;", "const double K12 = 0.3;", "int K12 = 1;")) {
-    mod <- mcode("lin-decl", paste0("$GLOBAL\n", decl, "\n$CMT A B\n$LINCMT"),
-                 compile = FALSE, quiet = TRUE)
+    mod <- mcode(
+      "lin-decl",
+      paste0("$GLOBAL\n", decl, "\n$CMT A B\n$LINCMT"),
+      compile = FALSE,
+      quiet = TRUE
+    )
     expect_length(mod$lincmt, 2)
   }
 })
