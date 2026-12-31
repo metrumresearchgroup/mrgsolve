@@ -114,7 +114,8 @@ mrgsim(mod, stiffsteps = 0)
 
 
 For a linear system \verb{dx/dt = A x + R}, where \code{R} is the constant input rate
-(infusions) over the advance, the solution over an interval of length \code{dt}
+(including any constant term in the derivatives and any infusions) over
+the advance, the solution over an interval of length \code{dt}
 is \verb{x(dt) = exp(A dt) x(0) + dt phi1(A dt) R}, with
 \code{phi1(z) = (exp(z) - 1) / z} and \code{phi1(0) = 1}. There is no integration
 step size to control. Accuracy depends on numerical scaling, conditioning

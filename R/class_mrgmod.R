@@ -264,7 +264,8 @@ solver_name <- function(x) {
 #' @section The matrix exponential solver:
 #' 
 #' For a linear system `dx/dt = A x + R`, where `R` is the constant input rate 
-#' (infusions) over the advance, the solution over an interval of length `dt` 
+#' (including any constant term in the derivatives and any infusions) over
+#' the advance, the solution over an interval of length `dt`
 #' is `x(dt) = exp(A dt) x(0) + dt phi1(A dt) R`, with 
 #' `phi1(z) = (exp(z) - 1) / z` and `phi1(0) = 1`. There is no integration
 #' step size to control. Accuracy depends on numerical scaling, conditioning

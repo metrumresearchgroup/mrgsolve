@@ -4,8 +4,8 @@
   transfer and elimination rates such as `K12` and `K10` to generate the
   compartment equations. The block can also include derivative code, for
   example to accumulate AUC. See `?LINCMT` and the new `pk2lin` library model.
-  Rate constants must come from `$PARAM`, `$FIXED` or a variable declared in
-  `$MAIN` (e.g., `double K10 = CL/V;`); a rate defined with `#define` is an
+  Define rate constants in `$PARAM`, `$FIXED`, `$GLOBAL`, `$PREAMBLE`, or
+  `$MAIN` (e.g., `double K10 = CL/V;`). A rate defined with `#define` is an
   error.
 - The default solver for `$LINCMT` is `"expm"`. It uses the matrix exponential
   and requires linear dynamics with constant coefficients and inputs during

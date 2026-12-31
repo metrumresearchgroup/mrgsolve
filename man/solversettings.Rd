@@ -44,7 +44,7 @@ one.
 solvers estimate the dominant eigenvalue of the Jacobian from their stages 
 (Hairer and Wanner, Solving ODEs II, IV.2). When the step size times that 
 estimate stays above the edge of the solver's stability region for 
-\code{stiffsteps} accepted steps in a row, the step size is limited by 
+\code{stiffsteps} consecutive stiffness checks, the step size is limited by
 stability rather than accuracy; the model is stiff and the simulation stops 
 with a message suggesting \code{solver = "lsoda"}. Set to 0 to turn the 
 check off; the default is 100.

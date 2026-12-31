@@ -45,7 +45,7 @@ SolverSet::SolverSet(int advan, int neq, const Rcpp::S4& mod) {
 }
 
 void SolverSet::newid() {
-  // lsoda restarts through istate; the others keep step size history
+  // LSODA restarts through istate. The explicit solvers reset their step history here.
   switch(type) {
   case SolverType::lsoda: break;
   case SolverType::expm: break; // the matrix is probed at every advance
