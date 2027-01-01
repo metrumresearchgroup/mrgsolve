@@ -106,7 +106,10 @@ print_mrgmod <- function(x,verbose=FALSE,...) {
   solvertxt <- list(solvertxt[1:3])
   solvertxt <- sapply(solvertxt, function(i) paste(i, collapse= " "))
   solvername <- solver_name(x)
-  if(is.na(solvername)) solvername <- "closed form"
+  if(is.na(solvername)) {
+    solvername <- ifelse(x@advan %in% c(1,2,3,4,11,12), "pkmodel", "pred")
+  }
+  if(solvername == "pred") solvertxt <- "algebraic"
   if(solvername == "expm") solvertxt <- "matrix exponential"
   if(solvername == "expm_full") solvertxt <- "direct matrix exponential"
   solverheader <- sprintf(print_leading, paste0("  ", solvername, ":"))
