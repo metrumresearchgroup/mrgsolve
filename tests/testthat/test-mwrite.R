@@ -271,3 +271,13 @@ double KA = 1'
   
   expect_identical(readLines(utemp), readLines(ltemp))
 })
+
+test_that("the solver survives mwrite_cpp and mread", {
+  mod <- modlib("pk2lin", compile = FALSE)
+  for(name in c("expm", "lsoda", "tsit", "vern")) {
+    file <- tempfile(fileext = ".cpp")
+    mwrite_cpp(solver(mod, name), file)
+    back <- mread(basename(file), dirname(file), compile = FALSE)
+    expect_equal(solver(back), name)
+  }
+})

@@ -100,6 +100,7 @@ Collate:
     'init.R'
     'inven.R'
     'knobs.R'
+    'lincmt.R'
     'matlist.R'
     'matrix.R'
     'mcode.R'

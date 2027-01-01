@@ -25,3 +25,4 @@ vignettes/mrgsolve-builds
 vignettes/extra/mrgsolve-builds/
 
 /.quarto/
+inst/maintenance/plans

@@ -115,6 +115,15 @@ public:
   void solvers(SolverSet* set) {Solvers = set;}
   /// re-initialize the solver for a new individual
   void solver_newid();
+  /// Call the $ODE function, apply On/Off, but leave out the infusion rate
+  ///
+  /// Intentionally defined inline in the class body (rather than in
+  /// odeproblem.cpp) so the compiler can inline it into the caller; EXPM
+  /// calls it repeatedly when it probes the system matrix.
+  void call_derivs_no_infusion(double *t, double *y, double *ydot) {
+    Derivs(t,y,ydot,Init_value,Param,ss_flag);
+    for(int i = 0; i < Neq; ++i) ydot[i] *= On[i];
+  }
   void call_derivs(double *t, double *y, double *ydot);
   void init(int pos, double value){Init_value[pos] = value;}
   double init(int pos){return Init_value[pos];}
@@ -264,7 +273,7 @@ public:
   std::vector<int> On; ///< compartment on/off indicator
   databox d; ///< various data passed to model functions
   
-  int Advan;  ///< simulation mode: 1/2/3/4/11/12 (PK models) or 13/54/76 (odes)
+  int Advan;  ///< simulation mode: 1/2/3/4/11/12 (PK models), 5/105 (general linear, matrix exponential), or 13/54/76 (odes)
   SolverSet* Solvers; ///< not owned; set by DEVTRAN
   std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
   std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation

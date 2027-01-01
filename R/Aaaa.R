@@ -74,7 +74,8 @@ GLOBALS$TRAN_FILL_NA <- c(
   "AMT", "CMT", "EVID", "II", "ADDL", "RATE", "SS", 
   "amt", "cmt", "evid", "ii", "addl", "rate", "ss"
 )
-GLOBALS$SOLVERS <- c(lsoda = 13, tsit = 54, vern = 76)
+# expm (advan 5, NONMEM's general linear model) needs a linear system; see update()
+GLOBALS$SOLVERS <- c(lsoda = 13, tsit = 54, vern = 76, expm = 5, expm_full = 105)
 GLOBALS$UPDATE_SINGLE <- c(
   "atol", "rtol", "ss_rtol", "ss_atol", "verbose", "debug", "preclean", "mindt",
   "digits", "ixpr", "mxhnil", "start", "end", "add", "delta", "maxsteps",
@@ -93,7 +94,7 @@ GLOBALS$SET_ARGS <- c("Req", "obsonly", "recsort", "carry.out", "Trequest",
 GLOBALS[["version"]] <- utils::packageVersion("mrgsolve")
 
 GLOBALS[["PRE_PROC_BLOCKS"]] <- c(
-  "PREAMBLE", "MAIN", "PK", "ODE", "DES", "EVENT", "TABLE", "ERROR", "PRED"  
+  "PREAMBLE", "MAIN", "PK", "ODE", "DES", "LINCMT", "EVENT", "TABLE", "ERROR", "PRED"
 )
 
 block_list <- c("ENV", "PROB", "PARAM", "INIT",
@@ -102,11 +103,11 @@ block_list <- c("ENV", "PROB", "PARAM", "INIT",
                 "PKMODEL", "PLUGIN", "INCLUDE", "NAMESPACE",
                 "OMEGA", "SIGMA", "SET","GLOBAL", "CAPTURE", 
                 "PREAMBLE", "PRED", "BLOCK", "TRANSIT", "YAML", "NMEXT", 
-                "INPUT", "EVENT")
+                "INPUT", "EVENT", "LINCMT")
 
 block_list_single <- c("MAIN", "SET", "GLOBAL", "PREAMBLE", "PRED", "PKMODEL", 
                        "ENV", "CMTN", "INCLUDE", "NAMESPACE", "BLOCK", 
-                       "TRANSIT", "YAML", "EVENT")
+                       "TRANSIT", "YAML", "EVENT", "LINCMT")
 
 Reserved_cvar <- c("SOLVERTIME","table","ETA","EPS", "AMT", "CMT",
                    "ID", "TIME", "EVID","simeps", "self", "simeta",

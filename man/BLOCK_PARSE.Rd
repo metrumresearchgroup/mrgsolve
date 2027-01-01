@@ -114,8 +114,8 @@ be an integer-like vector which identifies which ETAs will be captured.}
 }
 \description{
 Most of the basic blocks are listed in this help topic.
-But see also \code{\link[=PKMODEL]{PKMODEL()}} which has more-involved
-options and is documented separately.
+But see also \code{\link[=PKMODEL]{PKMODEL()}} and \link{LINCMT} which have more-involved
+options and are documented separately.
 }
 \details{
 When using \code{object} or \code{as_object} populate the block contents, the following
