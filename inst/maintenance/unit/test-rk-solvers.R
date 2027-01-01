@@ -374,8 +374,15 @@ test_that("$ODE values are current when an interior record precedes an endpoint"
   $CAPTURE CP
   ', quiet = TRUE)
   for(solver in c("tsit", "vern")) {
-    out <- mrgsim_df(mod, ev(amt = 100), solver = solver, end = 0.4, 
-                     delta = 0.05, hmax = 0.1, rtol = 1e-4)
+    out <- mrgsim_df(
+      mod,
+      ev(amt = 100),
+      solver = solver,
+      end = 0.4,
+      delta = 0.05,
+      hmax = 0.1,
+      rtol = 1e-4
+    )
     out <- out[out$time > 0, ]
     expect_equal(out$CP, out$CHECK)
   }
@@ -391,8 +398,14 @@ test_that("output times near a large time origin are interpolated", {
   for(solver in c("tsit", "vern")) {
     for(origin in c(0, 2^30)) {
       d <- data.frame(ID = 1, time = origin + (0:4) / 2048)
-      out <- mrgsim_df(mod, data = d, solver = solver, hmax = 1 / 1024, 
-                       rtol = 1e-6, atol = 1e-8)
+      out <- mrgsim_df(
+        mod,
+        data = d,
+        solver = solver,
+        hmax = 1 / 1024,
+        rtol = 1e-6,
+        atol = 1e-8
+      )
       expect_equal(out$X, 1 + 1024 * (d$time - origin), tolerance = 1e-6)
     }
   }
@@ -521,8 +534,14 @@ test_that("stiffsteps does not stop a model that is not stiff", {
   data <- ev(amt = 100, ii = 24, addl = 20)
   ref <- mrgsim_df(mod, data, end = 500, delta = 0.5)
   for(solver in c("tsit", "vern")) {
-    out <- mrgsim_df(mod, data, end = 500, delta = 0.5, solver = solver,
-                     stiffsteps = 5)
+    out <- mrgsim_df(
+      mod,
+      data,
+      end = 500,
+      delta = 0.5,
+      solver = solver,
+      stiffsteps = 5
+    )
     expect_equal(out$CENT, ref$CENT, tolerance = 1e-5)
   }
 })
@@ -563,8 +582,13 @@ test_that("a landing step may be shorter than hmin", {
   $ODE
   dxdt_X = (SOLVERTIME > 0.05 && X < 1) ? std::nan("") : 1.0;
   ', quiet = TRUE)
-  d <- data.frame(ID = 1, time = c(0, 0.05, 0.2), evid = c(0, 1, 0), 
-                  cmt = 1, amt = c(0, 10, 0))
+  d <- data.frame(
+    ID = 1,
+    time = c(0, 0.05, 0.2),
+    evid = c(0, 1, 0),
+    cmt = 1,
+    amt = c(0, 10, 0)
+  )
   for(solver in c("tsit", "vern")) {
     for(hmin in c(0, 0.1)) {
       x <- mrgsim_df(land, data = d, solver = solver, hmin = hmin)
@@ -606,8 +630,13 @@ test_that("a rejected landing step shorter than hmin does not pass the event", {
   if(SOLVERTIME > 0.05) throw std::runtime_error("pre-dose call past target");
   dxdt_X = 40 * X;
   ', quiet = TRUE)
-  d <- data.frame(ID = 1, time = c(0, 0.05), evid = c(0, 1), amt = c(0, 10), 
-                  cmt = 1)
+  d <- data.frame(
+    ID = 1,
+    time = c(0, 0.05),
+    evid = c(0, 1),
+    amt = c(0, 10),
+    cmt = 1
+  )
   for(solver in c("tsit", "vern")) {
     x <- capture.output(
       res <- try(mrgsim_df(m, data = d, solver = solver, hmin = 0.1), 
@@ -629,9 +658,18 @@ test_that("steps capped by hmax stay ineligible for stiffness detection", {
   ', quiet = TRUE)
   for(solver in c("tsit", "vern")) {
     k <- if(solver == "tsit") 33 else 43.5
-    out <- mrgsim_df(m, solver = solver, param = list(K = k), hmin = 0.1, 
-                     hmax = 0.1, stiffsteps = 1, rtol = 1e-2, atol = 10, 
-                     delta = 1, end = 2)
+    out <- mrgsim_df(
+      m,
+      solver = solver,
+      param = list(K = k),
+      hmin = 0.1,
+      hmax = 0.1,
+      stiffsteps = 1,
+      rtol = 1e-2,
+      atol = 10,
+      delta = 1,
+      end = 2
+    )
     expect_equal(nrow(out), 3)
   }
 })
