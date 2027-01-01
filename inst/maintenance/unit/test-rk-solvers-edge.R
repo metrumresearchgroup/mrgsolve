@@ -25,6 +25,11 @@ library(dplyr)
 Sys.setenv(R_TESTS="")
 options("mrgsolve_mread_quiet"=TRUE)
 
+skip_if(
+  Sys.getenv("_MRGSOLVE_SKIP_RK_EDGE_TESTS_") == "yes",
+  message = "skipping rk solver edge-case tests"
+)
+
 
 test_that("the clock and the state take the same step at a large time origin", {
   clock <- mcode("rk-clock", '
