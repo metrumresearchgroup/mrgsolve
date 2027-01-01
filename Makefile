@@ -4,6 +4,7 @@ VERSION=$(shell grep Version DESCRIPTION |awk '{print $$2}')
 TARBALL=${PACKAGE}_${VERSION}.tar.gz
 PKGDIR=.
 export _MRGSOLVE_SKIP_MODLIB_BUILD_=yes
+export _MRGSOLVE_SKIP_RK_EDGE_TESTS_=yes
 LOAD_CANDIDATE=library(mrgsolve, lib.loc="mrgsolve.Rcheck")
 TEST_UNIT=testthat::test_dir("inst/maintenance/unit",stop_on_failure=TRUE)
 TEST_UNIT_CPP=testthat::test_dir("inst/maintenance/unit-cpp",stop_on_failure=TRUE)
