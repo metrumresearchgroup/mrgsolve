@@ -101,7 +101,7 @@ static inline void matmul(const double* A, const double* B, double* C, int m) {
 // Accuracy: scale the 1-norm to at most 1/4 so a degree-12 Taylor polynomial
 // has a small truncation error, then square to undo the scaling.
 // Efficiency: evaluate the polynomial with Paterson-Stockmeyer grouping
-// (6 matrix products for polynomial evaluation).
+// (5 matrix products for polynomial evaluation).
 static bool expm_small(const double* X, const int m, double* E) {
   double B[4][EXPM_MAX * EXPM_MAX], P[EXPM_MAX * EXPM_MAX],
     Q[EXPM_MAX * EXPM_MAX], C[EXPM_MAX * EXPM_MAX];
@@ -131,16 +131,16 @@ static bool expm_small(const double* X, const int m, double* E) {
 
   // C_j = sum_{i<4} c[4j + i] B^i for j = 0, 1, 2; C_3 = c[12] I
   // P = ((C_3 B^4 + C_2) B^4 + C_1) B^4 + C_0
-  for(int k = 0; k < mm; ++k) P[k] = 0.0;
-  for(int i = 0; i < m; ++i) P[i * m + i] = c[12];
+  // C_3 is a scaled identity, so its product with B^4 is a scalar multiply.
+  for(int k = 0; k < mm; ++k) Q[k] = c[12] * B[3][k];
   for(int j = 2; j >= 0; --j) {
-    matmul(P, B[3], Q, m);
     for(int k = 0; k < mm; ++k) {
       C[k] = c[4 * j + 1] * B[0][k] + c[4 * j + 2] * B[1][k] +
         c[4 * j + 3] * B[2][k];
     }
     for(int i = 0; i < m; ++i) C[i * m + i] += c[4 * j];
     for(int k = 0; k < mm; ++k) P[k] = Q[k] + C[k];
+    if(j > 0) matmul(P, B[3], Q, m);
   }
 
   for(int r = 0; r < s; ++r) {
