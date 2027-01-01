@@ -458,7 +458,7 @@ void odeproblem::advance(double tfrom, double tto, bool land) {
 // accumulate.
 // The closed-form advance does not read infusion rates for the AUC 
 // compartment, so an infusion into it would be silently ignored.
-void odeproblem::auc_check() const {
+void odeproblem::reject_auc_infusion() const {
   if(Nauc > 0 && R0[Neq - Nauc] != 0) {
     Rcpp::stop("[mrgsolve] infusions into the AUC compartment of a $PKMODEL model are not allowed.");
   }
@@ -487,7 +487,7 @@ void odeproblem::advan2(const double& tfrom, const double& tto) {
   
   double dt = tto-tfrom;
   const bool hasdepot = Neq - Nauc == 2;
-  this->auc_check();
+  this->reject_auc_infusion();
   const bool auc = this->auc_active();
   const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
   
@@ -568,7 +568,7 @@ void odeproblem::advan4(const double& tfrom, const double& tto) {
   
   double dt = tto - tfrom;
   const bool hasdepot = Neq - Nauc == 3;
-  this->auc_check();
+  this->reject_auc_infusion();
   const bool auc = this->auc_active();
   const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
   
@@ -680,7 +680,7 @@ void odeproblem::advan11(const double& tfrom, const double& tto) {
 
   double dt = tto - tfrom;
   const bool hasdepot = Neq - Nauc == 4;
-  this->auc_check();
+  this->reject_auc_infusion();
   const bool auc = this->auc_active();
   const double auc_mass = auc ? this->auc_mass_in(dt) : 0;
 

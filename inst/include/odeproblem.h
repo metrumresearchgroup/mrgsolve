@@ -202,7 +202,7 @@ public:
   /// pkmodel AUC (Nauc == 1): advan2/4/11 check auc_active() once, then call 
   /// auc_mass_in() before and auc_update() after the advance; AUC gained is 
   /// mass lost / CL
-  void auc_check() const;
+  void reject_auc_infusion() const;
   bool auc_active() const;
   double auc_mass_in(const double& dt) const;
   void auc_update(const double& mass_in);
