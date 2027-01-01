@@ -125,6 +125,7 @@ protomod <- list(model=character(0),
                  hmin=0,
                  hmax=0,
                  ixpr=0,
+                 stiffsteps=100,
                  itol=1, 
                  mxhnil=2,
                  shlib=list(date="",par="", cmt="", compiled=FALSE, 
@@ -159,6 +160,119 @@ slot.names <- names(protomod)
 slots <- sapply(protomod, class)
 names(slots) <- names(protomod)
 
+# Name of the ODE solver for a model; NA for models that are not solved with ODEs
+solver_name <- function(x) {
+  i <- match(x@advan, GLOBALS$SOLVERS)
+  names(GLOBALS$SOLVERS)[i]
+}
+
+#' Get or set the ODE solver
+#'
+#' With no `name`, `solver()` returns the name of the solver for the model; 
+#' with a `name`, it returns the model with that solver selected. 
+#' Setting the solver is the same as `update(.x, solver = name)`.
+#' 
+#' @param .x a model object.
+#' @param name the solver to use: `"lsoda"`, `"tsit"`, or `"vern"`; if `NULL`
+#' (the default), the current solver is returned.
+#' @param ... Other model settings passed to [update()] when `name` is
+#' supplied, including `rtol`, `atol`, and `stiffsteps`. Only scalar tolerances
+#' can be set this way. Use [custom_tol()] for vector tolerances.
+#' 
+#' @details
+#' * `"lsoda"` (the default) switches automatically between stiff and 
+#'   non-stiff methods.
+#' * `"tsit"` is the Tsitouras 5(4) explicit Runge-Kutta method for non-stiff 
+#'   models.
+#' * `"vern"` is the Verner 7(6) explicit Runge-Kutta method for non-stiff 
+#'   models.
+#' 
+#' See [solversettings] for details on the settings available for each solver.
+#' 
+#' Tolerances can be set for individual compartments with [custom_tol()],
+#' [custom_rtol()] and [custom_atol()]; these apply to all of the solvers. 
+#' 
+#' Models that are not solved with ODEs (closed-form `$PKMODEL` models) have no 
+#' solver; `solver()` returns `NA` for these and it is an error to set one.
+#'
+#' @section Stiffness detection:
+#' The explicit solvers `"tsit"` and `"vern"` check whether numerical
+#' stability forces them to take smaller steps than the requested accuracy
+#' would require. Only these two solvers use `stiffsteps`. The default solver,
+#' `"lsoda"`, automatically switches between non-stiff and stiff methods.
+#'
+#' Even a simple PK model can require many small steps to keep the numerical
+#' solution stable. For example, during a long interval between oral doses,
+#' rapid absorption can still limit the step size after the depot is nearly
+#' empty.
+#'
+#' The solver uses two stages of an accepted step to estimate the magnitude
+#' of the dominant eigenvalue of the Jacobian. It multiplies this estimate by
+#' the step size and counts the step as stiff if the product exceeds the
+#' solver's stability threshold. The solver skips steps capped by `hmax` or
+#' shortened to reach a target time.
+#'
+#' `stiffsteps` sets how many consecutive checks must indicate stiffness
+#' before the simulation stops (default 100). A check below or at the
+#' threshold resets the count. For example, `"tsit"` reports the following
+#' error when the count reaches `stiffsteps`.
+#'
+#' ```
+#' [mrgsolve] tsit returned with negative istate: -11
+#'   the model looks stiff: the step size is limited by stability, not accuracy.
+#'   use solver = "lsoda", or set stiffsteps = 0 to turn this check off.
+#'
+#' Error: simulation terminated.
+#' ```
+#'
+#' We recommend rerunning the simulation with `solver = "lsoda"`.
+#' To keep the same explicit solver, rerun with `stiffsteps = 0` to disable
+#' the check. Integration may be slow and the `maxsteps` limit still applies.
+#' For example, if `mod` uses `"tsit"` or `"vern"`, keep your original
+#' simulation arguments and add one of these settings.
+#'
+#' ```r
+#' mrgsim(mod, solver = "lsoda")
+#' mrgsim(mod, stiffsteps = 0)
+#' ```
+#' 
+#' @return 
+#' When `name` is `NULL`, a character string with the solver name (`NA` for 
+#' a closed-form model). Otherwise, the updated model object.
+#' 
+#' @examples
+#' mod <- house()
+#' 
+#' solver(mod)
+#' 
+#' mod <- solver(mod, "tsit")
+#' 
+#' solver(mod)
+#' 
+#' # Set tolerances at the same time
+#' mod <- solver(mod, "vern", rtol = 1e-8, atol = 1e-10)
+#' 
+#' @seealso [solversettings], [update()], [custom_tol()]
+#' @md
+#' @export
+solver <- function(.x, name = NULL, ...) {
+  if(!is.mrgmod(.x)) {
+    stop("`.x` must be a model object.", call. = FALSE)
+  }
+  if(is.null(name)) {
+    if(...length() > 0) {
+      stop("other settings can only be updated when `name` is given.",
+           call. = FALSE)
+    }
+    return(solver_name(.x))
+  }
+  if(!(.x@advan %in% GLOBALS$SOLVERS)) {
+    stop("this model is not solved with ODEs; there is no solver to set.", 
+         call. = FALSE)
+  }
+  update(.x, solver = name, ...)
+}
+
 # this will never get counted as covered; copied into class
 # nocov start
 valid.mrgmod <- function(object) {
@@ -167,13 +281,19 @@ valid.mrgmod <- function(object) {
   tags <- unlist(tags, use.names=FALSE)
   x <- check_names(tags,Pars(object),Cmt(object))
   x1 <- length(x)==0
-  x2 <- object@advan %in% c(0,1,2,3,4,11,12,13)
+  x2 <- object@advan %in% c(0,1,2,3,4,11,12,GLOBALS$SOLVERS)
   x3 <- !any(object@capture %in% Cmt(object))
   fun <- valid_funs(object@funs)
   cool <- x1 & x2 & fun[[1]] & x3
   if(cool) return(TRUE)
   x <- c(x,fun[[2]])
-  if(!x2) x <- c(x,"advan must be 1, 2, 3, 4, 11, 12, or 13")
+  if(!x2) {
+    ok <- c(1, 2, 3, 4, 11, 12, unname(GLOBALS$SOLVERS))
+    n <- length(ok)
+    x <- c(x, paste0(
+      "advan must be ", paste(ok[-n], collapse = ", "), ", or ", ok[n]
+    ))
+  }
   if(!x3) {
     invalid <- intersect(object@capture,Cmt(object))
     invalid <- paste0(invalid,collapse=",")
@@ -214,6 +334,9 @@ valid.mrgmod <- function(object) {
 #' @slot mxhnil passed to \code{\link[=solversettings]{dlsoda}} 
 #' \code{<numeric>}
 #' @slot ixpr passed to \code{\link[=solversettings]{dlsoda}} \code{<numeric>}
+#' @slot stiffsteps number of consecutive stiff steps after which the \code{tsit} 
+#' and \code{vern} solvers stop; 0 turns the check off; see 
+#' \code{\link{solversettings}} \code{<numeric>}
 #' @slot itol passed to \code{\link[=solversettings]{dlsoda}} \code{<int>}; 
 #' \code{itol=1} indicates scalar values for \code{atol} and \code{rtol};
 #' \code{itol=4} indicates customized tolerances for each compartment 
@@ -233,7 +356,9 @@ valid.mrgmod <- function(object) {
 #' effects
 #' @slot sigma \code{\link{matlist}} for simulating residual error variates
 #' @slot args \code{<list>} of arguments to be passed to \code{\link{mrgsim}}
-#' @slot advan either 2, 4, or 13 \code{<numeric>}
+#' @slot advan 1, 2, 3, 4, 11, or 12 (closed-form PK models), or 13, 54, or 76 for
+#' models solved with differential equations using lsoda (13), tsit (54), or 
+#' vern (76); see [solversettings] \code{<numeric>}
 #' @slot trans either 1, 2, 4, or 11 \code{<numeric>}
 #' @slot request  vector of compartments to request \code{<character>}
 #' @slot soloc directory path for storing the model shared object 
@@ -513,6 +638,7 @@ setMethod("names", "mrgmod", function(x) {
 #' - `maxsteps`: see [solversettings]
 #' - `hmin`: see [solversettings]
 #' - `hmax`: see [solversettings]
+#' - `stiffsteps`: see [solversettings]
 #' - `itol`: 1 (use scalar values) or 4 (use customized values)
 #' - `itol_type`: either "scalar" (`itol = 1`) or "custom" (`itol = 4`) 
 #' - `envir`: the model environment
@@ -547,6 +673,7 @@ setMethod("as.list", "mrgmod", function(x, deep = FALSE, ...) {
     itol <- x@itol
     hmax <- x@hmax
     hmin <- x@hmin
+    stiffsteps <- x@stiffsteps
     maxsteps <- x@maxsteps
     custom_atol <- x@vec_atol
     custom_rtol <- x@vec_rtol

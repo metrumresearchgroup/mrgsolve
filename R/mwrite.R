@@ -110,7 +110,9 @@ mwrite_model_to_list <- function(x) {
   l$update$hmin <- x@hmin
   l$update$maxsteps <- x@maxsteps
   l$update$mxhnil <- x@mxhnil
+  if(x@advan %in% GLOBALS$SOLVERS) l$update$solver <- solver_name(x)
   l$update$ixpr <- x@ixpr
+  l$update$stiffsteps <- x@stiffsteps
   l$update$mindt <- x@mindt
   l$update$digits <- x@digits
   l$update$tscale <- x@tscale

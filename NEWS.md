@@ -1,5 +1,16 @@
 # mrgsolve (development version)
 
+- Added the `solver` model setting; `solver = "tsit"` selects the Tsitouras 
+  5(4) explicit Runge-Kutta solver for non-stiff models, 
+  `solver = "vern"` selects the Verner 7(6) explicit Runge-Kutta solver for 
+  non-stiff models. If either cannot solve the problem (for example, a stiff model) the 
+  simulation stops and suggests `solver = "lsoda"`, the default. 
+  See `?solversettings`.
+
+- Added `solver()` to get or set the solver of a model; `solver(mod)` returns 
+  the solver name and `solver(mod, "tsit")` is the same as 
+  `update(mod, solver = "tsit")`. See `?solver`.
+
 # mrgsolve 2.1.0
 
 - Added the `paramset` plugin, which generates a C++ `paramset` class to 

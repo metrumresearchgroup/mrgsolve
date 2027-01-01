@@ -35,6 +35,7 @@
 // 
 
 class odeproblem;
+class SolverSet;
 
 //! vector of <code>datarecord</code> objects for one <code>ID</code>
 typedef std::deque<rec_ptr> reclist;
@@ -107,7 +108,13 @@ public:
   ~odeproblem(){};
 
   void do_init_calc(bool answer) {Do_Init_Calc = answer;}
-  void advance(double tfrom, double tto, LSODA& solver);
+  /// @param land if true, the solver ends a step exactly at tto (use when
+  /// the system state is about to be changed); only used by tsit54 and vern76
+  void advance(double tfrom, double tto, bool land = true);
+  /// Solvers are owned by the caller (DEVTRAN) and must outlive this object
+  void solvers(SolverSet* set) {Solvers = set;}
+  /// re-initialize the solver for a new individual
+  void solver_newid();
   void call_derivs(double *t, double *y, double *ydot);
   void init(int pos, double value){Init_value[pos] = value;}
   double init(int pos){return Init_value[pos];}
@@ -181,6 +188,8 @@ public:
 
   void advan(int x);
   int  advan(){return Advan;}
+  /// true when advan selects an ODE solver (13 lsoda, 54 tsit54, 76 vern76)
+  bool is_ode() const {return Advan == 13 || Advan == 54 || Advan == 76;}
   void advan2(const double& tfrom, const double& tto);
   void advan4(const double& tfrom, const double& tto);
   void advan11(const double& tfrom, const double& tto);
@@ -255,7 +264,8 @@ public:
   std::vector<int> On; ///< compartment on/off indicator
   databox d; ///< various data passed to model functions
   
-  int Advan;  ///< simulation mode: 1/2/3/4 (PK models) or 13 (odes)
+  int Advan;  ///< simulation mode: 1/2/3/4/11/12 (PK models) or 13/54/76 (odes)
+  SolverSet* Solvers; ///< not owned; set by DEVTRAN
   std::vector<double> a;     ///< used for advan 1/2/3/4 calculations
   std::vector<double> alpha; ///< used for advan 1/2/3/4 calculation
   

@@ -53,7 +53,9 @@ setAs("NULL", "character", function(from) character(0))
 #' \item mxhnil - see \code{MXHNIL} in \code{\link{solversettings}}
 #' \item hmin - see \code{HMIN} in \code{\link{solversettings}}
 #' \item hmax - see \code{HMAX} in \code{\link{solversettings}}
+#' \item stiffsteps - see \code{stiffsteps} in \code{\link{solversettings}}
 #' \item maxsteps - see \code{MXSTEP} in \code{\link{solversettings}}
+#' \item solver - \code{"lsoda"}, \code{"tsit"}, or \code{"vern"}; see \code{\link{solversettings}}
 #' \item start, end, delta, add
 #' \item tscale
 #' \item request
@@ -126,6 +128,22 @@ setMethod("update", "mrgmod", function(object, ..., merge=TRUE, open=FALSE,
   a[valid] <- GLOBALS$UPDATE_ALL[m[valid]]
   names(args) <- a
   valid.in <- which(a %in% GLOBALS$UPDATE_SINGLE)
+  if("solver" %in% a) {
+    solver <- args[["solver"]]
+    if(!(is.character(solver) && length(solver) == 1 && 
+         solver %in% names(GLOBALS$SOLVERS))) {
+      ok <- dQuote(names(GLOBALS$SOLVERS), q = FALSE)
+      n <- length(ok)
+      stop(
+        "solver must be ", paste(ok[-n], collapse = ", "), ", or ", ok[n], ".",
+        call. = FALSE
+      )
+    }
+    # Closed-form models (advan < 13) do not use an ODE solver; ignore
+    if(object@advan %in% GLOBALS$SOLVERS) {
+      object@advan <- GLOBALS$SOLVERS[[solver]]
+    }
+  }
   if(length(valid.in) > 0) {
     for(i in seq_along(valid.in)) {
       slot(object, a[valid.in[i]]) <- args[[a[valid.in[i]]]]

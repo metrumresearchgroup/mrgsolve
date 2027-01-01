@@ -46,6 +46,10 @@ ignore \code{<numeric>}}
 
 \item{\code{ixpr}}{passed to \code{\link[=solversettings]{dlsoda}} \code{<numeric>}}
 
+\item{\code{stiffsteps}}{number of consecutive stiff steps after which the \code{tsit} 
+and \code{vern} solvers stop; 0 turns the check off; see 
+\code{\link{solversettings}} \code{<numeric>}}
+
 \item{\code{itol}}{passed to \code{\link[=solversettings]{dlsoda}} \code{<int>}; 
 \code{itol=1} indicates scalar values for \code{atol} and \code{rtol};
 \code{itol=4} indicates customized tolerances for each compartment}
@@ -81,7 +85,9 @@ effects}
 
 \item{\code{args}}{\code{<list>} of arguments to be passed to \code{\link{mrgsim}}}
 
-\item{\code{advan}}{either 2, 4, or 13 \code{<numeric>}}
+\item{\code{advan}}{1, 2, 3, 4, 11, or 12 (closed-form PK models), or 13, 54, or 76 for
+models solved with differential equations using lsoda (13), tsit (54), or 
+vern (76); see [solversettings] \code{<numeric>}}
 
 \item{\code{trans}}{either 1, 2, 4, or 11 \code{<numeric>}}
 
