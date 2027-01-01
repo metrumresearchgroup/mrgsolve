@@ -524,13 +524,7 @@ test_that("tsit and vern stop when the model is stiff", {
 })
 
 test_that("stiffsteps does not stop a model that is not stiff", {
-  mod <- mcode("rk-nonstiff", '
-  $PARAM CL = 1, V = 20, KA = 1
-  $CMT GUT CENT
-  $ODE
-  dxdt_GUT = -KA * GUT;
-  dxdt_CENT = KA * GUT - CL / V * CENT;
-  ', quiet = TRUE)
+  mod <- mod_ode
   data <- ev(amt = 100, ii = 24, addl = 20)
   ref <- mrgsim_df(mod, data, end = 500, delta = 0.5)
   for(solver in c("tsit", "vern")) {
