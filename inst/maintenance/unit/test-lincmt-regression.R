@@ -1,6 +1,23 @@
 library(testthat)
 library(mrgsolve)
 
+test_that("EXPM refreshes values assigned in $LINCMT after an advance", {
+  mod <- mcode("lin-endpoint-capture", '
+  $PARAM K10 = 1
+  $CMT A
+  $LINCMT
+  double OBS = A;
+  $CAPTURE OBS
+  ', quiet = TRUE)
+
+  for(name in c("expm", "expm_full")) {
+    out <- mrgsim_df(mod, solver = name, init = list(A = 2), end = 1, delta = 1)
+    endpoint <- out[out$time == 1, ]
+    expect_equal(endpoint$A, 2 * exp(-1), info = name)
+    expect_equal(endpoint$OBS, endpoint$A, info = name)
+  }
+})
+
 test_that("amount units, changing intervals and batching preserve the analytical solution", {
   mod <- mcode("lin-scale", '
   $PARAM K10 = 0.1, INPUT = 0
@@ -27,12 +44,12 @@ test_that("amount units, changing intervals and batching preserve the analytical
   }
 })
 
-test_that("fixed rates and macro expressions give the intended balances", {
+test_that("fixed rates and tracked expressions give the intended balances", {
   mod <- mcode("lin-fixed", '
-  $GLOBAL
-  #define K12 0.1 + 0.9
   $FIXED K20 = 0.3
   $CMT A B
+  $MAIN
+  double K12 = 0.1 + 0.9;
   $LINCMT
   ', quiet = TRUE)
   out <- mrgsim_df(mod, ev(amt = 100), end = 3)
@@ -67,24 +84,21 @@ test_that("generated balances cannot be overwritten by another generator", {
   }
 })
 
-test_that("solver precedence and time dependence survive solver changes", {
+test_that("only $LINCMT models can switch to the expm solvers", {
   code <- '$PARAM K10 = 0.1
   $CMT CENT
-  $LINCMT
-  dxdt_CENT -= SOLVERTIME * CENT;'
-  read <- function(...) mcode("lin-time", code, compile = FALSE, quiet = TRUE, ...)
-  expect_error(read(), "SOLVERTIME")
-  mod <- read(solv = "lsoda")
+  $LINCMT'
+  mod <- mcode("lin-switch", code, compile = FALSE, quiet = TRUE)
+  expect_equal(solver(mod), "expm")
+  mod <- solver(mod, "lsoda")
   expect_equal(solver(mod), "lsoda")
-  expect_error(solver(mod, "expm"), "SOLVERTIME")
-  expect_equal(solver(solver(mod, "vern")), "vern")
-  code <- paste("$PLUGIN nm-vars", sub("SOLVERTIME", "T", code), sep = "\n")
-  expect_error(read(), "SOLVERTIME")
-  code <- '$PARAM K10 = 0.1
+  expect_equal(solver(solver(mod, "expm_full")), "expm_full")
+  code <- '$PARAM CL = 1
   $CMT CENT
-  $LINCMT
-  /* SOLVERTIME */'
-  expect_equal(solver(read()), "expm")
+  $ODE dxdt_CENT = -CL*CENT;'
+  mod <- mcode("ode-switch", code, compile = FALSE, quiet = TRUE)
+  expect_error(solver(mod, "expm"), "LINCMT")
+  expect_error(solver(mod, "expm_full"), "LINCMT")
 })
 
 test_that("small downstream amounts survive cancellation in real and complex modes", {
@@ -142,6 +156,26 @@ test_that("repeated intervals respect input and matrix changes after decompositi
   # The exponential is finite until the normalized input column is rescaled.
   expect_error(mrgsim(mod, param = list(K10 = 0, INPUT = 1e308), end = 2, delta = 2),
                "non-finite matrix exponential")
+})
+
+test_that("EXPM uses the NOCB rate at an inserted lagged dose", {
+  mod <- mcode("lin-lagged-nocb", '
+  $PARAM K10 = 0.1
+  $CMT A
+  $MAIN
+  ALAG_A = 1;
+  $LINCMT
+  ', quiet = TRUE)
+  d <- data.frame(ID = 1, time = c(0, 2), evid = c(1, 0),
+                  cmt = 1, amt = c(1, 0), K10 = c(0.1, 1))
+
+  # NOCB copies K10 = 1 at the inserted dose at time 1, where $MAIN is skipped.
+  # The initial amount decays for two hours and the dose decays for one.
+  expected <- 100 * exp(-2) + exp(-1)
+  for(name in c("expm", "expm_full")) {
+    out <- mrgsim_df(mod, d, solver = name, init = list(A = 100), nocb = TRUE)
+    expect_equal(out$A[out$time == 2], expected, tolerance = 1e-12, info = name)
+  }
 })
 
 test_that("a one-bit change in a transfer rate invalidates the transition", {

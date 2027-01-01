@@ -228,11 +228,11 @@ test_that("rate constants are found from the variables mread found", {
     $LINCMT
     ', compile = FALSE, quiet = TRUE)
   )
-  # #define and $GLOBAL are found
+  # a double declared in $GLOBAL is found
   mod <- mcode("lincmt-define", '
   $CMT A
   $GLOBAL
-  #define K10 0.3
+  double K10 = 0.3;
   $LINCMT
   ', quiet = TRUE)
   out <- mrgsim_df(
@@ -559,13 +559,16 @@ test_that("lincmt compartment off, reset, and dose records", {
   expect_lsoda(mod_exp, d, end = 48, delta = 0.5)
 })
 
-test_that("lincmt errors for a model that is not linear", {
+test_that("nonlinear derivative code is integrated by an explicit ODE solver", {
+  # mrgsolve does not check $LINCMT code for linearity; use an ODE solver
   mod <- mcode("lincmt-nonlin", '
   $PARAM K12 = 0.5, VM = 2, KM = 5
   $CMT A B
   $LINCMT dxdt_A -= VM*A/(KM + A);
-')
-  expect_error(mrgsim(mod, ev(amt = 100), end = 5), regexp = "not linear")
+  ', solver = "lsoda", quiet = TRUE)
+  out <- mrgsim_df(mod, ev(amt = 100), end = 5, rtol = 1e-10, atol = 1e-12)
+  expect_true(all(is.finite(out$A)))
+  expect_lt(tail(out$A, 1), 100)
 })
 
 test_that("$PKMODEL advan = 5 points to lincmt", {
@@ -628,18 +631,44 @@ test_that("solver() switches a $LINCMT model between expm and the ODE solvers", 
   expect_error(update(house(), solver = "expm"), "LINCMT")
 })
 
-test_that("lincmt works with rate constants defined as parenthesized macros", {
+test_that("lincmt works with rate constants defined as tracked variables", {
   code <- '
-  $GLOBAL
-  #define K12 (0.1 + 0.2)
+  $PARAM CL = 0.3
   $CMT CENT PERIPH
+  $MAIN
+  double K12 = CL;
   $LINCMT
   '
-  mod <- mcode("lin-macro", code, quiet = TRUE)
+  mod <- mcode("lin-tracked", code, quiet = TRUE)
   out <- mrgsim(mod, ev(amt = 100), end = 1, delta = 1)
   # total mass is conserved with no elimination
   expect_equal(out$CENT[3] + out$PERIPH[3], 100, tolerance = 1e-5)
   expect_equal(out$CENT[3], 100 * exp(-0.3), tolerance = 1e-5)
+})
+
+test_that("rate constants defined with #define are an error at read", {
+  read <- function(def) {
+    mcode("lin-define-err", paste0("$GLOBAL\n", def, "\n$PARAM K20 = 0.1\n$CMT A B\n$LINCMT"),
+          compile = FALSE, quiet = TRUE)
+  }
+  expect_error(read("#define K12 0.3"), "K12")
+  expect_error(read("#define K12 (K20*A)"), "K12")
+  # a valid rate alongside a rejected one does not hide the rejection
+  err <- tryCatch(read("#define K12 0.3"), error = conditionMessage)
+  expect_match(err, "K12")
+  expect_no_match(err, "K20")
+  # other macros are fine
+  expect_length(read("#define CP (A/2)")$lincmt, 2)
+  # each tracked declaration type is accepted
+  for(decl in c("double K12 = 0.3;", "const double K12 = 0.3;", "int K12 = 1;")) {
+    mod <- mcode(
+      "lin-decl",
+      paste0("$GLOBAL\n", decl, "\n$CMT A B\n$LINCMT"),
+      compile = FALSE,
+      quiet = TRUE
+    )
+    expect_length(mod$lincmt, 2)
+  }
 })
 
 test_that("lincmt re-probes the matrix for a new ID and within an ID", {

@@ -182,11 +182,11 @@ test_that("pk2lin matches pk2 and AUC is the integral of CP", {
     Sys.getenv("_MRGSOLVE_SKIP_MODLIB_BUILD_") == "yes",
     message = "skipping modlib builds"
   )
-  expm <- mread("pk2lin", modlib())
-  cf <- mread("pk2", modlib())
+  expm <- modlib("pk2lin")
+  cf <- modlib("pk2")
   expect_equal(param(expm), param(cf))
   expect_equal(names(init(expm)), c("EV", "CENT", "PERIPH", "AUC"))
-  e <- ev(amt = 100, ii = 12, addl = 3) + ev(amt = 50, cmt = 2, rate = 10, time = 30)
+  e <- c(ev(amt = 100, ii = 12, addl = 3), ev(amt = 50, cmt = 2, rate = 10, time = 30))
   a <- mrgsim(expm, e, end = 96, delta = 0.5)
   b <- mrgsim(cf, e, end = 96, delta = 0.5)
   expect_equal(a$CP, b$CP, tolerance = 1e-6)

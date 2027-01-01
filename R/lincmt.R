@@ -131,7 +131,7 @@ lincmt_symbols <- function(tokens, n) {
   ans[order(ans$from, ans$to), , drop = FALSE]
 }
 
-# Generate balances, grouping macro expressions before multiplication.
+# Generate balances from the stored rate constants.
 # cmt: compartment names
 # k: data frame from lincmt_symbols()
 lincmt_equations <- function(cmt, k) {
@@ -173,7 +173,7 @@ lincmt_spec <- function(x, build, spec) {
   vars <- cppv[["var"]]
   context <- cppv[["context"]]
 
-  k <- lincmt_symbols(c(Pars(x), names(x@fixed), vars), length(cmt))
+  k <- lincmt_symbols(unique(c(Pars(x), names(x@fixed), vars)), length(cmt))
 
   # autodec pools assignments across blocks. Check the original blocks
   # before accepting an automatically declared rate.
@@ -195,31 +195,24 @@ lincmt_spec <- function(x, build, spec) {
     )
   }
   
-  macro <- symbol %in% build[["defines"]]
-  k$symbol[macro] <- sprintf("(%s)", symbol[macro])
+  macro <- intersect(symbol, build[["defines"]])
+  if(length(macro)) {
+    abort(
+      c(
+        paste0(
+          "Rate constant(s) defined by a #define; declare them in $PARAM or ",
+          "$FIXED, or as a variable in $MAIN (e.g. double K10 = CL/V;):"
+        ),
+        setNames(macro, "*")
+      ),
+      call = NULL
+    )
+  }
   lincmt_equations(cmt, k)
 }
 
-# The derivative code can still be integrated by an ODE solver when
-# it depends on solver time. Keep this information across solver changes.
-lincmt_info <- function(code, plugins) {
-  # modelparse already removed line comments. Ignore quoted text and
-  # block comments before checking for direct references to solver time.
-  code <- paste(code, collapse = "\n")
-  code <- gsub('(?s)"(?:[^"\\\\]|\\\\.)*"|/\\*.*?\\*/', "", code, perl = TRUE)
-  time <- if("nm-vars" %in% plugins) "\\b(SOLVERTIME|T)\\b" else "\\bSOLVERTIME\\b"
-  list(uses_time = grepl(time, code))
-}
-
 check_expm <- function(x) {
-  info <- shlib(x)[["lincmt"]]
-  if(is.null(info)) {
+  if(!isTRUE(shlib(x)[["has_lincmt"]])) {
     stop('The matrix exponential solver requires a linear model with a $LINCMT block.', call. = FALSE)
-  }
-  if(info$uses_time) {
-    stop(
-      'SOLVERTIME in $LINCMT requires an ODE solver. Use solver = "lsoda".',
-      call. = FALSE
-    )
   }
 }

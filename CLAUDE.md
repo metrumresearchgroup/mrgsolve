@@ -29,6 +29,8 @@ testthat::test_file("tests/testthat/test-foo.R")
 
 Set `_MRGSOLVE_SKIP_MODLIB_BUILD_=yes` (already in Makefile) to skip rebuilding the built-in model library during development.
 
+Set `_MRGSOLVE_SKIP_RK_EDGE_TESTS_=yes` (also in the Makefile) to skip `inst/maintenance/unit/test-rk-solvers-edge.R` locally; CI does not set it.
+
 ## Architecture
 
 The package has two layers:

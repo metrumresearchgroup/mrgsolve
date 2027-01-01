@@ -36,13 +36,17 @@ optionally plus a constant input such as an infusion. Coefficients and
 inputs must remain constant during each advance. They can change at
 record times, for example when a covariate changes clearance.
 
-These requirements apply to the entire system, including any code in
-the block. Saturable elimination and coefficients that vary continuously
-with \code{SOLVERTIME} violate these assumptions. Direct references to
-\code{SOLVERTIME} (or \code{T} with the nm-vars plugin) in the block require an
-ODE solver. mrgsolve stops if it detects nonlinearity at run time,
-but cannot verify arbitrary C++ code. Derivatives are evaluated at
-hypothetical amounts, so keep the block free of side effects.
+With an empty block, the generated equations multiply compartment amounts
+by stored rate constants, so the model meets these requirements. mrgsolve
+does \strong{not} check code you add to the block. A nonlinear term such as
+\code{dxdt_A = -CL * A * A;}, saturable elimination, or a coefficient that
+varies continuously with \code{SOLVERTIME} violates the assumptions and can
+return a plausible but incorrect result from \code{"expm"} without any
+error or warning. Whether the system is linear is the model author's
+responsibility. Select an ODE solver explicitly for nonlinear extensions.
+Direct references to \code{SOLVERTIME} (or \code{T} with the nm-vars plugin) in the
+block require an ODE solver. Derivatives are evaluated at hypothetical
+amounts, so keep the block free of side effects.
 
 \strong{Compartments}
 
@@ -66,9 +70,14 @@ specifies elimination from \code{CENT}.
 The output compartment is implicit. mrgsolve does not automatically
 accumulate the amount eliminated in a simulation output column.
 \itemize{
-\item Define rate constants in \verb{$PARAM}, \verb{$FIXED}, \verb{$GLOBAL} (e.g., \verb{#define}),
-\verb{$PREAMBLE} or \verb{$MAIN}. They must be available before derivative
-evaluation. Defining a rate in \verb{$LINCMT}, \verb{$TABLE} or \verb{$EVENT} is an error.
+\item Define rate constants in \verb{$PARAM}, \verb{$FIXED}, or as a variable in
+\verb{$GLOBAL}, \verb{$PREAMBLE} or \verb{$MAIN} (e.g., \verb{double K10 = CL/V;}, or an
+\code{autodec} variable assigned in \verb{$MAIN}). They must be available before
+derivative evaluation. Defining a rate in \verb{$LINCMT}, \verb{$TABLE} or \verb{$EVENT}
+is an error. Avoid \verb{#define} for rate constants, even for numeric
+literals. A macro can go undetected and its flow can be omitted from
+the generated equations. For example, define \verb{double K10 = CL/V;} in
+\verb{$MAIN}.
 \item The letter \code{T} separates the two compartment numbers (e.g., \code{K1T12},
 \code{K12T1}, \code{K10T0}). It is optional when the name can be read only one way
 given the number of compartments. \code{K12} is always 1 to 2, but with 11

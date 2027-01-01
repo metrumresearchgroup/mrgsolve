@@ -934,13 +934,17 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' inputs must remain constant during each advance. They can change at
 #' record times, for example when a covariate changes clearance.
 #'
-#' These requirements apply to the entire system, including any code in
-#' the block. Saturable elimination and coefficients that vary continuously
-#' with `SOLVERTIME` violate these assumptions. Direct references to
-#' `SOLVERTIME` (or `T` with the nm-vars plugin) in the block require an
-#' ODE solver. mrgsolve stops if it detects nonlinearity at run time,
-#' but cannot verify arbitrary C++ code. Derivatives are evaluated at
-#' hypothetical amounts, so keep the block free of side effects.
+#' With an empty block, the generated equations multiply compartment amounts
+#' by stored rate constants, so the model meets these requirements. mrgsolve
+#' does **not** check code you add to the block. A nonlinear term such as
+#' `dxdt_A = -CL * A * A;`, saturable elimination, or a coefficient that
+#' varies continuously with `SOLVERTIME` violates the assumptions and can
+#' return a plausible but incorrect result from `"expm"` without any
+#' error or warning. Whether the system is linear is the model author's
+#' responsibility. Select an ODE solver explicitly for nonlinear extensions.
+#' Direct references to `SOLVERTIME` (or `T` with the nm-vars plugin) in the
+#' block require an ODE solver. Derivatives are evaluated at hypothetical
+#' amounts, so keep the block free of side effects.
 #'
 #' **Compartments**
 #' 
@@ -964,9 +968,14 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 #' The output compartment is implicit. mrgsolve does not automatically
 #' accumulate the amount eliminated in a simulation output column.
 #'
-#' - Define rate constants in `$PARAM`, `$FIXED`, `$GLOBAL` (e.g., `#define`),
-#'   `$PREAMBLE` or `$MAIN`. They must be available before derivative
-#'   evaluation. Defining a rate in `$LINCMT`, `$TABLE` or `$EVENT` is an error.
+#' - Define rate constants in `$PARAM`, `$FIXED`, or as a variable in
+#'   `$GLOBAL`, `$PREAMBLE` or `$MAIN` (e.g., `double K10 = CL/V;`, or an
+#'   `autodec` variable assigned in `$MAIN`). They must be available before
+#'   derivative evaluation. Defining a rate in `$LINCMT`, `$TABLE` or `$EVENT`
+#'   is an error. Avoid `#define` for rate constants, even for numeric
+#'   literals. A macro can go undetected and its flow can be omitted from
+#'   the generated equations. For example, define `double K10 = CL/V;` in
+#'   `$MAIN`.
 #' - The letter `T` separates the two compartment numbers (e.g., `K1T12`, 
 #'   `K12T1`, `K10T0`). It is optional when the name can be read only one way
 #'   given the number of compartments. `K12` is always 1 to 2, but with 11 
@@ -1042,14 +1051,17 @@ PKMODEL <- function(ncmt = 1, depot = FALSE, cmt = NULL, advan = NULL,
 NULL
 
 ## Collect PKMODEL information; hopefully will be deprecating ADVAN2 and ADVAN4 soon
-collect_subr <- function(x, what = "PKMODEL") {
+collect_subr <- function(x, what = "PKMODEL", lincmt = FALSE) {
   
   if("PRED" %in% names(x)) {
     ans <- list(advan = 0, trans = 0, n = 0)
     return(ans)
   }
   
-  ans <- list(advan = 13, trans = 1)
+  # $LINCMT (which can't be combined with $PKMODEL) defaults to the matrix 
+  # exponential solver; everything else defaults to the ODE solver
+  advan <- if(lincmt) GLOBALS$SOLVERS[["expm"]] else GLOBALS$SOLVERS[["lsoda"]]
+  ans <- list(advan = advan, trans = 1)
   
   y <- x[names(x) %in% what]
   

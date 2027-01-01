@@ -37,9 +37,13 @@
   example to accumulate AUC. See `?LINCMT` and the new `pk2lin` library model
   (a two-compartment model with first-order absorption and an `AUC` 
   compartment, with the parameters of `pk2`).
+  Define rate constants in `$PARAM`, `$FIXED`, `$GLOBAL`, `$PREAMBLE`, or
+  `$MAIN` (e.g., `double K10 = CL/V;`). A rate defined with `#define` is an
+  error.
 - The default solver for `$LINCMT` is `"expm"`. It uses the matrix exponential
   and requires linear dynamics with constant coefficients and inputs during
-  each advance. Use `solver(mod, "lsoda")` to integrate the same equations
+  each advance. mrgsolve does not check code you add to the block for
+  nonlinearity; the model author is responsible. Use `solver(mod, "lsoda")` to integrate the same equations
   numerically, including models extended with nonlinear terms.
 - The `"expm"` eigen path targets accuracy relative to the largest compartment
   amount at each output time. It retries the interval with the direct matrix
